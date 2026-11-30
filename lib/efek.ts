@@ -38,6 +38,8 @@ export type Efek = {
   cara: string;
   ditahan: string | null;
   poin: PoinEfek[];
+  /** Subset poin yang berasal dari Tabel Parameter (dipakai Tracing). */
+  poinTabel: PoinEfek[];
   /** Indikator pendukung yang dirujuk — disembunyikan dari daftar lepas. */
   rujukan: string[];
 };
@@ -68,17 +70,91 @@ function lulus(ukur: number | null, op: string, batas: number): boolean {
   }
 }
 
+const POLA_KOLOM = /^[a-z][a-z0-9_]{0,50}$/;
+const POLA_UUID = /^[0-9a-f-]{36}$/i;
+
+/**
+ * Sebaran kontrak yang DAPAT nominal dari Tabel Parameter, per sumbu:
+ * "Kategori OSP: <= 4 Jt 12 · > 10 Jt 3". Pencocokan band sama dengan
+ * ekspresiTabel di lib/turunan.ts dan rincian per kontrak di Tracing.
+ */
+async function poinTabel(
+  nik: string, produk: string, peranPic: string | null,
+  kolomHasil: string, paramId: string,
+): Promise<PoinEfek[]> {
+  const pic = ["staff", "spv", "bch"].includes(String(peranPic)) ? String(peranPic) : "staff";
+  if (!POLA_KOLOM.test(kolomHasil) || !POLA_UUID.test(paramId)) return [];
+  const dasar = `FROM data_mentah
+     WHERE "nik_${pic}" = $1 AND upper(btrim(COALESCE(product,''))) = upper($2)`;
+  const hasil: PoinEfek[] = [];
+  try {
+    const [tot] = await q<any>(
+      `SELECT COUNT(*)::int AS semua,
+              COUNT(*) FILTER (WHERE COALESCE("${kolomHasil}"::numeric, 0) > 0)::int AS dapat
+         ${dasar}`, [nik, produk]);
+    hasil.push({
+      jenis: "penentu", label: "Kontrak yang mendapat nominal",
+      nilai: `${tot?.dapat ?? 0} dari ${tot?.semua ?? 0}`,
+      ket: "kontrak bernilai > 0 pada tabel parameter", status: "info",
+    });
+    const [dims, katalog] = await Promise.all([
+      q<any>(`SELECT id, label, kolom_sumber, jenis FROM param_dimensi
+               WHERE tabel_id = $1 ORDER BY urutan`, [paramId]),
+      q<any>(`SELECT kolom FROM mentah_kolom WHERE COALESCE(sumber,'api') = 'api'`),
+    ]);
+    const sah = new Set(katalog.map((r: any) => r.kolom));
+    for (const d of dims) {
+      const c = d.kolom_sumber;
+      if (!c || !POLA_KOLOM.test(c) || !sah.has(c) || !POLA_UUID.test(String(d.id))) continue;
+      const col = `"${c}"`;
+      const cocok = d.jenis === "kategori"
+        ? `upper(btrim((${col})::text)) = ANY (SELECT upper(btrim(x)) FROM unnest(b.nilai_teks) x)`
+        : (() => {
+            const n = `(CASE WHEN btrim((${col})::text) ~ '^-?[0-9]+(\\.[0-9]+)?$'
+                             THEN btrim((${col})::text)::numeric END)`;
+            return `${n} IS NOT NULL
+              AND (b.nilai_min IS NULL OR (b.min_inklusif AND ${n} >= b.nilai_min)
+                                       OR (NOT b.min_inklusif AND ${n} > b.nilai_min))
+              AND (b.nilai_max IS NULL OR (b.max_inklusif AND ${n} <= b.nilai_max)
+                                       OR (NOT b.max_inklusif AND ${n} < b.nilai_max))`;
+          })();
+      const rows = await q<any>(
+        `SELECT (SELECT b.label FROM param_band b
+                  WHERE b.dimensi_id = '${d.id}'::uuid AND ${cocok}
+                  ORDER BY b.urutan LIMIT 1) AS band, COUNT(*)::int AS n
+           ${dasar} AND COALESCE("${kolomHasil}"::numeric, 0) > 0
+          GROUP BY 1 ORDER BY n DESC`, [nik, produk]);
+      if (!rows.length) continue;
+      hasil.push({
+        jenis: "penentu", label: String(d.label),
+        nilai: `${rows.length} band`,
+        ket: rows.map((r: any) => `${r.band ?? "di luar band"} ${r.n}`).join(" · "),
+        status: "info",
+      });
+    }
+  } catch {
+    /* rincian pelengkap: bila gagal, kartu tetap tampil tanpa sebaran */
+  }
+  return hasil;
+}
+
 export async function efekNik(nik: string, periode: string): Promise<Efek[]> {
   const rows = await q<any>(
     `SELECT k.indikator_id, COALESCE(d.nama, k.indikator) AS indikator, k.produk, k.peran,
             k.jenis_nilai, k.nilai_efek, k.pencapaian, k.nominal_baris, k.gerbang_gagal,
-            d.satuan, COALESCE(d.kali_seratus, false) AS kali_seratus,
+            d.satuan, d.peran_pic, COALESCE(d.kali_seratus, false) AS kali_seratus,
             t.pemilih_id, pm.nama AS pemilih_nama, pm.satuan AS pemilih_satuan,
             COALESCE(pm.kali_seratus, false) AS pemilih_persen,
             (SELECT s.pencapaian FROM kpi_row s
               WHERE s.sumber = 'api' AND s.periode = k.periode AND s.nik = k.nik
                 AND s.produk = k.produk AND s.indikator_id = t.pemilih_id
               LIMIT 1) AS pemilih_nilai,
+            COALESCE((SELECT json_agg(json_build_object('kolom', kt.kolom, 'label', kt.label,
+                                      'param', pt.nama, 'param_id', pt.id) ORDER BY ik.urutan)
+               FROM indikator_komponen ik
+               JOIN kolom_turunan kt ON kt.kolom = ik.kolom AND kt.mode = 'tabel'
+               LEFT JOIN param_tabel pt ON pt.id = param_versi(kt.param_kode, k.periode)
+              WHERE ik.indikator_id = k.indikator_id), '[]'::json) AS dasar,
             COALESCE((SELECT json_agg(json_build_object(
                         'min', n.nilai_min, 'max', n.nilai_max, 'nominal', n.nominal)
                         ORDER BY n.urutan)
@@ -109,7 +185,26 @@ export async function efekNik(nik: string, periode: string): Promise<Efek[]> {
                COALESCE(d.nama, k.indikator)`,
     [nik, periode]);
 
-  return rows.map((r) => {
+  // Semua komponen yang kolomnya turunan Tabel Parameter dirinci, bukan hanya
+  // yang pertama; bila lebih dari satu, judul poinnya memuat nama tabelnya.
+  const tabel = await Promise.all(rows.map(async (r) => {
+    const ds = ((r.dasar ?? []) as { kolom: string; label: string; param: string | null; param_id: string | null }[])
+      .filter((d) => d.param_id);
+    const hasil: PoinEfek[] = [];
+    for (const d of ds) {
+      const hal = await poinTabel(nik, String(r.produk ?? ""), r.peran_pic, d.kolom, d.param_id!);
+      hasil.push({
+        jenis: "penentu",
+        label: `Tabel Parameter: ${d.param}`,
+        nilai: fmt(num(r.pencapaian), r.satuan, r.kali_seratus),
+        ket: `nominal tiap kontrak dari kolom ${d.label || d.kolom}`,
+        status: "info",
+      }, ...hal.map((p) => ds.length > 1 ? { ...p, label: `${p.label} (${d.param})` } : p));
+    }
+    return hasil;
+  }));
+
+  return rows.map((r, idx) => {
     const peran = r.peran as Efek["peran"];
     const pita = (r.pita ?? []) as any[];
     const pakaiPita = peran === "nominal" || pita.length > 0;
@@ -168,11 +263,25 @@ export async function efekNik(nik: string, periode: string): Promise<Efek[]> {
       });
     }
 
+    // Rincian Tabel Parameter selalu ditampilkan, juga bila reward punya
+    // syarat atau pita. Tanpa poin apa pun, hasil hitungnya sendiri jadi dasarnya.
+    poin.push(...tabel[idx]);
+    if (!poin.length) {
+      poin.push({
+        jenis: "penentu",
+        label: String(r.indikator),
+        nilai: fmt(pencapaian, r.satuan, r.kali_seratus),
+        ket: "hasil hitung indikator",
+        status: "info",
+      });
+    }
+
     return {
       indikatorId: String(r.indikator_id),
       indikator: String(r.indikator),
       produk: String(r.produk ?? ""),
       peran, nominal, persen, cara, ditahan, poin,
+      poinTabel: tabel[idx],
       rujukan: [...rujukan],
     };
   });

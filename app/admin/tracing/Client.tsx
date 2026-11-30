@@ -623,7 +623,7 @@ function BarisJejak({ j, berjalan, paksaBuka, pendukung = [], semua }: {
         </span>
       </header>
 
-      {PERAN_EFEK.has(j.peran) && (j.gerbang.length > 0 || (pakaiPita && j.pemilih_id)) && (
+      {PERAN_EFEK.has(j.peran) && (j.gerbang.length > 0 || (pakaiPita && j.pemilih_id) || (j.poin_tabel?.length ?? 0) > 0) && (
         <ul className="trc-poin" aria-label="Poin penentu">
           {j.gerbang.map((g: any, i: number) => {
             const ok = gerbangLulus(g);
@@ -650,6 +650,14 @@ function BarisJejak({ j, berjalan, paksaBuka, pendukung = [], semua }: {
               </li>
             );
           })()}
+          {(j.poin_tabel ?? []).map((p: any, i: number) => (
+            <li key={"t" + i} className="info">
+              <span className="trc-poin-tanda" aria-hidden>•</span>
+              <span className="trc-poin-label">{p.label}</span>
+              <span className="trc-poin-ket">{p.ket}</span>
+              <b className="num">{p.nilai}</b>
+            </li>
+          ))}
         </ul>
       )}
 

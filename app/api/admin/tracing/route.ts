@@ -2,6 +2,7 @@ import { requireMenu, handler, HttpError } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { periodeBerjalan } from "@/lib/hitung-indikator";
 import { toISODate } from "@/lib/format";
+import { efekNik } from "@/lib/efek";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -377,6 +378,11 @@ export const GET = handler(async (req) => {
   // sebagai bukti dan menuntun ke kesimpulan yang salah.
   const berjalan = periode === periodeBerjalan();
 
+  // Poin Tabel Parameter per reward/penalty, dari sumber yang sama dengan
+  // KPI Harian dan Data KPI supaya ketiganya tidak berbeda.
+  const efek = await efekNik(nik, periode).catch(() => []);
+  const petaTabel = new Map(efek.map((e) => [`${e.indikatorId}|${e.produk}`, e.poinTabel]));
+
   const jejak = baris.map((b) => {
     const pic = KOLOM_PIC[b.peran_pic] ?? "staff";
     const m = petaMentah.get(String(b.produk ?? "").toUpperCase());
@@ -386,6 +392,7 @@ export const GET = handler(async (req) => {
       pita: petaPita.get(b.target_id) ?? [],
       nominal_pita: petaNominal.get(b.target_id) ?? [],
       gerbang: petaGerbang.get(b.target_id) ?? [],
+      poin_tabel: petaTabel.get(`${b.indikator_id}|${b.produk ?? ""}`) ?? [],
       komponen: komponenIndikator,
       // Baris mentah yang bisa terbaca rumus ini: dari kolom NIK sesuai
       // peran pemegang indikator, bukan sembarang baris milik orangnya.
