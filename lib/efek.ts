@@ -138,7 +138,21 @@ async function poinTabel(
   return hasil;
 }
 
+/**
+ * Kartu reward adalah tampilan pelengkap: kegagalannya tidak boleh
+ * merobohkan halaman Data KPI / KPI Harian. Galatnya dicatat ke log server
+ * dan layar tetap tampil tanpa kartu.
+ */
 export async function efekNik(nik: string, periode: string): Promise<Efek[]> {
+  try {
+    return await hitungEfekNik(nik, periode);
+  } catch (e) {
+    console.error("[efekNik]", nik, periode, e);
+    return [];
+  }
+}
+
+async function hitungEfekNik(nik: string, periode: string): Promise<Efek[]> {
   const rows = await q<any>(
     `SELECT k.indikator_id, COALESCE(d.nama, k.indikator) AS indikator, k.produk, k.peran,
             k.jenis_nilai, k.nilai_efek, k.pencapaian, k.nominal_baris, k.gerbang_gagal,
@@ -149,10 +163,11 @@ export async function efekNik(nik: string, periode: string): Promise<Efek[]> {
               WHERE s.sumber = 'api' AND s.periode = k.periode AND s.nik = k.nik
                 AND s.produk = k.produk AND s.indikator_id = t.pemilih_id
               LIMIT 1) AS pemilih_nilai,
-            COALESCE((SELECT json_agg(json_build_object('kolom', kt.kolom, 'label', kt.label,
+            COALESCE((SELECT json_agg(json_build_object('kolom', kt.kolom, 'label', mk.label,
                                       'param', pt.nama, 'param_id', pt.id) ORDER BY ik.urutan)
                FROM indikator_komponen ik
                JOIN kolom_turunan kt ON kt.kolom = ik.kolom AND kt.mode = 'tabel'
+               LEFT JOIN mentah_kolom mk ON mk.kolom = kt.kolom
                LEFT JOIN param_tabel pt ON pt.id = param_versi(kt.param_kode, k.periode)
               WHERE ik.indikator_id = k.indikator_id), '[]'::json) AS dasar,
             COALESCE((SELECT json_agg(json_build_object(
