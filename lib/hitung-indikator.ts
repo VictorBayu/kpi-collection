@@ -1,5 +1,5 @@
 import { q } from "./db";
-import { susunRumus, bacaRumus, RumusSalah, type Komponen, type Syarat } from "./rumus";
+import { susunRumus, susunPenyebut, bacaRumus, RumusSalah, type Komponen, type Syarat } from "./rumus";
 import { hitungSemuaTurunan } from "./turunan";
 import { daftarSumber, sumberUtama, penunjukKolom, gabungUntuk } from "./sumber";
 import { sumberUntukPeriode, type SumberMentah } from "./arsip-mentah";
@@ -227,6 +227,10 @@ async function hitungSatu(
   const ekspresiAmount = defAmount
     ? susunRumus({ komponen: defAmount.komponen, kali_seratus: false }, kat.kolomSah, params)
     : "NULL::numeric";
+  // Saldo awal = penyebut rumus rasio (bahan kerja), supaya kolom "Saldo
+  // awal" di Data KPI terisi untuk baris hasil API, bukan hanya impor Excel.
+  const ekspresiSaldo = susunPenyebut(
+    { komponen: d.komponen, kali_seratus: false }, kat.kolomSah, params) ?? "NULL::numeric";
   // Sumber tambahan digabung hanya bila rumusnya benar-benar memakainya.
   const joinPendukung = kat.gabungDipakai();
 
@@ -387,7 +391,7 @@ async function hitungSatu(
       -- Cakupan CABANG: orang dipetakan ke cabang tempat ia muncul sebagai
       -- PIC (nama cabang dari cabang_api, jadi semua branch_id bernama sama
       -- ikut), lalu rumus dihitung atas SELURUH baris cabang itu.
-      SELECT pc.nik, (${ekspresi}) AS nilai, (${ekspresiAmount}) AS nilai_amount
+      SELECT pc.nik, (${ekspresi}) AS nilai, (${ekspresiAmount}) AS nilai_amount, (${ekspresiSaldo}) AS saldo
         FROM ${sumber.ekspresiDari(params)} dm
         JOIN cabang_api ca_dm ON ca_dm.branch_id = dm.branch_id
         JOIN (
@@ -399,7 +403,7 @@ async function hitungSatu(
         ) pc ON pc.cab = upper(btrim(ca_dm.cabang))${joinPendukung}
        WHERE upper(btrim(COALESCE(dm.product, ''))) = upper(${pProduk})
        GROUP BY pc.nik` : `
-      SELECT v.nik, (${ekspresi}) AS nilai, (${ekspresiAmount}) AS nilai_amount
+      SELECT v.nik, (${ekspresi}) AS nilai, (${ekspresiAmount}) AS nilai_amount, (${ekspresiSaldo}) AS saldo
         FROM ${sumber.ekspresiDari(params)} dm${joinPendukung}
         ${lateralNik("dm")}v
        WHERE upper(btrim(COALESCE(dm.product, ''))) = upper(${pProduk})
@@ -415,7 +419,7 @@ async function hitungSatu(
     gabung AS (
       SELECT t.nik, t.nama, t.jabatan, t.cabang, t.area, t.target_id, t.peran,
              t.jenis_nilai, t.nilai_efek, t.bobot_kpi, t.bobot_insentif,
-             t.target_kpi3, t.target_kpi4, t.target_kpi5, t.ada_pita,
+             t.target_kpi3, t.target_kpi4, t.target_kpi5, t.ada_pita, h.saldo,
              t.sumber_target, t.target_tier_bucket, t.mekanisme_target_tier,
              tt.id IS NOT NULL AS tt_ada, tt.tier_aktif AS tt_tier,
              -- Target rasio disimpan sebagai pecahan (0,0601); dinilai dalam
@@ -462,13 +466,13 @@ async function hitungSatu(
     )
     INSERT INTO kpi_row
       (periode, nik, nama, jabatan, cabang, produk, indikator, indikator_id,
-       bobot, bobot_insentif, pencapaian, skor_kpi, skor_terbobot, skor_terbobot_ins,
+       bobot, bobot_insentif, saldo_awal, pencapaian, skor_kpi, skor_terbobot, skor_terbobot_ins,
        target_kpi3, target_kpi4, target_kpi5, satuan, catatan,
        peran, jenis_nilai, nilai_efek,
        sumber, batch_id, dihitung_pada)
     SELECT ${pPeriode}::date, g.nik, g.nama, g.jabatan, g.cabang, ${pProduk},
            ${pNama}, ${pIndikator}::uuid,
-           g.bobot_kpi, g.bobot_insentif, g.nilai,
+           g.bobot_kpi, g.bobot_insentif, ROUND(g.saldo::numeric, 2), g.nilai,
            ROUND((${skor})::numeric, 2),
            -- Bobot kosong berarti indikator ini memang tidak ikut skema
            -- tersebut, jadi hasilnya NULL — bukan nol. Nol akan terbaca
@@ -519,6 +523,7 @@ async function hitungSatu(
       FROM skoran g
     ON CONFLICT (nik, periode, indikator_id, produk) WHERE sumber = 'api'
     DO UPDATE SET
+      saldo_awal        = EXCLUDED.saldo_awal,
       pencapaian        = EXCLUDED.pencapaian,
       skor_kpi          = EXCLUDED.skor_kpi,
       skor_terbobot     = EXCLUDED.skor_terbobot,

@@ -232,7 +232,7 @@ export default async function DetailKpi({
                               </td>
                               <td className="r num rk-nilai">{nilai(d.pencapaian, satuanTampil)}</td>
                               <td className="r num faint">
-                                {d.saldo_awal ? nilai(d.saldo_awal, satuanTampil) : "—"}
+                                {d.saldo_awal ? nilai(d.saldo_awal, (d.saldo_satuan ?? satuanTampil) as any) : "—"}
                               </td>
                               <td className="r">
                                 <b className={"num rk-skor " + nada}>{skor === null ? "—" : angka(skor)}</b>

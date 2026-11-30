@@ -17,6 +17,8 @@ export type Indikator = {
   gerbang_gagal: string | null;
   satuan?: string | null;
   sumber?: string | null;
+  /** Satuan saldo awal: penyebut COUNT = unit, selain itu rupiah. */
+  saldo_satuan?: "rupiah" | "unit" | null;
 };
 
 const num = (v: any) => (v === null || v === undefined ? null : Number(v));
@@ -54,7 +56,11 @@ export async function indikatorKaryawan(nik: string, periode: string): Promise<I
   const rows = await q<any>(
     `SELECT indikator_id, produk, indikator, saldo_awal, pencapaian, rasio, skor_kpi, skor_terbobot,
             target_kpi3, target_kpi4, target_kpi5, catatan,
-            peran, nominal_baris, gerbang_gagal, satuan, sumber
+            peran, nominal_baris, gerbang_gagal, satuan, sumber,
+            (SELECT CASE WHEN k.kolom IS NULL OR k.agregat = 'COUNT' THEN 'unit' ELSE 'rupiah' END
+               FROM indikator_komponen k
+              WHERE k.indikator_id = v_kpi_aktif.indikator_id AND k.operator_sebelum = '/'
+              ORDER BY k.urutan DESC LIMIT 1) AS saldo_satuan
        FROM v_kpi_aktif
       WHERE nik = $1 AND periode = $2
       ORDER BY indikator`, [nik, periode]);

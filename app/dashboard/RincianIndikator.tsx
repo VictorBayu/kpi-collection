@@ -101,7 +101,7 @@ export default function RincianIndikator({ data }: { data: Ind[] }) {
                   {d.saldo_awal ? (
                     <div className="ipad-baris">
                       <span>Saldo awal</span>
-                      <b>{nilai(d.saldo_awal, satuanTampil)}</b>
+                      <b>{nilai(d.saldo_awal, ((d as any).saldo_satuan ?? satuanTampil) as any)}</b>
                     </div>
                   ) : null}
                   {band.v !== null && d.target_kpi3 !== null

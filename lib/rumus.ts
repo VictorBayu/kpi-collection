@@ -205,6 +205,22 @@ export function susunRumus(
 }
 
 /**
+ * Penyebut rumus rasio — dipakai sebagai "saldo awal" (bahan kerja) di
+ * baris KPI. Untuk bentuk A ÷ B penyebutnya B; bila ada beberapa
+ * pembagian, yang dipakai komponen setelah tanda ÷ terakhir. Rumus tanpa
+ * pembagian tidak punya saldo awal (null).
+ */
+export function susunPenyebut(
+  r: Rumus,
+  kolomSah: (kode: string) => string,
+  params: any[],
+): string | null {
+  let idx = -1;
+  r.komponen.forEach((k, i) => { if (i > 0 && k.operator_sebelum === "/") idx = i; });
+  return idx < 0 ? null : potonganKomponen(r.komponen[idx], kolomSah, params);
+}
+
+/**
  * Bentuk rumus sebagai kalimat, untuk ditampilkan di layar dan disimpan
  * sebagai catatan pada baris hasil. Tanpa ini, admin yang melihat angka
  * ganjil tidak punya cara memeriksa rumus mana yang menghasilkannya.
