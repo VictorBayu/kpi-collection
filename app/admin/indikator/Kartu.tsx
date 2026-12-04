@@ -247,11 +247,6 @@ export default function Kartu({
                   })}>
             + Syarat
           </button>
-          {!k.syarat.length && (
-            <span className="faint small" style={{ marginLeft: 8 }}>
-              tanpa syarat = seluruh baris milik orang itu
-            </span>
-          )}
 
           {/* Bobot pengakuan — hanya masuk akal untuk agregat yang
               menjumlahkan nilai kolom, bukan yang menghitung baris. */}
@@ -275,12 +270,7 @@ export default function Kartu({
                 )}
               </div>
 
-              {!akuiAktif ? (
-                <p className="faint small" style={{ margin: 0 }}>
-                  Tanpa pengaturan ini, seluruh baris yang lolos syarat diakui 100%.
-                  Pakai bila tiap nilai diakui berbeda — mis. BTC 50%, Lunas 80%.
-                </p>
-              ) : (
+              {!akuiAktif ? null : (
                 <>
                   <div className="akui-penentu">
                     <span className="faint small">Persen ditentukan oleh kolom</span>
@@ -317,9 +307,6 @@ export default function Kartu({
                             })}>
                       + Nilai
                     </button>
-                    <span className="faint small">
-                      Nilai yang tidak didaftarkan di sini diakui 0%.
-                    </span>
                   </div>
                 </>
               )}

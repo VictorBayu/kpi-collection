@@ -114,8 +114,6 @@ export default function TierClient() {
         eyebrow="Master data & formula"
         meta={<><TitikStatus nada={belumTerisi.length ? "warn" : "good"} /> {belumTerisi.length ? `${belumTerisi.length} pasangan belum terisi` : "matriks lengkap"}</>}
         judul="Tabel Tier Insentif"
-        deskripsi={<>Nominal untuk jabatan+produk bermekanisme “tabel tier” — dicari lewat kombinasi tier orang dan grading cabang
-          (Large/Medium/Small), bukan rumus skor ÷ pembagi × pagu.</>}
         aksi={<>
           <Link className="btn ghost" href="/admin/kelas-cabang"><Ikon nama="building" ukuran={16} /> Grading cabang</Link>
           <button className="btn" onClick={() => setBaru(bawaanBaru())}>
@@ -303,13 +301,6 @@ export default function TierClient() {
         </div>
       </section>
 
-      <p className="pa-catatan">
-        <Ikon nama="bulb" ukuran={16} />
-        <span>
-          Nominal diubah langsung di tabel dan tersimpan saat kotaknya ditinggalkan. {rp(0)} berarti kombinasi itu belum
-          diisi — bukan nol sengaja. Grading cabang diatur di <Link className="lnk" href="/admin/kelas-cabang">Grading Cabang</Link>.
-        </span>
-      </p>
     </>
   );
 }

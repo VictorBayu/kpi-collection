@@ -96,7 +96,6 @@ export default async function Page({
             <span className="an-meta-chip"><Ikon nama="building" ukuran={13} /> Cakupan: {cabangSemua.length} cabang · {jumlahAreaCakupan} area</span>
           </span>}
           judul="Dashboard Analitik"
-          deskripsi="Pola menyeluruh dari data KPI — mendeteksi deviasi dan disparitas kinerja sebelum berdampak pada cabang."
           aksi={<div className="an-aksi-kepala">
             <PilihPeriode daftar={daftar.map((p) => toISODate(p.periode))} aktif={periode} />
             <TombolCetak />
@@ -138,10 +137,6 @@ export default async function Page({
           <div className="an-kepala">
             <div className="an-kepala-teks">
               <h3><Ikon nama="wallet" ukuran={17} />Rincian insentif</h3>
-              <p>
-                Reguler adalah pencapaian pokok; reward menambah, penalty mengurangi.
-                Ketiganya diatur aturan berbeda, jadi pantas diawasi terpisah.
-              </p>
             </div>
           </div>
           <div className="an-rincian">

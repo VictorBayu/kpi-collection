@@ -129,8 +129,6 @@ export default function KolomApiClient() {
         eyebrow="Data & indikator"
         meta={<><TitikStatus nada={muat ? "netral" : "good"} /> {daftar.length} kolom terdaftar</>}
         judul="CRUD Kolom API"
-        deskripsi={<>Menentukan kolom mana yang <b>diambil</b> saat cron menarik data dari API,
-          dan mana yang <b>ditawarkan</b> saat menyusun rumus indikator.</>}
         aksi={
           <button className="btn" onClick={() => { setPesan(null); setSunting({ ...KOSONG, baru: true }); }}>
             <Ikon nama="plus" ukuran={16} tebal={2.2} /> Tambah kolom
@@ -156,10 +154,6 @@ export default function KolomApiClient() {
               {olahan > 0 && <span className="ka-lencana info"><i />{olahan} olahan</span>}
               {nonaktif > 0 && <span className="ka-lencana netral"><i />{nonaktif} nonaktif</span>}
             </div>
-            <p className="pa-sub">
-              Kolom inti dibuat bersama sistem dan tidak bisa dihapus. Hanya kolom bertanda
-              “Ditarik: ya” yang diambil saat cron berjalan.
-            </p>
           </div>
           <div className="ka-cari">
             <KotakCari nilai={cari} onUbah={setCari} lebar={320} placeholder="Cari kolom, label, atau field API…" />
@@ -342,17 +336,6 @@ export default function KolomApiClient() {
                 </label>
               </div>
 
-              {sunting.bawaan && (
-                <div className="alert-box info"><span className="alert-ikon">i</span><span>
-                  Kolom inti: nama dan jenisnya dikunci, dan tidak bisa dihapus. Bila tidak dipakai lagi,
-                  hilangkan centang Aktif (sembunyikan dari rumus) atau Ditarik (berhenti diambil dari API).
-                </span></div>
-              )}
-              {sunting.turunan && (
-                <div className="alert-box info"><span className="alert-ikon">i</span><span>
-                  Kolom turunan tidak pernah diambil dari API — nilainya dihitung sesudah data masuk, lewat menu Kolom Turunan.
-                </span></div>
-              )}
               {!sunting.ditarik && !sunting.turunan && (
                 <div className="alert-box warn"><span className="alert-ikon">!</span><span>
                   Kolom ini <b>tidak akan diisi</b> pada tarikan berikutnya. Data lama tetap tersimpan, tapi nilainya berhenti diperbarui.

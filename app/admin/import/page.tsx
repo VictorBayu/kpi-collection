@@ -21,7 +21,6 @@ export default async function Page() {
           eyebrow="Impor Excel"
           meta="4 langkah · aman sampai diterbitkan"
           judul="Unggah data KPI"
-          deskripsi="Data karyawan tidak berubah sampai langkah terakhir. Batch sebelumnya tetap tersimpan dan bisa diaktifkan kembali."
           aksi={<Link className="btn ghost" href="/admin/riwayat"><Ikon nama="history" ukuran={16} /> Riwayat impor</Link>}
         />
         <ImportWizard />

@@ -40,7 +40,6 @@ export default async function HarianSaya() {
         <JudulHalaman
           eyebrow="Data berjalan"
           judul="Progres Harian"
-          deskripsi="Posisi berjalan bulan ini dari data API — bukan angka final. Halaman KPI biasa tetap menampilkan hasil yang sudah ditutup."
         />
 
         <StatusHarianBar s={status} />
@@ -52,9 +51,6 @@ export default async function HarianSaya() {
           <section className="card mb">
             <div className="cardhead">
               <h3 style={{ fontSize: 14 }}>Tim saya</h3>
-              <p className="muted small">
-                Diurutkan dari skor terendah — yang paling perlu dibantu di atas.
-              </p>
             </div>
             <table className="dk-tabel">
               <thead>

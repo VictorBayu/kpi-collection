@@ -64,7 +64,6 @@ export default async function Riwayat() {
           eyebrow="Data & indikator"
           meta={<><TitikStatus nada={total.aktif ? "good" : "netral"} /> {total.aktif} batch tayang</>}
           judul="Riwayat impor"
-          deskripsi="Setiap unggahan tersimpan lengkap dengan berkas aslinya selama 24 bulan."
           aksi={
             <Link className="btn" href="/admin/import">
               <Ikon nama="upload" ukuran={16} /> Unggah berkas baru

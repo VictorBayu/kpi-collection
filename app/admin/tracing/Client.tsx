@@ -177,7 +177,6 @@ export default function Client() {
           ? <span className="trc-meta-orang">{[orang.nama, orang.jabatan, `NIK ${orang.nik}`, orang.cabang].filter(Boolean).join(" • ")}</span>
           : "Data & indikator"}
         judul="Tracing KPI"
-        deskripsi="Telusuri perhitungan satu NIK, langkah demi langkah — bahan, target, skor, sampai nominal yang diterima."
         aksi={orang ? (
           <div className="trc-status">
             <span className={"trc-lencana " + nadaTemuan}>
@@ -249,32 +248,6 @@ export default function Client() {
             </div>
           )}
 
-          <section className="card trc-panduan">
-            <div className="trc-panduan-kepala">
-              <span className="trc-kotak-ikon"><Ikon nama="formula" ukuran={17} /></span>
-              <div>
-                <h2>Langkah penelusuran formula &amp; bukti data</h2>
-                <p>Angka yang tampil dibaca dari hasil mesin hitung, bukan dihitung ulang</p>
-              </div>
-            </div>
-            <div className="trc-panduan-grid">
-              <div>
-                <span className="trc-no">1</span>
-                <h3>Ketik NIK karyawan</h3>
-                <p>NIK yang terdaftar di Pengguna &amp; Akses. Jabatannya menentukan target dan pagu yang dibaca.</p>
-              </div>
-              <div>
-                <span className="trc-no">2</span>
-                <h3>Pilih periode</h3>
-                <p>Periode berjalan ikut menampilkan baris data mentahnya; periode lampau hanya angka yang tersimpan.</p>
-              </div>
-              <div>
-                <span className="trc-no">3</span>
-                <h3>Periksa rantainya</h3>
-                <p>Bahan → target → skor → bobot → rupiah, lengkap dengan temuan susunan yang janggal.</p>
-              </div>
-            </div>
-          </section>
         </div>
       )}
 
@@ -415,7 +388,6 @@ export default function Client() {
                 <summary>
                   <Ikon nama="chevronRight" ukuran={14} className="trc-pendukung-panah" />
                   {pendukungLepas.length} indikator pendukung lain
-                  <span className="muted small"> — tidak dirujuk reward mana pun</span>
                 </summary>
                 <div className="trc-rantai">
                   {pendukungLepas.map((j) => (
@@ -514,11 +486,6 @@ function TotalSkor({ rows }: { rows: any[] }) {
         `${ikut.length - kpi.ada} tanpa bobot KPI`, false)}
       {barisTotal("Total skor insentif", ins, bobotIns,
         `${ikut.length - ins.ada} tanpa bobot insentif`, true)}
-      <p className="trc-catatan">
-        Angka <b>total skor insentif</b> inilah yang dipakai kartu insentif di bawah —
-        bukan skor KPI. Kalau bobot insentif kosong, indikator itu tidak menyumbang
-        rupiah sama sekali betapapun tinggi skornya.
-      </p>
     </div>
   );
 }
@@ -756,11 +723,8 @@ function BarisJejak({ j, berjalan, paksaBuka, pendukung = [], semua }: {
                 <span><small>KPI 3</small><b className="num">{angka(Number(j.target_kpi3))}</b></span>
                 <span><small>KPI 4</small><b className="num">{j.target_kpi4 === null ? "—" : angka(Number(j.target_kpi4))}</b></span>
                 <span><small>KPI 5</small><b className="num">{j.target_kpi5 === null ? "—" : angka(Number(j.target_kpi5))}</b></span>
-                <p className="trc-catatan">Skor diinterpolasi lurus di antara ambang.</p>
               </div>
-            ) : (
-              <p className="trc-catatan">Tidak ada pita maupun ambang KPI 3 — indikator ini memang tidak dinilai lewat skor.</p>
-            )}
+            ) : null}
           </div>
 
           {/* 3. Skor & bobot */}
@@ -792,11 +756,6 @@ function BarisJejak({ j, berjalan, paksaBuka, pendukung = [], semua }: {
                 </div>
               </div>
             </div>
-            {j.peran && !["kpi", "reguler"].includes(j.peran) && (
-              <p className="trc-catatan">
-                Peran <b>{j.peran}</b> tidak pernah menyumbang lewat bobot — sumbangannya ke rupiah dihitung di kartu insentif di bawah.
-              </p>
-            )}
           </div>
 
           {/* 4. Gerbang & nominal — nominal, atau reward/penalty yang bersyarat */}
@@ -828,9 +787,7 @@ function BarisJejak({ j, berjalan, paksaBuka, pendukung = [], semua }: {
                     );
                   })}
                 </ul>
-              ) : (
-                <p className="trc-catatan">Tidak ada gerbang — tidak ada yang menahan pencairan baris ini.</p>
-              )}
+              ) : null}
 
               {j.nominal_pita.length > 0 && (
                 <div className="trc-tabel-bingkai">
@@ -876,9 +833,6 @@ function BarisJejak({ j, berjalan, paksaBuka, pendukung = [], semua }: {
           {pendukung.length > 0 && (
             <div className="trc-langkah">
               <h3 className="trc-langkah-judul"><span className="trc-no">5</span>Indikator pendukung — rincian perhitungannya</h3>
-              <p className="trc-catatan">
-                Angka-angka di poin penentu di atas berasal dari indikator berikut. Buka masing-masing untuk melihat bahan dan rumusnya.
-              </p>
               <div className="trc-rantai trc-bersarang">
                 {pendukung.map((p) => (
                   <BarisJejak key={p.id} j={p} berjalan={berjalan} paksaBuka={paksaBuka} />

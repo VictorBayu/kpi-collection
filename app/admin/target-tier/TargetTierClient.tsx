@@ -164,7 +164,6 @@ export default function TargetTierClient() {
         eyebrow="Master"
         meta={<><TitikStatus nada={baris.length ? "good" : "warn"} /> {baris.length ? `${baris.length} baris target` : "belum ada target"} · {labelBulan(periode)}</>}
         judul="Target Tier"
-        deskripsi="Target Delq & Coll per periode, kelompok produk (MIX/R2/R4), dan cabang atau area. Dipakai indikator yang di Create Indicator bersumber Tabel Target Tier."
         aksi={
           <a className="btn ghost" href={`/api/admin/target-tier/template?periode=${periode}`} download>
             <Ikon nama="download" ukuran={16} /> Unduh Template {labelBulan(periode)}

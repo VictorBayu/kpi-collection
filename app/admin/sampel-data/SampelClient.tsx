@@ -105,8 +105,6 @@ export default function SampelClient() {
         eyebrow="Data & indikator"
         meta={<span className="num">{PER} baris per halaman</span>}
         judul="Sample Data API"
-        deskripsi={<>Contoh baris dari tarikan terakhir, kolom terkurasi. Untuk memeriksa status dan riwayat
-          penarikannya, lihat <Link className="lnk" href="/admin/data-api">Data API</Link>.</>}
         aksi={
           <Link className="btn ghost" href="/admin/data-api">
             <Ikon nama="api" ukuran={16} /> Status penarikan

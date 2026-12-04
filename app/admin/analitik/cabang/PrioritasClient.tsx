@@ -276,13 +276,6 @@ export default function PrioritasClient({ cabang, periode }: { cabang: Cabang[];
         </div>
       </section>
 
-      <p className="pa-catatan">
-        <Ikon nama="bulb" ukuran={16} />
-        <span>
-          Skor rata-rata dihitung dari total skor tertimbang tiap karyawan. Peringkat tetap mengikuti skor terendah walau urutan
-          tabel diganti. Cabang dengan kurang dari tiga karyawan ditandai “data tipis”.
-        </span>
-      </p>
     </>
   );
 }

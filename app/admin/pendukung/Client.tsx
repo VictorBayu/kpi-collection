@@ -148,8 +148,6 @@ export default function Client() {
         eyebrow="Data & indikator"
         meta={<><TitikStatus nada={kolom.length ? "good" : "warn"} /> digabung lewat <span className="num">agreement_no</span></>}
         judul="Data Pendukung"
-        deskripsi={<>Data tambahan yang digabung ke data API lewat <code className="ka-field">agreement_no</code>.
-          Baris yang dinonaktifkan berhenti dipakai perhitungan.</>}
       />
 
       {pesan && !sunting && (
@@ -196,7 +194,6 @@ export default function Client() {
             <span className="km-ikon accent"><Ikon nama="upload" ukuran={20} /></span>
             <div>
               <h2>Unggah berkas</h2>
-              <p className="faint small">Nomor kontrak yang sudah ada diperbarui, bukan digandakan.</p>
             </div>
             <span className="dp-dikenali">Kolom dikenali: <b>{kolom.map((k) => k.label).join(", ")}</b></span>
           </div>
@@ -359,7 +356,6 @@ export default function Client() {
           <span className="km-ikon"><Ikon nama="history" ukuran={20} /></span>
           <div>
             <h2>Riwayat unggah</h2>
-            <p className="faint small">“Masih aktif” = baris yang isinya belum ditimpa unggahan berikutnya.</p>
           </div>
         </div>
         <div className="tabel-scroll">

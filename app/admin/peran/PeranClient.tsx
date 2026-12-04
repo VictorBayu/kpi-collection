@@ -139,7 +139,6 @@ export default function PeranClient() {
         eyebrow="Master · keamanan akses"
         meta={<><TitikStatus nada="good" /> {daftar.length} peran · {katalog.length} menu</>}
         judul="Peran & Hak Akses"
-        deskripsi="Menentukan menu apa saja yang terlihat untuk tiap peran. Peran bawaan tidak bisa dihapus, tapi hak menunya tetap boleh diatur."
         aksi={
           <button className="btn" onClick={kosongkan}>
             <Ikon nama="plus" ukuran={16} tebal={2.2} /> Tambah peran
@@ -208,7 +207,6 @@ export default function PeranClient() {
             {!daftar.length && !muat && <p className="empty">Belum ada peran.</p>}
             {muat && <p className="empty">Memuat…</p>}
           </div>
-          <p className="pe-samping-kaki">Peran bertanda <b>bawaan</b> dipakai aturan hierarki dan mesin hitung, jadi kodenya dikunci.</p>
         </aside>
 
         <section className="pe-utama">
@@ -242,7 +240,6 @@ export default function PeranClient() {
                     <span className="km-ikon accent"><Ikon nama="table" ukuran={20} /></span>
                     <div>
                       <h2>Matriks visibilitas menu</h2>
-                      <p className="faint small">Klik nama peran di kepala kolom untuk mengubah hak menunya.</p>
                     </div>
                   </div>
                   <div className="tabel-scroll">
@@ -333,16 +330,6 @@ export default function PeranClient() {
                       <span><b>Aktif</b><small>Dapat ditugaskan ke pengguna</small></span>
                     </label>
                   </div>
-                  {draf.bawaan && (
-                    <div className="alert-box info"><span className="alert-ikon">i</span><span>
-                      Peran bawaan: kode tidak bisa diubah dan tidak bisa dihapus, karena aturan hierarki dan mesin hitung bersandar padanya.
-                    </span></div>
-                  )}
-                  {baru && (
-                    <div className="alert-box info"><span className="alert-ikon">i</span><span>
-                      Kode dipakai di database dan tidak bisa diubah setelah disimpan. Gunakan huruf kecil tanpa spasi, mis. <code>manajemen_ho</code>.
-                    </span></div>
-                  )}
                 </div>
               </div>
 
@@ -351,7 +338,6 @@ export default function PeranClient() {
                   <span className="km-ikon accent"><Ikon nama="lock" ukuran={20} /></span>
                   <div>
                     <h2>Menu yang boleh dibuka</h2>
-                    <p className="faint small">Centang menu yang dapat diakses pemegang peran ini saat login.</p>
                   </div>
                   <span className="pe-hitung num">{draf.menu.length} dari {katalog.length} menu</span>
                 </div>

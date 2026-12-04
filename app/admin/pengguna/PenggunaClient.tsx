@@ -313,7 +313,6 @@ export default function PenggunaClient() {
         eyebrow="Master data & keamanan"
         meta={`${stat.total.toLocaleString("id-ID")} akun terdaftar`}
         judul="Pengguna & Akses"
-        deskripsi="Kelola akun login, penempatan jabatan, dan pantau seberapa sering tiap akun dipakai."
         aksi={
           <>
             <a className="btn ghost" download
@@ -376,7 +375,6 @@ export default function PenggunaClient() {
             <span className="sd-ikon accent"><Ikon nama={form.id === null ? "userCog" : "pencil"} ukuran={20} /></span>
             <div className="pa-form-judul">
               <h3>{form.id === null ? "Tambah pengguna baru" : `Ubah data ${form.nama || "pengguna"}`}</h3>
-              <p className="muted small">Lengkapi formulir untuk membuat kredensial akun dan hak akses.</p>
             </div>
             <button type="button" className="pa-tutup" aria-label="Tutup formulir" onClick={() => setForm(null)}>×</button>
           </div>
@@ -405,7 +403,6 @@ export default function PenggunaClient() {
                     placeholder="Pilih jabatan"
                     bebas
                   />
-                  <small className="faint">Menentukan KPI siapa saja yang bisa dilihat</small>
                 </label>
                 <label className="field">
                   <span>Peran aplikasi *</span>
@@ -458,13 +455,6 @@ export default function PenggunaClient() {
                 </label>
               </div>
 
-              <div className="alert-box info">
-                <span className="alert-ikon" aria-hidden>i</span>
-                <span>
-                  <b>Ketentuan akses:</b> peran menentukan menu yang tampil. Yang menentukan KPI siapa saja
-                  yang bisa dilihat adalah <b>jabatan</b> — diatur lewat rantai hierarki di menu Master Hierarki.
-                </span>
-              </div>
             </div>
             <div className="sd-form-kaki">
               <button className="btn ghost" type="button" onClick={() => setForm(null)}>Batal</button>
@@ -662,13 +652,6 @@ export default function PenggunaClient() {
         </div>
       </section>
 
-      <p className="pa-catatan">
-        <Ikon nama="shield" ukuran={16} />
-        <span>
-          “Akses 30h” menghitung berapa kali akun membuka halaman dalam 30 hari terakhir, bukan sekadar login.
-          Akun dengan akses di bawah 3 ditandai “Jarang”.
-        </span>
-      </p>
     </>
   );
 }

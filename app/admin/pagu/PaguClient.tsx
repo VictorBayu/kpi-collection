@@ -12,9 +12,6 @@ type Pagu = {
   aktif: boolean; pemakai: number;
 };
 
-const rp = (v: number) =>
-  "Rp " + v.toLocaleString("id-ID", { maximumFractionDigits: 0 });
-
 /**
  * Master pagu insentif.
  *
@@ -88,10 +85,6 @@ export default function PaguClient() {
       <div className="sectionhead">
         <div>
           <h2>Pagu Insentif</h2>
-          <p>
-            Nominal maksimal per jabatan dan produk. Nominal yang dibayarkan =
-            (skor insentif ÷ pembagi) × pagu, dan nol bila skor di bawah minimal.
-          </p>
         </div>
         <button className="btn sm"
                 onClick={() => setBaru({
@@ -183,39 +176,7 @@ export default function PaguClient() {
                 </>
               )}
             </div>
-            {baru.mekanisme === "bersyarat" ? (
-              <p className="faint small">
-                Nominalnya datang dari indikator yang perannya disetel{" "}
-                <b>Nominal bersyarat</b> di{" "}
-                <Link className="lnk" href="/admin/indikator">Create Indicator</Link>:
-                cair penuh bila semua syarat lolos, nol bila ada yang gagal.
-                Tidak ada pagu, skor minimal, maupun pembagi yang perlu diisi
-                di sini karena besarnya tidak mengikuti skor.
-              </p>
-            ) : baru.mekanisme === "pagu_kelas" ? (
-              <p className="faint small">
-                Nominal = skor ÷ pembagi × pagu menurut grading cabang. Pagu
-                tiap kelas (Large/Medium/Small) diisi di{" "}
-                <Link className="lnk" href="/admin/tier">Tabel Tier Insentif</Link>{" "}
-                sebagai baris <b>tier 1</b>. Cair bila skor mencapai skor minimal.
-              </p>
-            ) : baru.mekanisme === "tier" ? (
-              <p className="faint small">
-                Nominalnya dicari dari{" "}
-                <Link className="lnk" href="/admin/tier">Tabel Tier Insentif</Link>{" "}
-                berdasar tier (dari indikator berperan "Penentu tier") dan kelas
-                cabang orangnya. Tanpa indikator penentu tier, semua orang
-                dianggap tier 1 — cukup isi tier 1 per kelas cabang. Nominal
-                baru cair bila skor total mencapai skor minimal di atas.
-              </p>
-            ) : (
-              <p className="faint small">
-                Contoh: skor {baru.pembagi || 5} penuh menghasilkan{" "}
-                {rp(Number(baru.nominal) || 0)}; skor {baru.skor_minimal || 3} menghasilkan{" "}
-                {rp(Math.round((Number(baru.skor_minimal) || 0) /
-                  (Number(baru.pembagi) || 5) * (Number(baru.nominal) || 0)))}.
-              </p>
-            )}
+            {baru.mekanisme === "bersyarat" ? null : baru.mekanisme === "pagu_kelas" ? null : baru.mekanisme === "tier" ? null : null}
             <div className="formact">
               <button className="btn sm" disabled={sibuk || !baru.alias || !baru.produk}
                       onClick={async () => { if (await simpan(baru)) setBaru(null); }}>
@@ -353,11 +314,6 @@ export default function PaguClient() {
         </table>
       </section>
 
-      <p className="faint small mt">
-        Bobot insentif tiap indikator diatur di{" "}
-        <Link className="lnk" href="/admin/indikator">Create Indicator</Link>.
-        Perubahan pagu baru berlaku pada penghitungan berikutnya.
-      </p>
     </>
   );
 }

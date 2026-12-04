@@ -40,7 +40,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
           eyebrow="Data & indikator"
           meta={<><TitikStatus nada={aktif.length ? "good" : "netral"} /> {angka(aktif.length)} pendaftaran aktif</>}
           judul="Laporan indikator"
-          deskripsi="Per periode (bulan berlaku): indikator yang terdaftar di tiap jabatan·produk beserta perannya (Reguler, Reward, Penalty, dll.), bobot KPI, bobot insentif, faktor pengakuan, dan statusnya — dibaca langsung dari Create Indicator."
           aksi={
             <Link className="btn ghost" href="/admin/indikator">
               <Ikon nama="formula" ukuran={16} /> Buka Create Indicator

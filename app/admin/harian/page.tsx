@@ -38,7 +38,6 @@ export default async function AdminHarian({
           <JudulHalaman
             eyebrow="Data berjalan"
             judul="KPI & Insentif Harian"
-            deskripsi="Progres berjalan bulan ini, dihitung langsung dari data API."
           />
           <StatusHarianBar s={status} />
           <div className="sd-kosong mt">
@@ -106,7 +105,6 @@ export default async function AdminHarian({
           nada="tegas"
           meta={<><TitikStatus nada="good" /> Dihitung dari data API bulan ini</>}
           judul="KPI & Insentif Harian"
-          deskripsi="Progres berjalan bulan ini. Pilih cabang untuk melihat posisi tiap karyawan dan proyeksi insentifnya."
           aksi={
             <Link className="btn ghost" href="/admin/data-api">
               <Ikon nama="refresh" ukuran={16} /> Tarik data di Data API

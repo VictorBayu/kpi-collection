@@ -181,8 +181,6 @@ export default function KelasCabangClient() {
         eyebrow="Master data · klasifikasi cabang"
         meta={<><TitikStatus nada={belumBerkelas.length ? "warn" : "good"} /> {terpetakan} dari {totalPasangan} pasangan punya grading</>}
         judul="Grading Cabang"
-        deskripsi={<>Grading cabang (Large/Medium/Small) per produk, dipakai jabatan bermekanisme “tabel tier” — disilang dengan
-          tier orangnya untuk menentukan nominal di <Link className="lnk" href="/admin/tier">Tabel Tier Insentif</Link>.</>}
         aksi={
           <>
             <button className="btn ghost" onClick={() => setUnggahBuka((v) => !v)}>
@@ -257,7 +255,6 @@ export default function KelasCabangClient() {
                   </span>
                 ))}
               </div>
-              <small className="faint">Format mengikuti daftar kolom sistem: urutan kolom di Excel bebas, dan kolom baru di template otomatis dikenali.</small>
             </div>
           )}
 
@@ -403,15 +400,7 @@ export default function KelasCabangClient() {
                 <span>Tier Cabang</span>
                 <Pilih nilai={baru.tier ? String(baru.tier) : ""} cari={false} opsi={TIER_OPSI}
                        onPilih={(v) => setBaru({ ...baru, tier: v ? Number(v) : null })} />
-                <small className="muted">Default tier per bucket di template Target Tier.</small>
               </label>
-            </div>
-            <div className="alert-box info">
-              <span className="alert-ikon">i</span>
-              <span>Baris berlaku sejak periode yang dipilih dan seterusnya, sampai ada baris lebih baru yang
-                menggantikannya — tidak ada tanggal berakhir. Untuk mengubah grading yang sudah ada, tambahkan baris
-                baru dengan periode yang lebih baru; baris lama tetap disimpan supaya insentif periode lampau
-                tidak ikut berubah.</span>
             </div>
           </div>
           <div className="sd-form-kaki">

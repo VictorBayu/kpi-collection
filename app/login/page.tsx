@@ -40,11 +40,6 @@ export default async function LoginPage() {
               <i aria-hidden /> Portal KPI &amp; insentif bulanan
             </span>
             <h1>Lihat skor dan insentif Anda bulan ini.</h1>
-            <p>
-              Data KPI diterbitkan tim data setiap awal bulan. Pantau progres
-              harian, lihat perhitungan insentif secara transparan, dan ajukan
-              koreksi langsung dari aplikasi.
-            </p>
 
             <div className="login-pratinjau" aria-hidden>
               <div className="lp-atas">
@@ -97,9 +92,6 @@ export default async function LoginPage() {
               <Ikon nama="badge" ukuran={15} /> Portal staf internal
             </span>
             <h2>Masuk ke Dasboard</h2>
-            <p className="muted mb">
-              Gunakan Nomor Induk Karyawan (NIK) dan password kepegawaian Anda.
-            </p>
             <LoginForm />
             <div className="login-bantuan">
               Kendala akses atau koreksi data NIK?

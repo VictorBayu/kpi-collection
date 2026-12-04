@@ -10,7 +10,7 @@ import PetaCabang from "./PetaCabang";
 import TombolCetak from "@/components/TombolCetak";
 import Ikon from "@/components/Ikon";
 import JudulHalaman, { KartuMetrik } from "@/components/JudulHalaman";
-import { rp, angka, nilai, namaPeriode, toISODate, tebakSatuan, nilaiBanding } from "@/lib/format";
+import { rp, angka, nilai, toISODate, tebakSatuan, nilaiBanding } from "@/lib/format";
 
 export const metadata = { title: "Tim saya" };
 
@@ -80,7 +80,6 @@ async function IsiTim({
           nada="tegas"
           meta={<>{lingkup}</>}
           judul="Tim saya"
-          deskripsi={`${anggota.length} orang, periode ${namaPeriode(periode)}. Diurutkan dari skor terendah supaya yang butuh bantuan terlihat lebih dulu.`}
         />
 
         <div className="km-grid tiga">

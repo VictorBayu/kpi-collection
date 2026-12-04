@@ -53,7 +53,6 @@ export default function DashboardTimClient({
         eyebrow="Dashboard Tim"
         nada="tegas"
         judul="Dashboard Tim"
-        deskripsi={`Ringkasan pencapaian tim Anda pada periode ${namaPeriode(periode)}. Hanya memuat orang yang boleh Anda lihat.`}
         aksi={<PilihPeriode daftar={daftarPeriode} aktif={periode} />}
       />
 
@@ -78,11 +77,6 @@ export default function DashboardTimClient({
       <section className="card mb">
         <div className="cardhead">
           <h3 style={{ fontSize: 14 }}>Perbandingan anggota per indikator</h3>
-          <p className="muted small">
-            Delapan anggota dengan skor terendah pada indikator yang paling banyak
-            dinilai. Semakin ke tepi semakin baik; lekukan ke dalam menandai
-            indikator yang tertinggal.
-          </p>
         </div>
         <AmChart
           tinggi={430}
@@ -154,7 +148,6 @@ export default function DashboardTimClient({
         <section className="card">
           <div className="cardhead">
             <h3 style={{ fontSize: 14 }}>Sebaran skor anggota</h3>
-            <p className="muted small">Berapa orang berada di tiap rentang skor.</p>
           </div>
           <AmChart
             tinggi={300} kunci={periode + "sebaran"} kosong={!sebaran.length}
@@ -198,7 +191,6 @@ export default function DashboardTimClient({
         <section className="card">
           <div className="cardhead">
             <h3 style={{ fontSize: 14 }}>Tren skor tim</h3>
-            <p className="muted small">Rata-rata beberapa periode terakhir.</p>
           </div>
           <AmChart
             tinggi={300} kunci={"tren" + tren.length} kosong={tren.length < 2}
@@ -242,9 +234,6 @@ export default function DashboardTimClient({
       <section className="card mb">
         <div className="cardhead">
           <h3 style={{ fontSize: 14 }}>Indikator paling menahan skor</h3>
-          <p className="muted small">
-            Diurutkan dari rata-rata terendah — ini yang paling berdampak bila dibenahi.
-          </p>
         </div>
         <table className="dk-tabel">
           <thead>
@@ -279,9 +268,6 @@ export default function DashboardTimClient({
       <section className="card mb">
         <div className="cardhead">
           <h3 style={{ fontSize: 14 }}>Paling perlu perhatian</h3>
-          <p className="muted small">
-            Anggota dengan skor terendah, beserta indikator yang paling menahannya.
-          </p>
         </div>
         <table className="dk-tabel">
           <thead>
@@ -324,9 +310,6 @@ export default function DashboardTimClient({
         </table>
       </section>
 
-      <p className="muted small">
-        Ingin melihat rincian per orang? Buka <Link className="lnk" href="/tim">Tim saya</Link>.
-      </p>
     </>
   );
 }

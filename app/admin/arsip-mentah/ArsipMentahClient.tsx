@@ -190,13 +190,6 @@ export default function ArsipMentahClient() {
         eyebrow="Data & indikator"
         meta={`Template saat ini: ${jumlahKolom} kolom`}
         judul="Rekon Data EOM"
-        deskripsi={
-          <>
-            Data mentah dari API hanya menyimpan snapshot HARI INI — begitu bulan berganti,
-            data bulan lalu hilang. Unggah rekon data EOM (akhir bulan) di sini supaya periode itu tetap
-            bisa <b>dihitung ulang</b> nanti kalau ada rumus indikator yang diperbaiki.
-          </>
-        }
         aksi={
           <a className="btn ghost" href="/api/admin/arsip-mentah/template" download>
             <Ikon nama="download" ukuran={16} /> Unduh Template Excel
@@ -235,10 +228,6 @@ export default function ArsipMentahClient() {
         <div className="card wz-kartu">
           <div className="wz-kartu-kepala">
             <h3>Unggah rekon data EOM</h3>
-            <p className="muted small">
-              Isi template dengan data mentah akhir bulan (dari sistem sumber, mis. CONFINS),
-              lalu unggah di sini. Header kolom harus persis seperti template.
-            </p>
           </div>
           <div className="wz-kartu-isi">
             <div className="wz-pengaturan">
@@ -292,7 +281,6 @@ export default function ArsipMentahClient() {
               <input type="checkbox" checked={hitungUlang} onChange={(e) => setHitungUlang(e.target.checked)} />
               <span>
                 <b>Hitung ulang KPI &amp; insentif</b>
-                <small>Langsung dijalankan untuk periode ini setelah rekon data EOM diterbitkan.</small>
               </span>
             </label>
             {hitungUlang && (
@@ -320,7 +308,6 @@ export default function ArsipMentahClient() {
       <div className="card wz-kartu" style={{ marginTop: 20 }}>
         <div className="wz-kartu-kepala">
           <h3>Riwayat rekon data EOM</h3>
-          <p className="muted small">Hanya satu batch bisa aktif ("Aktif") per periode.</p>
         </div>
         {muat ? (
           <p className="muted small" style={{ padding: 16 }}>Memuat...</p>

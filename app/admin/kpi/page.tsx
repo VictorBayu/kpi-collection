@@ -111,7 +111,6 @@ export default async function AdminKpi({
           nada="tegas"
           meta={<><TitikStatus nada="bad" /> Diurutkan dari skor terendah</>}
           judul="Data KPI seluruh cabang"
-          deskripsi="Pilih cabang untuk melihat pencapaian tiap karyawan. Karyawan dengan skor terendah tampil paling atas."
           aksi={
             /* Cabang yang sedang dibuka ikut dibawa: berpindah bulan tidak
                melempar admin kembali ke cabang pertama. */

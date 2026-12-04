@@ -64,9 +64,6 @@ export default function DasborUnit({ u, periode }: { u: Unit; periode: string })
             <div className="moneyrow">
               <b className="money">{rp(u.insentif)}</b>
             </div>
-            <p className="muted small nomargin">
-              Gabungan seluruh anggota, final menunggu tutup buku
-            </p>
           </div>
         </div>
 
@@ -131,10 +128,6 @@ export default function DasborUnit({ u, periode }: { u: Unit; periode: string })
               <li className="faint">Tidak ada indikator di bawah KPI 3.</li>
             )}
           </ul>
-          <p className="faint small cardfoot">
-            Indikator yang gagal di banyak orang biasanya soal proses atau target,
-            bukan soal orang per orang.
-          </p>
         </div>
       </section>
 
@@ -144,7 +137,6 @@ export default function DasborUnit({ u, periode }: { u: Unit; periode: string })
           <div className="sectionhead">
             <div>
               <h2>Peringkat cabang</h2>
-              <p>Diurutkan dari rata-rata terendah supaya yang tertinggal terlihat lebih dulu.</p>
             </div>
           </div>
           <section className="card tabel-responsif">
@@ -180,11 +172,6 @@ export default function DasborUnit({ u, periode }: { u: Unit; periode: string })
         </>
       )}
 
-      <div className="banner info mt">
-        <b>Butuh rincian per orang?</b>
-        Buka <Link href={`/tim?periode=${periode}&tampilan=detail`}>Tim saya</Link> untuk
-        melihat seluruh indikator tiap anggota.
-      </div>
     </main>
   );
 }

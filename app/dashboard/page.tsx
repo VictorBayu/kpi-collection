@@ -49,7 +49,6 @@ export default async function Dashboard({
           eyebrow="Terbit"
           meta={<>{waktu(aktif.diterbitkan_pada)}</>}
           judul="Dasbor saya"
-          deskripsi="Pencapaian KPI dan perkiraan insentif Anda pada periode terpilih."
           aksi={<PilihPeriode daftar={daftarPeriode.map((p) => toISODate(p.periode))} aktif={periode} />}
         />
 
@@ -191,11 +190,6 @@ async function IsiDasbor({
 
         <TabelInsentif data={ins} periode={periode} total={totalInsentif} />
 
-        <div className="banner info mt">
-          <b>Ada angka yang menurut Anda keliru?</b>
-          Ajukan koreksi lewat <Link href="/request">menu Request</Link>. Sertakan nomor kontrak
-          atau nama debitur agar tim data bisa menelusuri barisnya.
-        </div>
       </>
   );
 }

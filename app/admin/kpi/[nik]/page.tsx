@@ -268,7 +268,6 @@ export default async function DetailKpi({
                     <summary>
                       <Ikon nama="chevronRight" ukuran={14} className="rk-nol-panah" />
                       {pendukungLain.length} indikator pendukung lain
-                      <span className="muted small"> — tidak dinilai dan tidak dibayar</span>
                     </summary>
                     <ul className="rk-ins">
                       {pendukungLain.map(({ d, satuanTampil }, i) => (

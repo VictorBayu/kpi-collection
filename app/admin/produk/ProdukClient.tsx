@@ -109,7 +109,6 @@ export default function ProdukClient() {
         eyebrow="Master"
         meta={<><TitikStatus nada={belumBerpemakai ? "warn" : "good"} /> {belumBerpemakai ? `${belumBerpemakai} jabatan berpemakai belum dipetakan` : "semua jabatan berpemakai terpetakan"}</>}
         judul="Master Produk"
-        deskripsi="Menentukan produk apa yang ditangani tiap jabatan. Jabatan MIX menangani lebih dari satu produk, dan menerima indikator kedua produknya."
         aksi={
           <button className="btn" disabled={sibuk} onClick={() => setSunting({ kode: "", nama: "", urutan: 0, aktif: true })}>
             <Ikon nama="plus" ukuran={16} tebal={2.2} /> Tambah produk
@@ -145,7 +144,6 @@ export default function ProdukClient() {
           <span className="km-ikon accent"><Ikon nama="box" ukuran={20} /></span>
           <div>
             <h2>Produk terdaftar <span className="da-hitung num">{aktif.length} item</span></h2>
-            <p className="faint small">Kode produk dipakai untuk mencocokkan indikator dengan jabatan.</p>
           </div>
         </div>
         <div className="pr-grid">
@@ -182,7 +180,6 @@ export default function ProdukClient() {
               <span className="da-hitung num">{jabatan.length} jabatan</span>
               {belumDipetakan > 0 && <span className="pr-lencana-warn"><Ikon nama="alert" ukuran={12} /> {belumDipetakan} belum dipetakan</span>}
             </h2>
-            <p className="pa-sub">Klik kode produk untuk menyalakan atau mematikannya — tersimpan langsung.</p>
           </div>
           <div className="pr-alat-kanan">
             <KotakCari nilai={cari} onUbah={(v) => { setCari(v); setHal(0); }} lebar={240} placeholder="Cari nama jabatan…" />
@@ -276,7 +273,6 @@ export default function ProdukClient() {
               <span className="sd-ikon accent"><Ikon nama="box" ukuran={20} /></span>
               <div className="modal-judul">
                 <h2 id="pr-judul">{produk.some((p) => p.kode === sunting.kode && sunting.kode) ? `Ubah produk ${sunting.kode}` : "Produk baru"}</h2>
-                <p>Kode dipakai mencocokkan indikator; nama hanya untuk tampilan.</p>
               </div>
               <button className="pa-tutup" onClick={() => setSunting(null)} disabled={sibuk} aria-label="Tutup">×</button>
             </div>

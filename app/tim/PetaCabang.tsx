@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { rp, rpSingkat, angka } from "@/lib/format";
 
 type Anggota = {
@@ -55,7 +54,6 @@ export default function PetaCabang({
           <b>{cabang.length}</b> cabang · <b>{totalOrang}</b> orang ·{" "}
           <b className={totalDibawah ? "angka-bahaya" : ""}>{totalDibawah}</b> di bawah KPI 3
         </span>
-        <span className="faint">Diurutkan dari rata-rata terendah</span>
       </div>
 
       <div className="pc-grid">
@@ -127,13 +125,6 @@ export default function PetaCabang({
         })}
       </div>
 
-      <p className="faint mt tanpa-cetak">
-        Klik satu cabang untuk melihat daftar orangnya.{" "}
-        <Link href={`/tim?periode=${periode}&tampilan=detail`} className="lnk">
-          Detail semua indikator
-        </Link>{" "}
-        bila perlu menelusuri sampai per indikator.
-      </p>
     </section>
   );
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import Pilih from "@/components/Pilih";
 import InputAngka from "@/components/InputAngka";
 import Kartu, { type Komponen, type Kolom } from "./Kartu";
@@ -292,11 +291,6 @@ function SalinPita({ opsi, ke }: {
 
   return (
     <div className="salin-pita-panel">
-      <p className="faint small">
-        Salin tabel ini ke pendaftaran lain pada indikator yang sama — isi yang
-        sudah ada di sana akan ditimpa. Setelah disalin, tiap pendaftaran tetap
-        bisa diedit sendiri-sendiri.
-      </p>
       <div className="salin-pita-daftar">
         {opsi.map((o) => (
           <label key={o.index} className="salin-pita-opsi">
@@ -346,25 +340,11 @@ function DetailTarget({ t, ubah, lain, namaSendiri, opsiSalin, salinKe }: {
           </div>
         </label>
       </div>
-      <p className="faint small mt">
-        Pencapaian mentah dikali faktor ini sebelum dicocokkan ke target/pita —
-        pakai kalau jabatan ini juga menghandle produk lain, jadi porsi
-        kerjanya di sini cuma sebagian (mis. 50 untuk yang menghandle 2
-        produk). 100 = diakui penuh, tidak mengubah apa pun.
-      </p>
-        <p className="faint small">
-          Indikator ini dihitung dan disimpan, tapi tidak dinilai dan tidak
-          membayar apa pun. Gunanya semata supaya angkanya bisa dibaca sebagai
-          syarat atau pemilih pita oleh indikator berperan{" "}
-          <b>Nominal bersyarat</b> — misalnya jumlah kontrak atau rupiah bahan
-          kerja. Tidak ada yang perlu diisi di sini.
-        </p>
       </div>
     );
   }
 
   if (t.peran === "nominal") {
-    const pemilihSendiri = !t.pemilih_id;
     return (
       <div className="target-detail">
       <div className="target-detail-baris">
@@ -378,23 +358,9 @@ function DetailTarget({ t, ubah, lain, namaSendiri, opsiSalin, salinKe }: {
           </div>
         </label>
       </div>
-      <p className="faint small mt">
-        Pencapaian mentah dikali faktor ini sebelum dicocokkan ke target/pita —
-        pakai kalau jabatan ini juga menghandle produk lain, jadi porsi
-        kerjanya di sini cuma sebagian (mis. 50 untuk yang menghandle 2
-        produk). 100 = diakui penuh, tidak mengubah apa pun.
-      </p>
-        <p className="faint small">
-          Nominal datar: cair penuh bila <b>semua</b> syarat di bawah lolos,
-          nol bila ada satu saja yang gagal. Besarnya tidak mengikuti skor,
-          melainkan diambil dari pita rupiah.
-        </p>
 
         <div className="detail-sub">
           <h5>Syarat kelayakan</h5>
-          <p className="faint small">
-            Kosong berarti tidak ada yang menahan — nominalnya selalu cair.
-          </p>
           <EditorGerbang gerbang={t.gerbang} lain={lain} namaSendiri={namaSendiri}
                          ubah={(gerbang) => ubah({ gerbang })} />
         </div>
@@ -410,13 +376,6 @@ function DetailTarget({ t, ubah, lain, namaSendiri, opsiSalin, salinKe }: {
                      ...lain.map((l) => ({ nilai: l.id, label: l.nama, ket: l.satuan })),
                    ]} />
           </label>
-          <p className="faint small mt">
-            {pemilihSendiri
-              ? "Pita dicocokkan ke hasil hitung indikator ini sendiri."
-              : "Pita dicocokkan ke hasil hitung indikator di atas, milik orang dan produk yang sama."}
-            {" "}Batas bawah termasuk, batas atas tidak — pita “≥ 100.000.000”
-            berarti 100 JT pas ikut masuk.
-          </p>
           <EditorNominal pita={t.nominal} ubah={(nominal) => ubah({ nominal })} />
           {t.nominal.length > 0 && (
             <SalinPita opsi={opsiSalin} ke={(tujuan) => salinKe(tujuan, "nominal")} />
@@ -434,7 +393,6 @@ function DetailTarget({ t, ubah, lain, namaSendiri, opsiSalin, salinKe }: {
   }
 
   if (t.peran === "reward" || t.peran === "penalty") {
-    const label = t.peran === "reward" ? "menambah" : "mengurangi";
     return (
       <div className="target-detail">
       <div className="target-detail-baris">
@@ -448,17 +406,6 @@ function DetailTarget({ t, ubah, lain, namaSendiri, opsiSalin, salinKe }: {
           </div>
         </label>
       </div>
-      <p className="faint small mt">
-        Pencapaian mentah dikali faktor ini sebelum dicocokkan ke target/pita —
-        pakai kalau jabatan ini juga menghandle produk lain, jadi porsi
-        kerjanya di sini cuma sebagian (mis. 50 untuk yang menghandle 2
-        produk). 100 = diakui penuh, tidak mengubah apa pun.
-      </p>
-        <p className="faint small">
-          Nilai efeknya mengikuti hasil hitungan indikator ini, bukan nilai tetap:
-          tiap 1 satuan hasil hitung {label} nominal insentif sebesar angka di
-          bawah — dikalikan langsung, bukan dijumlah sekali saja.
-        </p>
         <div className="target-detail-baris">
           <label>
             <span className="faint small">Jenis nilai</span>
@@ -479,26 +426,12 @@ function DetailTarget({ t, ubah, lain, namaSendiri, opsiSalin, salinKe }: {
 
         <div className="detail-sub">
           <h5>Syarat kelayakan</h5>
-          <p className="faint small">
-            Efek {t.peran} hanya berlaku bila <b>semua</b> syarat lolos — mis.
-            "SR TT 1 ≥ 90". Satu saja gagal, efeknya 0 dan alasannya tercatat.
-            Kosong berarti selalu berlaku. Indikator syarat harus terdaftar
-            untuk jabatan dan produk yang sama; bila angkanya tidak ada,
-            syarat dianggap gagal.
-          </p>
           <EditorGerbang gerbang={t.gerbang} lain={lain} namaSendiri={namaSendiri}
                          ubah={(gerbang) => ubah({ gerbang })} />
         </div>
 
         <div className="detail-sub">
           <h5>Besar nominal dari pita rupiah (opsional)</h5>
-          <p className="faint small">
-            Untuk {t.peran} yang nominalnya bertingkat menurut suatu nilai —
-            mis. total bahan kerja. Bila pita diisi, <b>nilai efek per satuan di
-            atas diabaikan</b>: besarnya diambil dari pita (setelah semua syarat
-            lolos), lalu {label} insentif dasar. Kosongkan pita untuk memakai
-            nilai efek per satuan seperti biasa.
-          </p>
           <label className="blok">
             <span className="faint small">Dipilih berdasarkan nilai</span>
             <Pilih nilai={t.pemilih_id} cari
@@ -508,10 +441,6 @@ function DetailTarget({ t, ubah, lain, namaSendiri, opsiSalin, salinKe }: {
                      ...lain.map((l) => ({ nilai: l.id, label: l.nama, ket: l.satuan })),
                    ]} />
           </label>
-          <p className="faint small mt">
-            Batas bawah termasuk, batas atas tidak — pita “≥ 100.000.000”
-            berarti 100 JT pas ikut masuk.
-          </p>
           <EditorNominal pita={t.nominal} ubah={(nominal) => ubah({ nominal })} />
           {t.nominal.length > 0 && (
             <SalinPita opsi={opsiSalin} ke={(tujuan) => salinKe(tujuan, "nominal")} />
@@ -535,17 +464,6 @@ function DetailTarget({ t, ubah, lain, namaSendiri, opsiSalin, salinKe }: {
           </div>
         </label>
       </div>
-      <p className="faint small mt">
-        Pencapaian mentah dikali faktor ini sebelum dicocokkan ke target/pita —
-        pakai kalau jabatan ini juga menghandle produk lain, jadi porsi
-        kerjanya di sini cuma sebagian (mis. 50 untuk yang menghandle 2
-        produk). 100 = diakui penuh, tidak mengubah apa pun.
-      </p>
-        <p className="faint small">
-          Poin di sini adalah nomor tier itu sendiri (1, 2, 3, …), bukan skor.
-          Tier hasil pita ini disilang grading cabang untuk mencari nominal di
-          halaman Tabel Tier Insentif.
-        </p>
         <EditorPita pita={t.pita} ubah={(pita) => ubah({ pita })} labelPoin="Tier" />
         {t.pita.length > 0 && (
           <SalinPita opsi={opsiSalin} ke={(tujuan) => salinKe(tujuan, "pita")} />
@@ -567,17 +485,6 @@ function DetailTarget({ t, ubah, lain, namaSendiri, opsiSalin, salinKe }: {
           </div>
         </label>
       </div>
-      <p className="faint small mt">
-        Pencapaian mentah dikali faktor ini sebelum dicocokkan ke target/pita —
-        pakai kalau jabatan ini juga menghandle produk lain, jadi porsi
-        kerjanya di sini cuma sebagian (mis. 50 untuk yang menghandle 2
-        produk). 100 = diakui penuh, tidak mengubah apa pun.
-      </p>
-      <p className="faint small">
-        Isi Bobot KPI kalau indikator ini ikut skor KPI, Bobot insentif kalau
-        ikut skor insentif reguler — boleh salah satu, boleh dua-duanya dengan
-        angka berbeda. Yang dikosongkan berarti tidak ikut skema itu.
-      </p>
       <div className="target-detail-baris">
         {(["bobot_kpi", "bobot_insentif"] as const).map((f) => (
           <label key={f}>
@@ -628,23 +535,7 @@ function DetailTarget({ t, ubah, lain, namaSendiri, opsiSalin, salinKe }: {
           </>
         )}
       </div>
-      {t.sumber_target === "target_tier" ? (
-        <p className="faint small mt">
-          Target diambil otomatis dari menu <b>Target Tier</b> saat dihitung: periode,
-          kelompok produk (MIX/R2/R4), dan cabang karyawan (jatuh ke area bila baris
-          cabang tidak ada). Standard: lolos ambang tier aktif → skor = tier itu,
-          tidak lolos → 1. Rasio: skor = tier tertinggi (t5→t1) yang sudah terlampaui, minimal 1 (kelimanya wajib terisi).
-          Delq makin kecil makin baik; Coll makin besar makin baik. Cabang yang targetnya
-          <b> rasio</b> dinilai dengan rumus indikator ini; cabang yang targetnya <b>amount</b>
-          (mis. sebagian cabang R4) dinilai dengan indikator pada pilihan "Rumus untuk cabang
-          bertarget amount" — bila belum dipilih, cabang itu tidak bisa dinilai dan ditandai.
-        </p>
-      ) : (<>
-      <p className="faint small mt">
-        Pita menggantikan tiga ambang di bawah kalau diisi — cocok untuk target
-        bertingkat lebih dari tiga. Kosongkan pita untuk memakai tiga ambang
-        biasa.
-      </p>
+      {t.sumber_target === "target_tier" ? null : (<>
       <EditorPita pita={t.pita} ubah={(pita) => ubah({ pita })} labelPoin="Skor" />
       {t.pita.length > 0 && (
         <SalinPita opsi={opsiSalin} ke={(tujuan) => salinKe(tujuan, "pita")} />
@@ -1127,7 +1018,6 @@ export default function IndikatorClient() {
         eyebrow="Data & indikator"
         meta={<><TitikStatus nada={jmlAktif ? "good" : "netral"} /> {jmlAktif} dari {daftar.length} indikator aktif</>}
         judul="Create Indicator"
-        deskripsi="Susun rumus indikator dari kolom data API, uji atas data mentah sungguhan, lalu daftarkan ke jabatan dan produk yang dinilai."
       />
 
       <div className="ind-tata fb-tata">
@@ -1467,7 +1357,6 @@ export default function IndikatorClient() {
               <div className="fb-rumus">
                 <div className="fb-rumus-atas">
                   <span className="eyebrow">RUMUS YANG DIJALANKAN</span>
-                  <span className="faint small">dihitung dari atas ke bawah, persis seperti terbaca</span>
                 </div>
                 <div className="ind-ringkas fb-ringkas">
                   <span className="fb-f" aria-hidden>ƒ</span>
@@ -1524,10 +1413,6 @@ export default function IndikatorClient() {
               <span className="km-ikon accent"><Ikon nama="badge" ukuran={20} /></span>
               <div>
                 <h2>Didaftarkan ke jabatan · produk <span className="da-hitung num">{target.length}</span></h2>
-                <p className="faint small">
-                  Indikator hanya dihitung untuk pasangan yang terdaftar di sini. Bobot KPI dan bobot insentif berdiri
-                  sendiri — kosongkan salah satu bila indikator ini tidak ikut skema tersebut.
-                </p>
               </div>
               {!!target.length && (
                 <button className="btn sm" onClick={tambahTarget}>
@@ -1653,22 +1538,6 @@ export default function IndikatorClient() {
           </section>
 
           <div className="fb-info">
-            <div className="card fb-info-kartu">
-              <span className="km-ikon"><Ikon nama="columns" ukuran={18} /></span>
-              <div>
-                <b>Kolom yang bisa dipakai</b>
-                <p>Kolom rumus berasal dari <Link href="/admin/kolom-api">CRUD Kolom API</Link> dan{" "}
-                  <Link href="/admin/turunan">Kolom Turunan</Link>. Kolom baru terisi pada tarikan berikutnya.</p>
-              </div>
-            </div>
-            <div className="card fb-info-kartu">
-              <span className="km-ikon"><Ikon nama="api" ukuran={18} /></span>
-              <div>
-                <b>Angka yang dipakai uji</b>
-                <p>“Uji rumus” membaca data mentah hasil tarikan terakhir — periksa isinya di{" "}
-                  <Link href="/admin/sampel-data">Sample Data API</Link> atau status tarikan di <Link href="/admin/data-api">Data API</Link>.</p>
-              </div>
-            </div>
           </div>
         </section>
       </div>

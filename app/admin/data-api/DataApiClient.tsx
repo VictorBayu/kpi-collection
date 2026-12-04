@@ -162,7 +162,6 @@ export default function DataApiClient() {
         meta={<><TitikStatus nada={!ringkas ? "netral" : terakhirGagal || usia.basi ? "bad" : "good"} />
               {!ringkas ? "memuat status…" : terakhirGagal ? "tarikan terakhir gagal" : usia.basi ? "data basi" : "sinkron berjalan"}</>}
         judul="Data API & riwayat penarikan"
-        deskripsi="Data mentah ditarik berkala dari API collection, lalu diolah jadi angka KPI periode berjalan. Penimpaan bersifat semua-atau-tidak."
         aksi={<>
           {/* Hitung ulang tanpa menarik: untuk memunculkan indikator yang
               baru dibuat/diubah tanpa memaksa tarik ulang 87 ribu baris. */}
@@ -231,7 +230,6 @@ export default function DataApiClient() {
             <span className="km-ikon accent"><Ikon nama="history" ukuran={20} /></span>
             <div>
               <h2>Riwayat penarikan API <span className="da-hitung num">{riwayat.length} sesi terakhir</span></h2>
-              <p className="faint small">Log penarikan terjadwal dan manual. Riwayat dipangkas sendiri, hanya 50 terbaru yang disimpan.</p>
             </div>
             {riwayat.length > 1 && (
               <button className="btn ghost sm" disabled={sibuk} onClick={bersihkan}>
@@ -328,11 +326,6 @@ export default function DataApiClient() {
                 <span className="eyebrow">VERCEL CRON & WEBHOOK SECRET</span>
               </div>
             </div>
-            <p className="da-teks">
-              Paket Vercel Hobby hanya mengizinkan cron harian, jadi jadwalnya dipasang di layanan luar.
-              Arahkan <b>cron-job.org</b> ke alamat berikut tiap jam, dengan <code className="da-kode">CRON_SECRET</code> yang
-              sama seperti di Environment Variables:
-            </p>
             <div className="da-endpoint">
               <div className="da-endpoint-atas">
                 <span className="eyebrow">ENDPOINT WEBHOOK</span>

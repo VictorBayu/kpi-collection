@@ -154,10 +154,6 @@ export default function Diagram({ list, levelRef, sibuk, onSimpanRantai, onEdit 
           <div className="rantai-panel-head">
             <div>
               <b>Rantai atasan {terpilih.jabatan} <span className="da-hitung num">{rantaiAktif.length} tingkat</span></b>
-              <p className="faint small nomargin">
-                Seret kartu untuk mengubah urutan. Nomor 1 adalah atasan langsung.
-                Atasan bernomor besar boleh melihat KPI semua yang bernomor lebih kecil.
-              </p>
             </div>
             <button className="btn ghost sm" onClick={() => onEdit(terpilih.jabatan)}>
               Buka form

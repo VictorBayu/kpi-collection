@@ -163,7 +163,6 @@ export default function Client() {
         eyebrow="Integrasi indikator"
         meta={<><TitikStatus nada={aktifN ? "good" : "netral"} /> {aktifN} sumber aktif</>}
         judul="Sumber Data"
-        deskripsi="Daftar sumber yang boleh dipakai untuk kalkulasi indikator. Sumber tambahan otomatis digabung ke data utama melalui nomor kontrak — satu baris per kontrak."
         aksi={
           <button className="btn" onClick={() => { setForm(kosong()); setUji(null); }}>
             <Ikon nama="plus" ukuran={16} tebal={2.2} /> Sumber
@@ -243,13 +242,11 @@ export default function Client() {
                   <span>Field kunci di respons</span>
                   <input value={form.field_kunci} placeholder="mis. AgreementNo"
                          onChange={(e) => ubah({ field_kunci: e.target.value })} />
-                  <small className="faint">Kosong = sama dengan nama kunci gabung.</small>
                 </label>
                 <label className="field">
                   <span>Jalur data di respons</span>
                   <input value={form.jalur_data} placeholder="data"
                          onChange={(e) => ubah({ jalur_data: e.target.value })} />
-                  <small className="faint">Pakai titik untuk yang bersarang, mis. result.rows.</small>
                 </label>
               </div>
 
@@ -295,9 +292,6 @@ export default function Client() {
                 <textarea rows={3} value={form.header}
                           placeholder={'{\n  "Authorization": "Bearer xxxxx"\n}'}
                           onChange={(e) => ubah({ header: e.target.value })} />
-                <small className="faint">
-                  Kosongkan bila API-nya terbuka. Nilai di sini ikut terkirim pada setiap permintaan.
-                </small>
               </label>
             </>
           )}

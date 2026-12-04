@@ -44,7 +44,6 @@ export default async function Page({
           nada="tegas"
           meta={`Periode ${namaPeriode(periode)} · ${cabang.length} cabang`}
           judul="Prioritas pemulihan cabang"
-          deskripsi="Seluruh cabang diurutkan dari skor KPI rata-rata terendah, lengkap dengan jumlah karyawan di bawah KPI 3 — untuk menyusun urutan intervensi."
           aksi={<>
             <Link className="btn ghost" href={`/admin/analitik?periode=${periode}`}>
               <Ikon nama="chevronRight" ukuran={16} className="pp-balik" /> Kembali ke Dashboard

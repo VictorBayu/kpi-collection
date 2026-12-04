@@ -96,10 +96,6 @@ export default function KelolaLevel({ onBerubah }: { onBerubah?: () => void }) {
       <div className="rowbetween mh-panel-kepala">
         <div>
           <h3 className="formtitle">Tingkatan jabatan</h3>
-          <p className="faint small nomargin">
-            Urutan menentukan susunan diagram. Tanda “se-area” membuat pemegang
-            level itu melihat seluruh cabang dalam areanya, bukan satu cabang saja.
-          </p>
         </div>
         <button className="btn sm" onClick={() => { setForm({ ...KOSONG }); setGalat(null); }}
                 disabled={sibuk}>+ Tambah level</button>

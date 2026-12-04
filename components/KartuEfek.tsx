@@ -35,9 +35,6 @@ export default function KartuEfek({
         <span className="hr-grup-ikon ik-reward"><Ikon nama="wallet" ukuran={18} /></span>
         <div>
           <h3>{judul}</h3>
-          <p className="muted small">
-            Tiap kartu memuat poin-poin yang menentukannya: syarat kelayakan dan penentu besar nominal.
-          </p>
         </div>
         <div className="ef-grup-total">
           <span className="km-label">{cair} dari {efek.length} berlaku</span>

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Pager from "@/components/Pager";
 import KotakCari from "@/components/KotakCari";
@@ -105,10 +104,6 @@ export default function CabangClient() {
       <div className="sectionhead">
         <div>
           <h2>Master Cabang API</h2>
-          <p>
-            Kode BranchID yang dipakai API collection, dipetakan ke nama cabang
-            internal. Hanya cabang berstatus aktif yang ikut ditarik tiap jam.
-          </p>
         </div>
         <div className="ind-aksi">
           <button className={"btn ghost sm" + (panel === "tempel" ? " ada" : "")}
@@ -162,10 +157,6 @@ export default function CabangClient() {
                        onChange={(e) => setBaru({ ...baru, area: e.target.value.toUpperCase() })} />
               </label>
             </div>
-            <p className="faint small">
-              Nama cabang sebaiknya sama persis dengan yang dipakai di data pengguna,
-              supaya baris KPI dari API tergabung dengan data cabang yang sudah ada.
-            </p>
             <div className="formact">
               <button className="btn sm" disabled={sibuk || !baru.branch_id || !baru.cabang}
                       onClick={simpanSatu}>Simpan cabang</button>
@@ -183,11 +174,6 @@ export default function CabangClient() {
             <button className="panel-x" onClick={() => setPanel(null)}>×</button>
           </div>
           <div className="panel-badan">
-            <p className="faint small">
-              Satu baris per cabang, dipisah koma. Kolom ketiga (area) boleh
-              dikosongkan. Kode yang sudah terdaftar akan diperbarui, bukan digandakan —
-              jadi aman menempelkan ulang seluruh daftar.
-            </p>
             <div className="panel-contoh">
               <span className="faint small">Bentuknya:</span>
               <code>451, MANADO, AREA SULUT-TENG-GO</code>
@@ -274,12 +260,6 @@ export default function CabangClient() {
         )}
       </section>
 
-      <p className="faint small mt">
-        Lihat hasil tarikan dan riwayatnya di{" "}
-        <Link className="lnk" href="/admin/data-api">Data API</Link>, atau contoh
-        isi datanya di{" "}
-        <Link className="lnk" href="/admin/sampel-data">Sample Data API</Link>.
-      </p>
     </>
   );
 }

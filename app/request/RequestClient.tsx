@@ -147,9 +147,6 @@ export default function RequestClient({
         eyebrow={admin ? "Layanan bantuan" : "Request & koreksi"}
         meta={stat.baru ? <><i className="titik-status warn" aria-hidden /> {stat.baru} tiket menunggu jawaban</> : "Tidak ada tiket yang menunggu"}
         judul={admin ? "Supporting & Helpdesk Tiket" : "Request saya"}
-        deskripsi={admin
-          ? "Pusat penanganan kendala sistem dan permohonan koreksi data KPI. Tiket yang belum disentuh muncul paling atas."
-          : "Ajukan koreksi kalau ada angka yang tidak sesuai catatan Anda. Rata-rata dijawab dalam 2 hari kerja."}
         aksi={!admin && (
           <button className="btn" onClick={() => { setGalat(null); setBukaForm(true); }}>
             <Ikon nama="plus" ukuran={16} tebal={2.2} /> Buat tiket baru
@@ -393,7 +390,6 @@ function Detail({ d, admin, sibuk, kirim, kirimPesan }: any) {
                 <div className="rq-admin-kepala">
                   <div>
                     <h3>Hasil tindak lanjut — bagian ini dibaca pemohon</h3>
-                    <p className="muted small">Catatan ini tampil permanen di kartu ringkasan tiket milik pemohon.</p>
                   </div>
                   <span className="rq-staf besar">Admin output</span>
                 </div>
@@ -465,7 +461,6 @@ function FormBaru({ kategori, periodeTersedia, sibuk, galat, onKirim, onTutup }:
           <span className="sd-ikon accent"><Ikon nama="ticket" ukuran={20} /></span>
           <div className="modal-judul">
             <h2 id="judul-tiket-baru">Buat tiket dukungan baru <span className="rq-staf besar">Helpdesk</span></h2>
-            <p>Laporkan angka yang tidak sesuai, data yang tidak muncul, atau kendala akses aplikasi.</p>
           </div>
           <button type="button" className="pa-tutup" aria-label="Tutup dialog" disabled={naik} onClick={onTutup}>×</button>
         </div>
@@ -520,7 +515,6 @@ function FormBaru({ kategori, periodeTersedia, sibuk, galat, onKirim, onTutup }:
             <textarea rows={4} value={f.deskripsi} maxLength={MAKS_DESKRIPSI}
                       onChange={(e) => set("deskripsi", e.target.value)}
                       placeholder="Sebutkan nomor kontrak atau nama debitur, tanggal setoran, dan angka yang menurut Anda benar." />
-            <small className="faint">Semakin spesifik, semakin cepat tim data menemukan barisnya.</small>
           </label>
 
           <div className="rq-field">
@@ -534,13 +528,6 @@ function FormBaru({ kategori, periodeTersedia, sibuk, galat, onKirim, onTutup }:
                    placeholder="https://drive.google.com/..." />
           </label>
 
-          <div className="alert-box info">
-            <span className="alert-ikon" aria-hidden>i</span>
-            <span>
-              <b>Penanganan:</b> request rata-rata dijawab tim data dalam 2 hari kerja. Pantau
-              perkembangannya di halaman ini — tiket dengan pembaruan ditandai titik biru.
-            </span>
-          </div>
         </div>
 
         <div className="modal-kaki">
@@ -615,10 +602,6 @@ function TiketTerkirim({ t, onLihat, onTutup }: {
                 <div><dt>Tingkat prioritas</dt><dd><i className={"titik-status " + (t.prioritas === "tinggi" ? "bad" : t.prioritas === "rendah" ? "netral" : "warn")} /> {PRIORITAS[t.prioritas] ?? t.prioritas}</dd></div>
                 <div><dt>Periode data</dt><dd>{t.periode ? namaBulan(t.periode) : "—"}</dd></div>
               </dl>
-            </div>
-            <div className="alert-box info">
-              <span className="alert-ikon" aria-hidden>i</span>
-              <span>Pantau perkembangan dan balasan tim data langsung di halaman Request — tiket dengan pembaruan ditandai titik biru.</span>
             </div>
           </div>
           <div className="modal-kaki">

@@ -60,7 +60,6 @@ export default function Client({ periode }: { periode: RingkasanPeriode[] }) {
         eyebrow="Data & indikator"
         meta={`${periode.length} periode`}
         judul="Report Bulanan"
-        deskripsi="Baris hasil hitung bersumber API per periode: unduh sebagai Excel atau hapus. Baris dari impor Excel tidak ikut dihitung maupun dihapus di sini."
       />
 
       <div className="km-grid">

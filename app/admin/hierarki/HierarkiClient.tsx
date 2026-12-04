@@ -217,7 +217,6 @@ export default function HierarkiClient() {
         eyebrow="Master · aturan visibilitas"
         meta={<><TitikStatus nada={yatim.length || tanpaAtasan.length ? "warn" : "good"} /> {levelAktif.length} tingkatan · {list.length} jabatan</>}
         judul="Master Hierarki Jabatan"
-        deskripsi="Menentukan siapa boleh melihat KPI siapa. Atasan hanya melihat jabatan yang ada di bawahnya pada rantai, dan hanya dalam cabang/area sendiri."
         aksi={<>
           <button className="btn ghost" onClick={() => setTampilan("uji")}>
             <Ikon nama="eye" ukuran={16} /> Uji visibilitas
@@ -381,13 +380,6 @@ export default function HierarkiClient() {
       </section>
       )}
 
-      <p className="pa-catatan">
-        <Ikon nama="hierarchy" ukuran={16} />
-        <span>
-          Contoh membaca rantai: FC TT R2 → BCS TT → BCH F → BCH FE → ACH → BM → AM. BCH F melihat KPI FC TT R2 dan
-          BCS TT, tapi tidak melihat BCH FE ke atas.
-        </span>
-      </p>
 
       {form && (
         <div className="modal-latar" onMouseDown={(e) => { if (e.target === e.currentTarget && !sibuk) setForm(null); }}>
@@ -396,7 +388,6 @@ export default function HierarkiClient() {
               <span className="sd-ikon accent"><Ikon nama={form.jabatanAsli === null ? "badge" : "pencil"} ukuran={20} /></span>
               <div className="modal-judul">
                 <h2 id="mh-judul">{form.jabatanAsli === null ? "Tambah jabatan" : `Ubah jabatan ${form.jabatanAsli}`}</h2>
-                <p>Rantai atasan menentukan siapa yang boleh melihat KPI pemegang jabatan ini.</p>
               </div>
               <button type="button" className="pa-tutup" onClick={() => setForm(null)} disabled={sibuk} aria-label="Tutup">×</button>
             </div>
@@ -430,7 +421,6 @@ export default function HierarkiClient() {
               <div className="mh-rantai-form">
                 <div className="mh-rantai-form-kepala">
                   <span className="eyebrow">RANTAI ATASAN</span>
-                  <span className="faint small">dari atasan langsung ke paling atas</span>
                 </div>
                 <div className="rantai">
                   {form.rantai.map((r, i) => (

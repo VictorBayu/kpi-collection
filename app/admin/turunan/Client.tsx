@@ -131,7 +131,6 @@ export default function Client() {
         eyebrow="Data & indikator"
         meta={<><TitikStatus nada={bergalat ? "bad" : berperingatan ? "warn" : "good"} /> {bergalat ? `${bergalat} kolom bergalat` : berperingatan ? `${berperingatan} kolom perlu dicek` : "dihitung tiap tarikan API"}</>}
         judul="Kolom Turunan"
-        deskripsi="Kolom hasil olahan dari kolom lain — termasuk kolom data pendukung. Dihitung ulang otomatis tiap tarikan API."
         aksi={!draf && (
           <button className="btn" onClick={() => { setPesan(null); setDraf({ ...KOSONG, baru: true }); }}>
             <Ikon nama="plus" ukuran={16} tebal={2.2} /> Kolom turunan
@@ -206,15 +205,6 @@ export default function Client() {
                            ket: t.produk ? `${t.kode} · ${t.produk}` : t.kode,
                          }))} />
                 </label>
-                <div className="alert-box info">
-                  <span className="alert-ikon">i</span>
-                  <span>
-                    Tiap baris data dicocokkan ke band setiap sumbu tabel, lalu nilai sel kombinasinya ditulis
-                    ke kolom ini. Baris yang tidak cocok di salah satu sumbu bernilai 0. Versi tabel dipilih
-                    otomatis menurut periode berjalan. Sumbu, band, dan nilai sel diatur di menu{" "}
-                    <a className="lnk" href="/admin/param-tabel">Tabel Parameter</a>.
-                  </span>
-                </div>
               </div>
             ) : draf.mode === "visual" ? (
               <div className="kt-perakit">
@@ -308,7 +298,6 @@ export default function Client() {
           <span className="km-ikon accent"><Ikon nama="branch" ukuran={20} /></span>
           <div>
             <h2>{daftar.length} kolom turunan terdaftar</h2>
-            <p className="faint small">Aturan olahan yang ikut dihitung setiap data API masuk.</p>
           </div>
         </div>
         <div className="tabel-scroll">

@@ -255,7 +255,6 @@ export default function Client() {
         eyebrow="Data & indikator"
         meta={<><TitikStatus nada={belumKolom ? "warn" : "good"} /> {belumKolom ? `${belumKolom} versi belum lengkap kolomnya` : `${tabel.length} versi tabel`}</>}
         judul="Tabel Parameter"
-        deskripsi="Nilai rupiah yang dicari dari kombinasi beberapa sumbu, mis. kategori bahan kerja × OSP × PD. Dipakai lewat Kolom Turunan mode “Tabel parameter”."
         aksi={
           <button className="btn" disabled={sibuk}
                   onClick={() => { if (bolehPindah()) { setDoc(dokBaru()); setSel({}); setUbah(false); setPesan(null); } }}>
@@ -301,7 +300,6 @@ export default function Client() {
           <section className="card pt-kosong-besar">
             <span className="km-ikon accent"><Ikon nama="table" ukuran={22} /></span>
             <b>Pilih versi tabel di kiri, atau buat tabel baru.</b>
-            <span className="faint small">Satu tabel bisa punya beberapa versi; periode memakai versi terbaru yang sudah berlaku.</span>
           </section>
         ) : (
           <section className="pt-isi">
@@ -356,7 +354,6 @@ export default function Client() {
             <div className="card pt-kartu">
               <div className="pt-kepala">
                 <h3>Sumbu &amp; band</h3>
-                <span className="faint small">Sumbu terakhir tampil sebagai kolom matriks.</span>
                 <span className="pt-aksi">
                   <button className="btn tint sm" onClick={tambahDim}><Ikon nama="plus" ukuran={14} /> Sumbu</button>
                 </span>

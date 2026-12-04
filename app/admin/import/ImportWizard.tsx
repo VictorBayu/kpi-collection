@@ -189,7 +189,6 @@ export default function ImportWizard() {
         <div className="card wz-kartu">
           <div className="wz-kartu-kepala">
             <h3>Pilih berkas & periode</h3>
-            <p className="muted small">Periode dan jenis data menentukan ke mana baris-baris ini diterbitkan.</p>
           </div>
           <div className="wz-kartu-isi">
             <div className="wz-pengaturan">
@@ -245,7 +244,6 @@ export default function ImportWizard() {
               <div className="wz-format">
                 <span>.XLSX</span><span>.XLS</span><span>Maks. {BATAS_MB} MB</span>
               </div>
-              <p className="faint small">Gunakan sheet <code>KPI Calculation</code> seperti biasa. Sheet dikenali otomatis.</p>
             </label>
           </div>
         </div>
@@ -269,7 +267,6 @@ export default function ImportWizard() {
             <div className="wz-kartu-kepala baris">
               <div>
                 <h3>Cocokkan kolom</h3>
-                <p className="muted small">Pasangkan kolom di berkas Excel dengan kolom sistem.</p>
               </div>
               <div className="wz-ringkas-cocok">
                 <span className="wz-lencana good num">{cocok}/{fields.length} cocok</span>
@@ -355,7 +352,6 @@ export default function ImportWizard() {
           <div className="card wz-kartu">
             <div className="wz-kartu-kepala">
               <h3>Temuan pemeriksaan</h3>
-              <p className="muted small">Nomor baris merujuk ke baris di berkas Excel Anda.</p>
             </div>
             {issues.length === 0
               ? <div className="wz-bersih"><Ikon nama="checkCircle" ukuran={22} /> Tidak ada temuan. Semua baris bersih.</div>
