@@ -268,7 +268,11 @@ async function hitungSatu(
    * lama dengan interpolasi lurus, supaya indikator yang belum dipindah
    * ke pita tetap jalan seperti sebelumnya.
    */
-  const skorPita = `poin_dari_pita(g.target_id, g.nilai)`;
+  // Pita KPI dibaca "> min s.d. <= max" dengan puncak band x.99 (SE Rev 26,
+  // Lampiran A); pita tier/nominal tetap memakai poin_dari_pita().
+  const skorPita = `(CASE WHEN g.peran IN ('kpi','reguler')
+                          THEN poin_kpi_dari_pita(g.target_id, g.nilai)
+                          ELSE poin_dari_pita(g.target_id, g.nilai) END)`;
   const skorLama = `
     CASE
       WHEN g.nilai IS NULL OR g.target_kpi3 IS NULL THEN NULL

@@ -699,8 +699,8 @@ function BarisJejak({ j, berjalan, paksaBuka, pendukung = [], semua }: {
                     {j.pita.map((p: any, i: number) => {
                       const v = j.pencapaian === null ? null : Number(j.pencapaian);
                       const kena = v !== null &&
-                        (p.nilai_min === null || v >= Number(p.nilai_min)) &&
-                        (p.nilai_max === null || v < Number(p.nilai_max));
+                        (p.nilai_min === null || v > Number(p.nilai_min)) &&
+                        (p.nilai_max === null || v <= Number(p.nilai_max));
                       return (
                         <tr key={i} className={kena ? "kena" : ""}>
                           <td className="num">{p.nilai_min === null ? "−∞" : tampilkanNilai(Number(p.nilai_min))}</td>
