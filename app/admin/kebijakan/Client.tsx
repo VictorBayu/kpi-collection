@@ -56,7 +56,7 @@ export default function Client() {
 
   return (
     <>
-      <JudulHalaman eyebrow="Master · SE KPI Rev 26" judul="Pengaturan Kebijakan" />
+      <JudulHalaman judul="Pengaturan Kebijakan" />
       {pesan && <div className="alert bad mt">{pesan}</div>}
 
       <section className="card card-pad mt">

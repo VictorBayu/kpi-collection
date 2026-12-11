@@ -35,7 +35,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   return (
     <AppShell>
       <main className="shell">
-        <JudulHalaman eyebrow="Pemantauan · SE KPI Rev 26" judul="Performance Review"
+        <JudulHalaman judul="Performance Review"
                       aksi={<PilihPeriode daftar={daftar} aktif={periode} />} />
         <Client review={review} champion={champion} otong={otong} hm={hm} progresif={progresif} reg={reg} />
       </main>
