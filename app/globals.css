@@ -5364,3 +5364,13 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
   .trc-poin li b{grid-column:3;grid-row:1}
   .trc-poin-ket{grid-column:2 / 4;grid-row:2;white-space:normal}
 }
+
+/* Performance Review */
+.pr-tab { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.pr-kat { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.pr-kat.bad { background: #fde8e8; color: #b42318; }
+.pr-kat.warn { background: #fef3c7; color: #92400e; }
+.pr-kat.good { background: #dcfce7; color: #166534; }
+.pr-bad { color: #b42318; }
+.pr-warn { color: #92400e; }
+.pr-tanda { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; background: #eef2ff; color: #3730a3; }

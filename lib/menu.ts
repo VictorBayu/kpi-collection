@@ -44,6 +44,7 @@ export const MENU: Menu[] = [
   { kode: "admin_analitik", label: "Dashboard",  href: "/admin/analitik", ikon: "dashboard" },
   { kode: "admin_kpi",      label: "Data KPI",   href: "/admin/kpi", ikon: "table" },
   { kode: "admin_harian",   label: "KPI Harian", href: "/admin/harian", ikon: "calendar" },
+  { kode: "admin_performance", label: "Performance Review", href: "/admin/performance-review", ikon: "chart" },
   { kode: "admin_request",  label: "Supporting", href: "/admin/request", lencana: true, akhir: true, ikon: "message" },
 
   // — grup: Data & indikator —
@@ -68,6 +69,7 @@ export const MENU: Menu[] = [
   { kode: "admin_pagu",         label: "Pagu Insentif",       href: "/admin/pagu",         grup: "Master", ikon: "wallet" },
   { kode: "admin_tier",         label: "Tabel Tier Insentif", href: "/admin/tier",         grup: "Master", ikon: "layers" },
   { kode: "admin_kelas_cabang", label: "Grading Cabang",      href: "/admin/kelas-cabang", grup: "Master", ikon: "building" },
+  { kode: "admin_kebijakan",    label: "Pengaturan Kebijakan", href: "/admin/kebijakan",   grup: "Master", ikon: "shield" },
   { kode: "admin_target_tier",  label: "Target Tier",         href: "/admin/target-tier",  grup: "Master", ikon: "target" },
   { kode: "admin_cabang",       label: "Master Cabang API",   href: "/admin/cabang",       grup: "Master", ikon: "server" },
   { kode: "admin_pengguna",     label: "Pengguna & Akses",    href: "/admin/pengguna",     grup: "Master", ikon: "userCog" },

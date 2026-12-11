@@ -735,6 +735,43 @@ async function hitungInsentif(periode: string): Promise<number> {
        SELECT d.*, kelas_cabang(d.cabang, d.produk, $1::date) AS kelas
          FROM dasar d
      ),
+     -- KPI final per produk, untuk aturan jabatan MIX (SE Rev 26): KPI
+     -- R2 < 3 -> penalty 10% insentif prestasi; KPI semua produk >= 3
+     -- -> tambahan 10%.
+     kpi_produk AS (
+       SELECT nik, produk,
+              SUM(skor_terbobot) * 100 /
+                GREATEST(100, COALESCE(SUM(bobot) FILTER (WHERE skor_terbobot IS NOT NULL), 0)) AS kpi
+         FROM kpi_row
+        WHERE sumber = 'api' AND periode = $1 AND COALESCE(peran, 'kpi') IN ('kpi','reguler')
+        GROUP BY nik, produk
+     ),
+     mix AS (
+       SELECT nik, COUNT(*)::int AS n,
+              bool_and(kpi >= 3) AS semua_lolos,
+              bool_or(produk = 'R2' AND kpi < 3) AS r2_gagal
+         FROM kpi_produk GROUP BY nik
+     ),
+     -- Half Month (bab IX.A): snapshot pencapaian vs target Lampiran B.
+     hm AS (
+       SELECT s.nik, s.produk,
+              bool_and(s.pencapaian >= t.target) AS capai,
+              COUNT(*) FILTER (WHERE s.pencapaian IS NULL OR s.pencapaian < t.target)::int AS gagal_n
+         FROM kpi_snapshot_hm s
+         JOIN hm_target t ON t.indikator = s.indikator
+                         AND norm_jabatan(s.jabatan) ~ ('^' || t.prefix || '( |$)')
+        WHERE s.periode = $1
+        GROUP BY s.nik, s.produk
+     ),
+     -- Penanda karyawan: resign karena fraud -> tidak dibayar; karyawan
+     -- baru -> baru diakui mulai bulan setelah efektif OKARU.
+     penanda AS (
+       SELECT nik,
+              bool_or(jenis = 'resign_fraud' AND tanggal < ($1::date + interval '1 month')) AS fraud,
+              MAX((date_trunc('month', tanggal) + interval '1 month')::date)
+                FILTER (WHERE jenis = 'okaru') AS mulai_okaru
+         FROM karyawan_penanda GROUP BY nik
+     ),
      -- Skor seluruh produk 'pagu' milik satu jabatan dijumlahkan per
      -- (nik, jabatan) -- supaya jabatan yang menghandle lebih dari satu
      -- produk (mis. MBS MIX menghandle R2 & R4) dinilai dari HASIL AKHIR
@@ -781,6 +818,18 @@ async function hitungInsentif(periode: string): Promise<number> {
                   AND it.tier = 1 AND it.kelas = l.kelas) AS pagu_kelas_nominal,
               gp.skor_gabungan, gp.pembagi_gabungan, gp.pagu_gabungan,
               gp.ambang_gabungan, gp.jml_produk_gabungan,
+              CASE WHEN g.alias LIKE '%MIX' AND mx.n >= 2 AND mx.semua_lolos THEN 10 ELSE 0 END AS mix_reward_persen,
+              CASE WHEN g.alias LIKE '%MIX' AND mx.r2_gagal THEN 10 ELSE 0 END AS mix_penalty_persen,
+              -- Half Month: +10% bila tercapai & KPI >= 3; -10% bila tidak
+              -- tercapai (FC F: -5% per indikator yang tidak tercapai).
+              CASE WHEN hm.capai AND COALESCE(kp.kpi, 0) >= 3 THEN 10 ELSE 0 END AS hm_reward_persen,
+              CASE WHEN hm.nik IS NOT NULL AND NOT hm.capai
+                   THEN CASE WHEN g.alias LIKE 'FC F%' THEN 5 * hm.gagal_n ELSE 10 END
+                   ELSE 0 END AS hm_penalty_persen,
+              hm.capai AS hm_capai,
+              COALESCE(pd.fraud, false) AS fraud,
+              (pd.mulai_okaru IS NOT NULL AND pd.mulai_okaru > $1::date) AS belum_okaru,
+              pd.mulai_okaru,
               CASE
                 WHEN g.mekanisme = 'bersyarat' THEN l.nominal_bersyarat
                 -- Tier: tanpa indikator penentu tier, orangnya dianggap tier 1
@@ -834,6 +883,10 @@ async function hitungInsentif(periode: string): Promise<number> {
            ON g.alias = norm_jabatan(l.jabatan) AND g.produk = l.produk AND g.aktif
          LEFT JOIN gabung_pagu gp
            ON gp.nik = l.nik AND gp.alias = norm_jabatan(l.jabatan) AND gp.mekanisme = g.mekanisme
+         LEFT JOIN mix mx ON mx.nik = l.nik
+         LEFT JOIN hm ON hm.nik = l.nik AND hm.produk = l.produk
+         LEFT JOIN kpi_produk kp ON kp.nik = l.nik AND kp.produk = l.produk
+         LEFT JOIN penanda pd ON pd.nik = l.nik
      )
      INSERT INTO insentif_row
        (periode, nik, kategori, produk, jabatan, cabang,
@@ -845,13 +898,14 @@ async function hitungInsentif(periode: string): Promise<number> {
             CASE WHEN p.mekanisme = 'tier' THEN COALESCE(p.tier, 1) ELSE p.tier END,
             p.kelas,
             p.nominal_dasar,
-            ROUND(p.reward_nominal + (p.reward_persen / 100) * p.nominal_dasar, 0),
-            ROUND(p.penalty_nominal + (p.penalty_persen / 100) * p.nominal_dasar, 0),
+            ROUND(p.reward_nominal + ((p.reward_persen + p.mix_reward_persen + p.hm_reward_persen) / 100) * p.nominal_dasar, 0),
+            ROUND(p.penalty_nominal + ((p.penalty_persen + p.mix_penalty_persen + p.hm_penalty_persen) / 100) * p.nominal_dasar, 0),
+            CASE WHEN p.fraud OR p.belum_okaru THEN 0 ELSE
             GREATEST(0, ROUND(
               p.nominal_dasar
-              + p.reward_nominal + (p.reward_persen / 100) * p.nominal_dasar
-              - p.penalty_nominal - (p.penalty_persen / 100) * p.nominal_dasar
-            , 0)),
+              + p.reward_nominal + ((p.reward_persen + p.mix_reward_persen + p.hm_reward_persen) / 100) * p.nominal_dasar
+              - p.penalty_nominal - ((p.penalty_persen + p.mix_penalty_persen + p.hm_penalty_persen) / 100) * p.nominal_dasar
+            , 0)) END,
             'api', NULL,
             CASE
               WHEN p.mekanisme = 'bersyarat' THEN
@@ -912,7 +966,15 @@ async function hitungInsentif(periode: string): Promise<number> {
                           ' x pagu kelas ' || COALESCE(p.kelas, '-') || ' ' ||
                           COALESCE(p.pagu_kelas_nominal::text, '(belum ada di Tabel Tier)') END
               ELSE 'Mekanisme insentif tidak dikenal'
-            END,
+            END
+            || CASE WHEN p.mix_reward_persen > 0 THEN ' · Tambahan MIX +10% (KPI semua produk ≥ 3)' ELSE '' END
+            || CASE WHEN p.mix_penalty_persen > 0 THEN ' · Penalty MIX −10% (KPI R2 < 3)' ELSE '' END
+            || CASE WHEN p.hm_reward_persen > 0 THEN ' · Half Month tercapai +10%'
+                    WHEN p.hm_penalty_persen > 0 THEN ' · Half Month tidak tercapai −' || p.hm_penalty_persen || '%'
+                    ELSE '' END
+            || CASE WHEN p.fraud THEN ' · TIDAK DIBAYAR: resign karena fraud/integritas'
+                    WHEN p.belum_okaru THEN ' · TIDAK DIBAYAR: karyawan baru, diakui mulai ' || to_char(p.mulai_okaru, 'YYYY-MM')
+                    ELSE '' END,
             now()
        FROM pokok p
      ON CONFLICT (nik, periode, produk) WHERE sumber = 'api'
@@ -1017,6 +1079,28 @@ export async function hitungSemuaIndikator(periode?: string): Promise<HasilHitun
       indikator: "Gerbang nominal bersyarat",
       pesan: e instanceof Error ? e.message : String(e),
     });
+  }
+
+  // Snapshot Half Month: selama hari ini (Jakarta) belum melewati tanggal
+  // Half Month periode ini, hasil hitung terbaru disalin sebagai snapshot.
+  // Tarikan terakhir sampai tanggal itu yang tersisa (SE Rev 26 bab IX.A).
+  try {
+    await q(
+      `INSERT INTO kpi_snapshot_hm (periode, nik, jabatan, produk, indikator, pencapaian, diambil_pada)
+       SELECT k.periode, k.nik, k.jabatan, k.produk, k.indikator, k.pencapaian, now()
+         FROM kpi_row k
+         JOIN periode_setting ps ON ps.periode = k.periode
+        WHERE k.sumber = 'api' AND k.periode = $1::date
+          AND ps.tgl_half_month IS NOT NULL
+          AND (now() AT TIME ZONE 'Asia/Jakarta')::date <= ps.tgl_half_month
+          AND EXISTS (SELECT 1 FROM hm_target t
+                       WHERE t.indikator = k.indikator
+                         AND norm_jabatan(k.jabatan) ~ ('^' || t.prefix || '( |$)'))
+       ON CONFLICT (periode, nik, produk, indikator) DO UPDATE
+         SET pencapaian = EXCLUDED.pencapaian, jabatan = EXCLUDED.jabatan,
+             diambil_pada = now()`, [p]);
+  } catch (e) {
+    gagal.push({ indikator: "Snapshot Half Month", pesan: e instanceof Error ? e.message : String(e) });
   }
 
   // Nominal insentif dihitung terakhir, setelah seluruh skor terkumpul.
