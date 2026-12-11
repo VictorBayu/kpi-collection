@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import KotakCari from "@/components/KotakCari";
 import { namaPeriode } from "@/lib/format";
-import type { BarisReview, BarisChampion, BarisOtong, BarisHM, BarisProgresif } from "@/lib/performance";
+import type { BarisReview, BarisChampion, BarisOtong, BarisHM, BarisProgresif, BarisRegularity } from "@/lib/performance";
 
 const rp = (n: number | null) => (n === null ? "—" : n.toLocaleString("id-ID"));
 const TAB = [
@@ -12,14 +12,24 @@ const TAB = [
   { k: "champion", l: "Collection Champion" },
   { k: "hm", l: "Half Month" },
   { k: "progresif", l: "Progresif BTC" },
+  { k: "reg", l: "Regularity (LKH)" },
 ] as const;
 const WARNA: Record<string, string> = { OTONG: "bad", HUNTER: "warn", CHAMPION: "good" };
 
-export default function Client({ review, champion, otong, hm, progresif }: {
+export default function Client({ review, champion, otong, hm, progresif, reg }: {
   review: { baris: BarisReview[]; bulan: string[]; adaCelah: boolean };
   champion: BarisChampion[]; otong: BarisOtong[];
   hm: { tgl: string | null; baris: BarisHM[] }; progresif: BarisProgresif[] | null;
+  reg: { baris: BarisRegularity[]; adaLkh: boolean } | null;
 }) {
+  const [tarik, setTarik] = useState<string | null>(null);
+  const tarikLkh = async () => {
+    setTarik("Menarik LKH…");
+    const r = await fetch("/api/admin/lkh", { method: "POST" });
+    const j = await r.json();
+    setTarik(r.ok ? `${j.jumlahBaris} aktivitas dari ${j.cabangDiminta} cabang${j.cabangGagal.length ? `, ${j.cabangGagal.length} gagal` : ""}. Muat ulang halaman.` : (j.error ?? "Gagal"));
+  };
+  const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(1)}%` : "—");
   const [tab, setTab] = useState<(typeof TAB)[number]["k"]>("review");
   const [cari, setCari] = useState("");
   const [kat, setKat] = useState("");
@@ -160,6 +170,42 @@ export default function Client({ review, champion, otong, hm, progresif }: {
               </tbody>
             </table>
           </div>
+        </section>
+      )}
+
+      {tab === "reg" && (
+        <section className="card card-pad mt">
+          <div className="pr-tab">
+            <button className="btn sm" onClick={tarikLkh}>Tarik LKH sekarang</button>
+            {tarik && <span className="muted">{tarik}</span>}
+          </div>
+          {reg === null ? <p className="muted mt">Hanya tersedia untuk periode berjalan.</p> : !reg.adaLkh ? (
+            <p className="muted mt">Belum ada data LKH bulan ini. Tekan Tarik LKH.</p>
+          ) : (
+            <div className="tabel-scroll mt">
+              <table className="pa-tabel">
+                <thead><tr><th>NIK</th><th>Nama</th><th>Jabatan</th>
+                  {[1, 2, 3, 4].map((w) => <th key={w}>Minggu {w}<br /><span className="muted">TT visit/int · SA visit/int</span></th>)}
+                  <th className="r">Penalty KPI</th></tr></thead>
+                <tbody>
+                  {reg.baris.filter((b) => cocok(`${b.nik} ${b.nama ?? ""} ${b.jabatan ?? ""}`)).map((b) => (
+                    <tr key={b.nik}>
+                      <td className="num">{b.nik}</td><td>{b.nama ?? "—"}</td><td>{b.jabatan ?? "—"}</td>
+                      {b.minggu.map((m) => (
+                        <td key={m.w} className={m.selesai ? "" : "muted"}>
+                          {m.tt ? `TT ${pct(m.tt.visit, m.tt.bahan)} / ${pct(m.tt.interaksi, m.tt.bahan)}` : ""}
+                          {m.tt && m.sa ? <br /> : null}
+                          {m.sa ? `SA ${pct(m.sa.visit, m.sa.bahan)} / ${pct(m.sa.interaksi, m.sa.bahan)}` : ""}
+                          {m.penalty > 0 && <><br /><span className="pr-bad">−{m.penalty.toFixed(2)}</span></>}
+                        </td>
+                      ))}
+                      <td className="r num"><b>{b.totalPenalty ? `−${b.totalPenalty.toFixed(2)}` : "0"}</b></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       )}
 

@@ -6,7 +6,7 @@ import { readSession } from "@/lib/auth";
 import { menuSesi } from "@/lib/menu";
 import { periodeTersedia } from "@/lib/kpi";
 import { toISODate } from "@/lib/format";
-import { performanceReview, collectionChampion, otongToChampion, halfMonth, progresifBtc } from "@/lib/performance";
+import { performanceReview, collectionChampion, otongToChampion, halfMonth, progresifBtc, regularity } from "@/lib/performance";
 import Client from "./Client";
 
 export const metadata = { title: "Performance Review" };
@@ -26,9 +26,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   }
 
   const berjalan = periode === daftar[0];
-  const [review, champion, otong, hm, progresif] = await Promise.all([
+  const [review, champion, otong, hm, progresif, reg] = await Promise.all([
     performanceReview(periode), collectionChampion(periode), otongToChampion(periode),
     halfMonth(periode), berjalan ? progresifBtc() : Promise.resolve(null),
+    berjalan ? regularity(periode) : Promise.resolve(null),
   ]);
 
   return (
@@ -36,7 +37,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       <main className="shell">
         <JudulHalaman eyebrow="Pemantauan · SE KPI Rev 26" judul="Performance Review"
                       aksi={<PilihPeriode daftar={daftar} aktif={periode} />} />
-        <Client review={review} champion={champion} otong={otong} hm={hm} progresif={progresif} />
+        <Client review={review} champion={champion} otong={otong} hm={hm} progresif={progresif} reg={reg} />
       </main>
     </AppShell>
   );

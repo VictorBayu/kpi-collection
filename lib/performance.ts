@@ -349,3 +349,97 @@ export async function progresifBtc(): Promise<BarisProgresif[]> {
              b130: r.b130, b3160: r.b3160, b6190: r.b6190, b91: r.b91, insentif: total, rincian: rinci.join(" · ") };
   }).sort((a, b) => b.insentif - a.insentif || b.b130 - a.b130);
 }
+
+export type BarisRegularity = {
+  nik: string; nama: string | null; jabatan: string | null;
+  minggu: { w: number; selesai: boolean;
+    tt: { bahan: number; visit: number; interaksi: number } | null;
+    sa: { bahan: number; visit: number; interaksi: number } | null;
+    penalty: number }[];
+  totalPenalty: number;
+};
+
+/** Target regularity FC (bab IX.C.2), per minggu 1..4. */
+const REG = {
+  TT: { visit: [90, 90, 90, 90], interaksi: [75, 75, 75, 75] },
+  SA: { visit: [25, 25, 20, 20], interaksi: [20, 20, 17.5, 17.5] },
+  penalty: [0.15, 0.15, 0.1, 0.1],
+};
+
+/**
+ * Regularity visit & interaksi per PIC per minggu (kumulatif sejak tgl 1),
+ * dari LKH bulan berjalan vs bahan kerja tarikan API terakhir.
+ * Tagihan Turun = SA Current; SA = 1-30 & 31-60. Jabatan yang memegang
+ * keduanya memakai bobot penalty 50:50. Maksimal penalty 1.00.
+ * Belum diterapkan: kontrak TT yang bayar sebelum overdue 5 hari dihitung
+ * visit, dan aturan 150 kontrak wajib visit untuk FC TT/Front.
+ */
+export async function regularity(periode: string): Promise<{ baris: BarisRegularity[]; adaLkh: boolean }> {
+  const rym = periode.slice(0, 7).replace("-", "");
+  const rows = await q<any>(
+    `WITH bahan AS (
+       SELECT d.nik_staff AS nik, d.agreement_no,
+              CASE WHEN d.bucket_awal_bulan = 'Current' THEN 'TT' ELSE 'SA' END AS kat
+         FROM data_mentah d
+        WHERE d.nik_staff IS NOT NULL AND d.bucket_awal_bulan IN ('Current','1-30','31-60')
+     ),
+     akt AS (
+       SELECT agreement_no,
+              MIN((tanggal_aktifitas AT TIME ZONE 'Asia/Jakarta')::date)
+                FILTER (WHERE tipe_aktifitas ILIKE 'visit%') AS visit1,
+              MIN((tanggal_aktifitas AT TIME ZONE 'Asia/Jakarta')::date)
+                FILTER (WHERE interaksi_by ILIKE ANY (ARRAY['%debitur%','%pasangan%','%keluarga%'])) AS interaksi1
+         FROM lkh_aktivitas WHERE rym = $1 GROUP BY agreement_no
+     ),
+     minggu AS (
+       SELECT w, CASE WHEN w = 4 THEN ($2::date + interval '1 month - 1 day')::date
+                      ELSE ($2::date + (w * 7 - 1))::date END AS akhir
+         FROM generate_series(1, 4) w
+     )
+     SELECT b.nik, b.kat, m.w, m.akhir,
+            m.akhir < (now() AT TIME ZONE 'Asia/Jakarta')::date AS selesai,
+            COUNT(*)::int AS bahan,
+            COUNT(*) FILTER (WHERE a.visit1 <= m.akhir)::int AS visit,
+            COUNT(*) FILTER (WHERE a.interaksi1 <= m.akhir)::int AS interaksi
+       FROM bahan b LEFT JOIN akt a ON a.agreement_no = b.agreement_no
+       CROSS JOIN minggu m
+      GROUP BY b.nik, b.kat, m.w, m.akhir`,
+    [rym, periode]);
+  const [{ ada }] = await q<any>(`SELECT EXISTS (SELECT 1 FROM lkh_aktivitas WHERE rym = $1) AS ada`, [rym]);
+  const orang = await q<any>(`SELECT nik, nama, jabatan FROM app_user`);
+  const info = new Map(orang.map((o: any) => [o.nik, o]));
+
+  const per = new Map<string, BarisRegularity>();
+  for (const r of rows) {
+    if (!per.has(r.nik)) {
+      const o: any = info.get(r.nik);
+      per.set(r.nik, { nik: r.nik, nama: o?.nama ?? null, jabatan: o?.jabatan ?? null,
+        minggu: [1, 2, 3, 4].map((w) => ({ w, selesai: false, tt: null, sa: null, penalty: 0 })), totalPenalty: 0 });
+    }
+    const m = per.get(r.nik)!.minggu[r.w - 1];
+    m.selesai = r.selesai;
+    const isi = { bahan: r.bahan, visit: r.visit, interaksi: r.interaksi };
+    if (r.kat === "TT") m.tt = isi; else m.sa = isi;
+  }
+  for (const b of per.values()) {
+    for (const m of b.minggu) {
+      if (!m.selesai || !ada) continue;
+      const i = m.w - 1;
+      const kat = [m.tt && ["TT", m.tt], m.sa && ["SA", m.sa]].filter(Boolean) as [keyof typeof REG, any][];
+      const bobot = kat.length > 1 ? 0.5 : 1;
+      for (const [k, v] of kat) {
+        if (!v.bahan) continue;
+        const t = REG[k] as { visit: number[]; interaksi: number[] };
+        if ((v.visit / v.bahan) * 100 < t.visit[i]) m.penalty += REG.penalty[i] * bobot;
+        if ((v.interaksi / v.bahan) * 100 < t.interaksi[i]) m.penalty += REG.penalty[i] * bobot;
+      }
+      m.penalty = Math.round(m.penalty * 100) / 100;
+    }
+    b.totalPenalty = Math.min(1, Math.round(b.minggu.reduce((s, m) => s + m.penalty, 0) * 100) / 100);
+  }
+  return {
+    baris: [...per.values()].filter((b) => /^(FC|RE|FAR|BCH F|BCS TT|BCH FE)/i.test(b.jabatan ?? ""))
+      .sort((a, b) => b.totalPenalty - a.totalPenalty),
+    adaLkh: !!ada,
+  };
+}
