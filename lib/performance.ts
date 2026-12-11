@@ -74,7 +74,7 @@ export async function performanceReview(periode: string): Promise<{ baris: Baris
   const [riwayat, orang, penanda] = await Promise.all([
     kpiRiwayat(periode),
     q<any>(
-      `SELECT DISTINCT ON (k.nik) k.nik, k.nama, k.jabatan, k.cabang, u.area
+      `SELECT DISTINCT ON (k.nik) k.nik, k.nama, k.jabatan, norm_wilayah(k.cabang) AS cabang, u.area
          FROM kpi_row k LEFT JOIN app_user u ON u.nik = k.nik
         WHERE k.sumber = 'api' AND k.periode = $1
         ORDER BY k.nik, k.dihitung_pada DESC`, [periode]),
@@ -278,7 +278,7 @@ export async function otongToChampion(periode: string): Promise<BarisOtong[]> {
 }
 
 export type BarisHM = {
-  nik: string; nama: string | null; jabatan: string | null; produk: string;
+  nik: string; nama: string | null; jabatan: string | null; cabang: string | null; produk: string;
   indikator: string; pencapaian: number | null; target: number; capai: boolean; diambil: string;
 };
 
@@ -287,7 +287,7 @@ export async function halfMonth(periode: string): Promise<{ tgl: string | null; 
   const [ps, rows] = await Promise.all([
     q<any>(`SELECT tgl_half_month FROM periode_setting WHERE periode = $1`, [periode]),
     q<any>(
-      `SELECT s.nik, u.nama, s.jabatan, s.produk, s.indikator, s.pencapaian, t.target, s.diambil_pada
+      `SELECT s.nik, u.nama, s.jabatan, norm_wilayah(u.cabang) AS cabang, s.produk, s.indikator, s.pencapaian, t.target, s.diambil_pada
          FROM kpi_snapshot_hm s
          JOIN hm_target t ON t.indikator = s.indikator AND norm_jabatan(s.jabatan) ~ ('^' || t.prefix || '( |$)')
          LEFT JOIN app_user u ON u.nik = s.nik
@@ -297,7 +297,7 @@ export async function halfMonth(periode: string): Promise<{ tgl: string | null; 
   return {
     tgl: ps[0]?.tgl_half_month ? toISODate(ps[0].tgl_half_month) : null,
     baris: rows.map((r) => ({
-      nik: r.nik, nama: r.nama, jabatan: r.jabatan, produk: r.produk, indikator: r.indikator,
+      nik: r.nik, nama: r.nama, jabatan: r.jabatan, cabang: r.cabang, produk: r.produk, indikator: r.indikator,
       pencapaian: r.pencapaian === null ? null : Math.round(Number(r.pencapaian) * 100) / 100,
       target: Number(r.target),
       capai: r.pencapaian !== null && Number(r.pencapaian) >= Number(r.target),
@@ -324,7 +324,7 @@ export const AMBANG_PROGRESIF = {
 
 export async function progresifBtc(): Promise<BarisProgresif[]> {
   const rows = await q<any>(
-    `SELECT d.nik_staff AS nik, MAX(u.nama) AS nama, MAX(u.jabatan) AS jabatan, MAX(u.cabang) AS cabang,
+    `SELECT d.nik_staff AS nik, MAX(u.nama) AS nama, MAX(u.jabatan) AS jabatan, norm_wilayah(MAX(u.cabang)) AS cabang,
             COUNT(*) FILTER (WHERE d.bucket_awal_bulan = '1-30')::int  AS b130,
             COUNT(*) FILTER (WHERE d.bucket_awal_bulan = '31-60')::int AS b3160,
             COUNT(*) FILTER (WHERE d.bucket_awal_bulan = '61-90')::int AS b6190,
@@ -351,7 +351,7 @@ export async function progresifBtc(): Promise<BarisProgresif[]> {
 }
 
 export type BarisRegularity = {
-  nik: string; nama: string | null; jabatan: string | null;
+  nik: string; nama: string | null; jabatan: string | null; cabang: string | null;
   minggu: { w: number; selesai: boolean;
     tt: { bahan: number; visit: number; interaksi: number } | null;
     sa: { bahan: number; visit: number; interaksi: number } | null;
@@ -406,14 +406,14 @@ export async function regularity(periode: string): Promise<{ baris: BarisRegular
       GROUP BY b.nik, b.kat, m.w, m.akhir`,
     [rym, periode]);
   const [{ ada }] = await q<any>(`SELECT EXISTS (SELECT 1 FROM lkh_aktivitas WHERE rym = $1) AS ada`, [rym]);
-  const orang = await q<any>(`SELECT nik, nama, jabatan FROM app_user`);
+  const orang = await q<any>(`SELECT nik, nama, jabatan, norm_wilayah(cabang) AS cabang FROM app_user`);
   const info = new Map(orang.map((o: any) => [o.nik, o]));
 
   const per = new Map<string, BarisRegularity>();
   for (const r of rows) {
     if (!per.has(r.nik)) {
       const o: any = info.get(r.nik);
-      per.set(r.nik, { nik: r.nik, nama: o?.nama ?? null, jabatan: o?.jabatan ?? null,
+      per.set(r.nik, { nik: r.nik, nama: o?.nama ?? null, jabatan: o?.jabatan ?? null, cabang: o?.cabang ?? null,
         minggu: [1, 2, 3, 4].map((w) => ({ w, selesai: false, tt: null, sa: null, penalty: 0 })), totalPenalty: 0 });
     }
     const m = per.get(r.nik)!.minggu[r.w - 1];
@@ -439,7 +439,7 @@ export async function regularity(periode: string): Promise<{ baris: BarisRegular
   }
   return {
     baris: [...per.values()].filter((b) => /^(FC|RE|FAR|BCH F|BCS TT|BCH FE)/i.test(b.jabatan ?? ""))
-      .sort((a, b) => b.totalPenalty - a.totalPenalty),
+      .sort((a, b) => (a.cabang ?? "").localeCompare(b.cabang ?? "") || b.totalPenalty - a.totalPenalty),
     adaLkh: !!ada,
   };
 }

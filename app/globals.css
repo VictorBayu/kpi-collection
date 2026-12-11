@@ -5374,3 +5374,23 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .pr-bad { color: #b42318; }
 .pr-warn { color: #92400e; }
 .pr-tanda { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; background: #eef2ff; color: #3730a3; }
+
+/* Performance Review: tabel gulir 2 arah, header & kolom PIC menempel, pemisah per cabang */
+.pr-alat { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.pr-pilih { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.pr-pilih select { min-width: 220px; }
+.pr-jumlah { margin-left: auto; font-size: 13px; }
+.pr-scroll { overflow: auto; max-height: calc(100vh - 320px); min-height: 240px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; }
+.pr-scroll table.pr-tbl { min-width: 100%; width: max-content; border-collapse: separate; border-spacing: 0; }
+.pr-tbl th, .pr-tbl td { white-space: nowrap; padding: 8px 12px; border-bottom: 1px solid var(--line, #eef0f3); }
+.pr-tbl thead th { position: sticky; top: 0; z-index: 2; background: var(--card, #fff); box-shadow: inset 0 -1px 0 var(--line, #e5e7eb); }
+.pr-tbl thead tr.pr-sub th { top: 37px; font-size: 11px; }
+.pr-tbl th.pr-minggu, .pr-tbl td.pr-minggu { border-left: 1px solid var(--line, #e5e7eb); }
+.pr-tbl th[colspan] { text-align: center; }
+.pr-tbl .pr-pic { position: sticky; left: 0; z-index: 1; background: var(--card, #fff); min-width: 200px; max-width: 260px; box-shadow: inset -1px 0 0 var(--line, #e5e7eb); }
+.pr-tbl thead .pr-pic { z-index: 3; }
+.pr-tbl .pr-nama { white-space: normal; font-weight: 500; }
+.pr-tbl .pr-nik { font-size: 11px; color: var(--muted, #6b7280); }
+.pr-tbl .pr-lebar { white-space: normal; min-width: 240px; max-width: 360px; }
+.pr-tbl tr.pr-grup td { position: sticky; left: 0; background: #f5f6fb; font-weight: 600; font-size: 13px; padding: 6px 12px; }
+.pr-tbl tbody tr:not(.pr-grup):hover td { background: #fafbff; }
