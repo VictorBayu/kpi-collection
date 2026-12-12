@@ -1,9 +1,10 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import KotakCari from "@/components/KotakCari";
 import { namaPeriode } from "@/lib/format";
-import type { BarisReview, BarisChampion, BarisOtong, BarisHM, BarisProgresif, BarisRegularity } from "@/lib/performance";
+import type { BarisReview, BarisChampion, BarisOtong, BarisHM, BarisProgresif, BarisRegularity, DetailRegularity } from "@/lib/performance";
 
 const rp = (n: number | null) => (n === null ? "—" : n.toLocaleString("id-ID"));
 const TAB = [
@@ -67,24 +68,19 @@ function Tabel<T>({ kepala, baris, kolom, cabangDari, render, kosong = "Tidak ad
   );
 }
 
-export default function Client({ review, champion, otong, hm, progresif, reg }: {
+export default function Client({ periode, review, champion, otong, hm, progresif, reg }: {
+  periode: string;
   review: { baris: BarisReview[]; bulan: string[]; adaCelah: boolean };
   champion: BarisChampion[]; otong: BarisOtong[];
   hm: { tgl: string | null; baris: BarisHM[] }; progresif: BarisProgresif[] | null;
   reg: { baris: BarisRegularity[]; adaLkh: boolean } | null;
 }) {
-  const [tarik, setTarik] = useState<string | null>(null);
-  const tarikLkh = async () => {
-    setTarik("Menarik LKH…");
-    const r = await fetch("/api/admin/lkh", { method: "POST" });
-    const j = await r.json().catch(() => ({}));
-    setTarik(r.ok ? `${j.jumlahBaris} aktivitas dari ${j.cabangDiminta} cabang${j.cabangGagal?.length ? `, ${j.cabangGagal.length} gagal` : ""}. Muat ulang halaman.` : (j.error ?? `Gagal (HTTP ${r.status})`));
-  };
   const pctN = (a: number, b: number) => (b ? (a / b) * 100 : null);
   const [tab, setTab] = useState<(typeof TAB)[number]["k"]>("review");
   const [cari, setCari] = useState("");
   const [kat, setKat] = useState("");
   const [cabang, setCabang] = useState("");
+  const [sel, setSel] = useState<SelReg | null>(null);
 
   const daftarCabang = useMemo(() => {
     const s = new Set<string>();
@@ -116,10 +112,21 @@ export default function Client({ review, champion, otong, hm, progresif, reg }: 
     hm: hmTampil.length, progresif: progTampil.length, reg: regTampil.length,
   };
 
-  const selReg = (n: number, b: number, target: number, selesai: boolean) => {
-    const p = pctN(n, b);
-    if (p === null) return <td className="r num muted">—</td>;
-    return <td className={`r num ${selesai && p < target ? "pr-bad" : !selesai ? "muted" : ""}`}>{p.toFixed(1)}%</td>;
+  const selReg = (b: BarisRegularity, w: number, kat: "TT" | "SA", jenis: "visit" | "interaksi") => {
+    const m = b.minggu[w - 1];
+    const v = kat === "TT" ? m.tt : m.sa;
+    if (!v) return <td className="r num muted">—</td>;
+    const p = pctN(v[jenis], v.bahan);
+    const target = TARGET_REG[kat === "TT" ? "tt" : "sa"][jenis][w - 1];
+    const kelas = p === null ? "muted" : m.selesai && p < target ? "pr-bad" : !m.selesai ? "muted" : "";
+    return (
+      <td className="r num">
+        <button className={`pr-angka ${kelas}`} onClick={() => setSel({ b, w, jenis: { kat, ukur: jenis } })}
+                aria-label={`Rincian ${kat} ${jenis} minggu ${w} ${b.nama ?? b.nik}`}>
+          {p === null ? "—" : `${p.toFixed(1)}%`}
+        </button>
+      </td>
+    );
   };
 
   return (
@@ -269,15 +276,25 @@ export default function Client({ review, champion, otong, hm, progresif, reg }: 
 
       {tab === "reg" && (
         <section className="card card-pad mt">
-          <div className="pr-tab">
-            <button className="btn sm" onClick={tarikLkh}>Tarik LKH sekarang</button>
-            {tarik && <span className="muted">{tarik}</span>}
-          </div>
+          <p className="muted">
+            Data LKH ditarik otomatis terjadwal. Penarikan manual dan isi data LKH ada di{" "}
+            <Link href="/admin/data-api?tab=lkh">Data API › LKH</Link>.
+          </p>
           {reg === null ? <p className="muted mt">Hanya tersedia untuk periode berjalan.</p> : !reg.adaLkh ? (
-            <p className="muted mt">Belum ada data LKH bulan ini. Tekan Tarik LKH.</p>
+            <p className="muted mt">Belum ada data LKH bulan ini.</p>
           ) : (
             <>
-              <p className="muted mt">V = visit, I = interaksi, kumulatif sejak tanggal 1. Merah = di bawah target pada minggu yang sudah selesai; abu-abu = minggu berjalan.</p>
+              <div className="pr-legend mt" aria-label="Keterangan kolom">
+                <div><b>TT V</b><span>Tagihan Turun · Visit — % kontrak Current yang sudah dikunjungi (tipe aktivitas Visit). Target 90%.</span></div>
+                <div><b>TT I</b><span>Tagihan Turun · Interaksi — % kontrak Current yang sudah bertemu debitur/pasangan/keluarga. Target 75%.</span></div>
+                <div><b>SA V</b><span>SA (1-30 &amp; 31-60) · Visit — % kontrak SA yang sudah dikunjungi. Target 25% (minggu 1–2), 20% (minggu 3–4).</span></div>
+                <div><b>SA I</b><span>SA · Interaksi — % kontrak SA yang sudah berinteraksi. Target 20% (minggu 1–2), 17,5% (minggu 3–4).</span></div>
+                <div><b>Pen.</b><span>Penalty KPI minggu itu: −0,15 (minggu 1–2) / −0,10 (minggu 3–4) per target tidak tercapai; bobot 50% bila memegang TT dan SA.</span></div>
+                <div className="pr-legend-cat">
+                  Persentase kumulatif sejak tanggal 1 s.d. akhir minggu. <span className="pr-bad">Merah</span> = di bawah target pada minggu yang sudah selesai;
+                  abu-abu = minggu berjalan (belum dinilai). Klik angka untuk melihat rinciannya.
+                </div>
+              </div>
               <Tabel kelompok={kelompok} baris={regTampil} kolom={3 + 4 * 5} cabangDari={byCab}
                 kepala={<>
                   <tr>
@@ -288,7 +305,8 @@ export default function Client({ review, champion, otong, hm, progresif, reg }: 
                   <tr className="pr-sub">
                     {[1, 2, 3, 4].map((w) => (
                       <Fragment key={w}>
-                        <th className="r pr-minggu">TT V</th><th className="r">TT I</th><th className="r">SA V</th><th className="r">SA I</th><th className="r">Pen.</th>
+                        <th className="r pr-minggu" title="Tagihan Turun · Visit">TT V</th><th className="r" title="Tagihan Turun · Interaksi">TT I</th>
+                        <th className="r" title="SA · Visit">SA V</th><th className="r" title="SA · Interaksi">SA I</th><th className="r" title="Penalty KPI minggu ini">Pen.</th>
                       </Fragment>
                     ))}
                   </tr>
@@ -296,26 +314,200 @@ export default function Client({ review, champion, otong, hm, progresif, reg }: 
                 render={(b) => (
                   <tr key={b.nik}>
                     <Pic nik={b.nik} nama={b.nama} /><td>{b.jabatan ?? "—"}</td>
-                    {b.minggu.map((m) => {
-                      const i = m.w - 1;
-                      const kos = <td className="r num muted">—</td>;
-                      return (
-                        <Fragment key={m.w}>
-                          {m.tt ? selReg(m.tt.visit, m.tt.bahan, TARGET_REG.tt.visit[i], m.selesai) : kos}
-                          {m.tt ? selReg(m.tt.interaksi, m.tt.bahan, TARGET_REG.tt.interaksi[i], m.selesai) : kos}
-                          {m.sa ? selReg(m.sa.visit, m.sa.bahan, TARGET_REG.sa.visit[i], m.selesai) : kos}
-                          {m.sa ? selReg(m.sa.interaksi, m.sa.bahan, TARGET_REG.sa.interaksi[i], m.selesai) : kos}
-                          <td className={`r num ${m.penalty > 0 ? "pr-bad" : "muted"}`}>{m.penalty > 0 ? `−${m.penalty.toFixed(2)}` : "0"}</td>
-                        </Fragment>
-                      );
-                    })}
-                    <td className="r num"><b>{b.totalPenalty ? `−${b.totalPenalty.toFixed(2)}` : "0"}</b></td>
+                    {b.minggu.map((m) => (
+                      <Fragment key={m.w}>
+                        {selReg(b, m.w, "TT", "visit")}
+                        {selReg(b, m.w, "TT", "interaksi")}
+                        {selReg(b, m.w, "SA", "visit")}
+                        {selReg(b, m.w, "SA", "interaksi")}
+                        <td className="r num">
+                          <button className={`pr-angka ${m.penalty > 0 ? "pr-bad" : "muted"}`} onClick={() => setSel({ b, w: m.w, jenis: "pen" })}>
+                            {m.penalty > 0 ? `−${m.penalty.toFixed(2)}` : "0"}
+                          </button>
+                        </td>
+                      </Fragment>
+                    ))}
+                    <td className="r num">
+                      <button className="pr-angka" onClick={() => setSel({ b, w: 0, jenis: "total" })}>
+                        <b>{b.totalPenalty ? `−${b.totalPenalty.toFixed(2)}` : "0"}</b>
+                      </button>
+                    </td>
                   </tr>
                 )} />
             </>
           )}
         </section>
       )}
+      {sel && <ModalRegularity sel={sel} periode={periode} onTutup={() => setSel(null)} />}
     </>
+  );
+}
+
+type SelReg = { b: BarisRegularity; w: number; jenis: "pen" | "total" | { kat: "TT" | "SA"; ukur: "visit" | "interaksi" } };
+const fmtTgl = (s: string) => new Date(s + "T00:00:00").toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+
+/** Rincian angka regularity dalam lembar modal: ringkasan, rumus, lalu data pembentuknya. */
+function ModalRegularity({ sel, periode, onTutup }: { sel: SelReg; periode: string; onTutup: () => void }) {
+  const { b, w, jenis } = sel;
+  const tutupRef = useRef<HTMLButtonElement>(null);
+  const [detail, setDetail] = useState<DetailRegularity | null>(null);
+  const [galat, setGalat] = useState<string | null>(null);
+  const [saring, setSaring] = useState<"semua" | "belum" | "sudah">("semua");
+
+  useEffect(() => {
+    tutupRef.current?.focus();
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onTutup(); };
+    window.addEventListener("keydown", esc);
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", esc); document.body.style.overflow = ""; };
+  }, [onTutup]);
+
+  const ukur = typeof jenis === "object" ? jenis : null;
+  useEffect(() => {
+    if (!ukur) return;
+    fetch(`/api/admin/performance/regularity?periode=${periode}&nik=${encodeURIComponent(b.nik)}&kat=${ukur.kat}&w=${w}`)
+      .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Gagal memuat"); setDetail(j); })
+      .catch((e) => setGalat(e.message));
+  }, [periode, b.nik, w, ukur?.kat]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const m = w ? b.minggu[w - 1] : null;
+  const judulUkur = ukur ? `${ukur.kat === "TT" ? "Tagihan Turun" : "SA"} · ${ukur.ukur === "visit" ? "Visit" : "Interaksi"}` : jenis === "pen" ? "Penalty KPI" : "Total penalty";
+  const sub = `${b.nama ?? "—"} · ${b.nik} · ${b.jabatan ?? "—"}${w ? ` · Minggu ${w}` : ""}`;
+
+  let isi: ReactNode = null;
+  if (ukur && m) {
+    const v = ukur.kat === "TT" ? m.tt : m.sa;
+    const n = v ? v[ukur.ukur] : 0; const N = v?.bahan ?? 0;
+    const p = N ? (n / N) * 100 : null;
+    const target = TARGET_REG[ukur.kat === "TT" ? "tt" : "sa"][ukur.ukur][w - 1];
+    const status = !m.selesai ? "Minggu berjalan — belum dinilai" : p !== null && p >= target ? "Tercapai" : "Tidak tercapai";
+    const kolomTgl = ukur.ukur === "visit" ? "visit1" : "interaksi1";
+    const daftar = (detail?.kontrak ?? []).filter((k) => saring === "semua" || (saring === "sudah" ? !!k[kolomTgl] : !k[kolomTgl]));
+    isi = (
+      <>
+        <div className="md-ringkas">
+          <div><span>Pencapaian</span><b className={m.selesai && p !== null && p < target ? "pr-bad" : ""}>{p === null ? "—" : `${p.toFixed(1)}%`}</b></div>
+          <div><span>Target</span><b>{target.toLocaleString("id-ID")}%</b></div>
+          <div><span>{ukur.ukur === "visit" ? "Sudah visit" : "Sudah interaksi"}</span><b>{n.toLocaleString("id-ID")}</b></div>
+          <div><span>Bahan kerja</span><b>{N.toLocaleString("id-ID")}</b></div>
+        </div>
+        <div className="md-rumus">
+          <code>{n} ÷ {N} × 100 = {p === null ? "—" : `${p.toFixed(2)}%`}</code>
+          <span className={`pr-kat ${!m.selesai ? "warn" : status === "Tercapai" ? "good" : "bad"}`}>{status}</span>
+        </div>
+        <p className="muted md-cat">
+          Bahan kerja = kontrak {ukur.kat === "TT" ? "bucket awal bulan Current" : "bucket awal bulan 1-30 dan 31-60"} milik PIC pada tarikan API terakhir.
+          Dihitung {ukur.ukur === "visit" ? "sudah visit bila ada aktivitas bertipe Visit" : "sudah interaksi bila aktivitas dengan Debitur, Pasangan, atau Keluarga"}
+          {detail ? ` sejak 1 s.d. ${fmtTgl(detail.akhir)}` : ""} (kumulatif).
+        </p>
+        <div className="md-saring">
+          {(["semua", "belum", "sudah"] as const).map((k) => (
+            <button key={k} className={saring === k ? "aktif" : ""} onClick={() => setSaring(k)}>
+              {k === "semua" ? `Semua (${N})` : k === "sudah" ? `Sudah (${n})` : `Belum (${N - n})`}
+            </button>
+          ))}
+        </div>
+        {galat ? <div className="alert-box bad"><span className="alert-ikon">!</span><span>{galat}</span></div> : !detail ? (
+          <p className="muted">Memuat rincian kontrak…</p>
+        ) : (
+          <div className="pr-scroll md-tabel">
+            <table className="pa-tabel pr-tbl">
+              <thead><tr><th>No. kontrak</th><th>Bucket</th><th>OD movement</th><th>Visit pertama</th><th>Interaksi pertama</th>
+                <th className="r">Aktivitas</th><th>Hasil terakhir</th><th>Dihitung</th></tr></thead>
+              <tbody>
+                {daftar.map((k) => (
+                  <tr key={k.agreement_no}>
+                    <td className="num">{k.agreement_no}</td><td>{k.bucket}</td><td>{k.od_movement ?? "—"}</td>
+                    <td className="num">{k.visit1 ? fmtTgl(k.visit1) : "—"}</td>
+                    <td className="num">{k.interaksi1 ? fmtTgl(k.interaksi1) : "—"}</td>
+                    <td className="r num">{k.jumlah_aktivitas}</td>
+                    <td>{k.hasil_terakhir ?? "—"}{k.interaksi_terakhir ? <span className="muted"> · {k.interaksi_terakhir}</span> : null}</td>
+                    <td>{k[kolomTgl] ? <span className="pr-kat good">Ya</span> : <span className="pr-kat bad">Belum</span>}</td>
+                  </tr>
+                ))}
+                {!daftar.length && <tr><td colSpan={8} className="empty">Tidak ada kontrak</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </>
+    );
+  } else if (jenis === "pen" && m) {
+    const kat = [m.tt && (["TT", m.tt] as const), m.sa && (["SA", m.sa] as const)].filter(Boolean) as (readonly ["TT" | "SA", { bahan: number; visit: number; interaksi: number }])[];
+    const bobot = kat.length > 1 ? 0.5 : 1;
+    const nilai = [0.15, 0.15, 0.1, 0.1][w - 1];
+    const cek = kat.flatMap(([k, v]) => (["visit", "interaksi"] as const).map((u) => {
+      const p = v.bahan ? (v[u] / v.bahan) * 100 : null;
+      const t = TARGET_REG[k === "TT" ? "tt" : "sa"][u][w - 1];
+      const kena = m.selesai && p !== null && p < t;
+      return { k, u, p, t, kena, pot: kena ? nilai * bobot : 0 };
+    }));
+    isi = (
+      <>
+        <div className="md-ringkas">
+          <div><span>Penalty minggu {w}</span><b className={m.penalty ? "pr-bad" : ""}>{m.penalty ? `−${m.penalty.toFixed(2)}` : "0"}</b></div>
+          <div><span>Nilai per target</span><b>{nilai.toFixed(2)}</b></div>
+          <div><span>Bobot</span><b>{bobot * 100}%</b></div>
+          <div><span>Status minggu</span><b>{m.selesai ? "Selesai" : "Berjalan"}</b></div>
+        </div>
+        {!m.selesai && <p className="muted md-cat">Minggu ini belum selesai, jadi belum dikenai penalty.</p>}
+        <div className="pr-scroll md-tabel">
+          <table className="pa-tabel pr-tbl">
+            <thead><tr><th>Target</th><th className="r">Pencapaian</th><th className="r">Target</th><th>Hasil</th><th className="r">Potongan</th></tr></thead>
+            <tbody>
+              {cek.map((c) => (
+                <tr key={c.k + c.u}>
+                  <td>{c.k === "TT" ? "Tagihan Turun" : "SA"} · {c.u === "visit" ? "Visit" : "Interaksi"}</td>
+                  <td className="r num">{c.p === null ? "—" : `${c.p.toFixed(1)}%`}</td>
+                  <td className="r num">{c.t}%</td>
+                  <td>{!m.selesai ? <span className="pr-kat warn">Belum dinilai</span> : c.kena ? <span className="pr-kat bad">Tidak tercapai</span> : <span className="pr-kat good">Tercapai</span>}</td>
+                  <td className="r num">{c.pot ? `−${c.pot.toFixed(3).replace(/0$/, "")}` : "0"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="muted md-cat">Potongan = {nilai.toFixed(2)} × bobot {bobot * 100}% untuk setiap target yang tidak tercapai.</p>
+      </>
+    );
+  } else {
+    const jumlah = b.minggu.reduce((s, x) => s + x.penalty, 0);
+    isi = (
+      <>
+        <div className="md-ringkas">
+          <div><span>Total penalty</span><b className={b.totalPenalty ? "pr-bad" : ""}>{b.totalPenalty ? `−${b.totalPenalty.toFixed(2)}` : "0"}</b></div>
+          <div><span>Jumlah 4 minggu</span><b>{jumlah.toFixed(2)}</b></div>
+          <div><span>Batas maksimal</span><b>1,00</b></div>
+        </div>
+        <div className="pr-scroll md-tabel">
+          <table className="pa-tabel pr-tbl">
+            <thead><tr><th>Minggu</th><th>Status</th><th className="r">Penalty</th></tr></thead>
+            <tbody>
+              {b.minggu.map((x) => (
+                <tr key={x.w}><td>Minggu {x.w}</td><td>{x.selesai ? "Selesai" : "Berjalan"}</td>
+                  <td className="r num">{x.penalty ? `−${x.penalty.toFixed(2)}` : "0"}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="muted md-cat">Total = jumlah penalty mingguan, maksimal 1,00. Nilai ini nantinya mengurangi KPI akhir.</p>
+      </>
+    );
+  }
+
+  return (
+    <div className="modal-latar" onMouseDown={(e) => { if (e.target === e.currentTarget) onTutup(); }}>
+      <div className="modal md-detail" role="dialog" aria-modal="true" aria-labelledby="md-judul">
+        <div className="modal-kepala">
+          <div className="modal-judul">
+            <h2 id="md-judul">{judulUkur}</h2>
+            <p>{sub}</p>
+          </div>
+          <button ref={tutupRef} className="pa-tutup" onClick={onTutup} aria-label="Tutup">×</button>
+        </div>
+        <div className="modal-isi">{isi}</div>
+        <div className="modal-kaki"><button className="btn" onClick={onTutup}>Selesai</button></div>
+      </div>
+    </div>
   );
 }

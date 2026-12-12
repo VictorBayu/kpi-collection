@@ -37,7 +37,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       <main className="shell">
         <JudulHalaman judul="Performance Review"
                       aksi={<PilihPeriode daftar={daftar} aktif={periode} />} />
-        <Client review={review} champion={champion} otong={otong} hm={hm} progresif={progresif} reg={reg} />
+        <Client periode={periode} review={review} champion={champion} otong={otong} hm={hm} progresif={progresif} reg={reg} />
       </main>
     </AppShell>
   );

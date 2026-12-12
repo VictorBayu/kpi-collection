@@ -443,3 +443,49 @@ export async function regularity(periode: string): Promise<{ baris: BarisRegular
     adaLkh: !!ada,
   };
 }
+
+export type DetailRegularity = {
+  akhir: string;
+  kontrak: { agreement_no: string; bucket: string; od_movement: string | null;
+    visit1: string | null; interaksi1: string | null; jumlah_aktivitas: number;
+    hasil_terakhir: string | null; interaksi_terakhir: string | null }[];
+};
+
+/**
+ * Rincian satu sel regularity: daftar kontrak bahan kerja PIC (TT atau SA)
+ * dengan tanggal visit & interaksi pertama di LKH, untuk dibandingkan dengan
+ * akhir minggu ke-w. Logikanya sama persis dengan regularity().
+ */
+export async function regularityDetail(periode: string, nik: string, kat: "TT" | "SA", w: number): Promise<DetailRegularity> {
+  const rym = periode.slice(0, 7).replace("-", "");
+  const [{ akhir }] = await q<any>(
+    `SELECT (CASE WHEN $2::int = 4 THEN ($1::date + interval '1 month - 1 day')::date
+                  ELSE ($1::date + ($2::int * 7 - 1))::date END)::text AS akhir`, [periode, w]);
+  const rows = await q<any>(
+    `WITH bahan AS (
+       SELECT d.agreement_no, d.bucket_awal_bulan AS bucket, d.od_movement
+         FROM data_mentah d
+        WHERE d.nik_staff = $2
+          AND CASE WHEN $3 = 'TT' THEN d.bucket_awal_bulan = 'Current' ELSE d.bucket_awal_bulan IN ('1-30','31-60') END
+     ),
+     akt AS (
+       SELECT agreement_no,
+              MIN((tanggal_aktifitas AT TIME ZONE 'Asia/Jakarta')::date)
+                FILTER (WHERE tipe_aktifitas ILIKE 'visit%') AS visit1,
+              MIN((tanggal_aktifitas AT TIME ZONE 'Asia/Jakarta')::date)
+                FILTER (WHERE interaksi_by ILIKE ANY (ARRAY['%debitur%','%pasangan%','%keluarga%'])) AS interaksi1,
+              COUNT(*)::int AS jumlah,
+              (ARRAY_AGG(hasil_aktifitas ORDER BY tanggal_aktifitas DESC))[1] AS hasil_terakhir,
+              (ARRAY_AGG(interaksi_by ORDER BY tanggal_aktifitas DESC))[1] AS interaksi_terakhir
+         FROM lkh_aktivitas
+        WHERE rym = $1 AND agreement_no IN (SELECT agreement_no FROM bahan)
+          AND (tanggal_aktifitas AT TIME ZONE 'Asia/Jakarta')::date <= $4::date
+        GROUP BY agreement_no
+     )
+     SELECT b.agreement_no, b.bucket, b.od_movement, a.visit1::text, a.interaksi1::text,
+            COALESCE(a.jumlah, 0) AS jumlah_aktivitas, a.hasil_terakhir, a.interaksi_terakhir
+       FROM bahan b LEFT JOIN akt a ON a.agreement_no = b.agreement_no
+      ORDER BY (a.visit1 IS NOT NULL), (a.interaksi1 IS NOT NULL), b.agreement_no`,
+    [rym, nik, kat, akhir]);
+  return { akhir, kontrak: rows };
+}

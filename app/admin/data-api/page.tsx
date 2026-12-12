@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import { readSession } from "@/lib/auth";
 import { menuSesi } from "@/lib/menu";
-import DataApiClient from "./DataApiClient";
+import { Suspense } from "react";
+import TabDataApi from "./TabDataApi";
 
 export const metadata = { title: "Data API" };
 
@@ -14,7 +15,7 @@ export default async function Page() {
   return (
     <AppShell>
       <main className="shell">
-        <DataApiClient />
+        <Suspense><TabDataApi /></Suspense>
       </main>
     </AppShell>
   );
