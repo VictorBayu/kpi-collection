@@ -6,7 +6,7 @@ import { readSession } from "@/lib/auth";
 import { menuSesi } from "@/lib/menu";
 import { periodeTersedia } from "@/lib/kpi";
 import { toISODate } from "@/lib/format";
-import { performanceReview, collectionChampion, otongToChampion, halfMonth, progresifBtc, regularity } from "@/lib/performance";
+import { performanceReview, collectionChampion, otongToChampion, halfMonth, progresifBtc, regularity, cakupanArea, areaPerNik } from "@/lib/performance";
 import Client from "./Client";
 
 export const metadata = { title: "Performance Review" };
@@ -26,18 +26,29 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   }
 
   const berjalan = periode === daftar[0];
-  const [review, champion, otong, hm, progresif, reg] = await Promise.all([
+  const [lingkup, areaMap] = await Promise.all([cakupanArea(s.nik, s.peran), areaPerNik()]);
+  const [review0, champion0, otong0, hm0, progresif0, reg0] = await Promise.all([
     performanceReview(periode), collectionChampion(periode), otongToChampion(periode),
     halfMonth(periode), berjalan ? progresifBtc() : Promise.resolve(null),
     berjalan ? regularity(periode) : Promise.resolve(null),
   ]);
+
+  // Pengguna Area hanya melihat PIC di areanya; Head Office/admin nasional.
+  const boleh = (nik: string) => lingkup.nasional || (!!lingkup.area && areaMap[nik] === lingkup.area);
+  const review = { ...review0, baris: review0.baris.filter((b) => boleh(b.nik)) };
+  const champion = champion0.filter((c) => lingkup.nasional || c.level === "Nasional" || boleh(c.nik));
+  const otong = otong0.filter((o) => boleh(o.nik));
+  const hm = { ...hm0, baris: hm0.baris.filter((b) => boleh(b.nik)) };
+  const progresif = progresif0?.filter((b) => boleh(b.nik)) ?? null;
+  const reg = reg0 ? { ...reg0, baris: reg0.baris.filter((b) => boleh(b.nik)) } : null;
+  const areaTampil = Object.fromEntries(Object.entries(areaMap).filter(([n]) => boleh(n)));
 
   return (
     <AppShell>
       <main className="shell">
         <JudulHalaman judul="Performance Review"
                       aksi={<PilihPeriode daftar={daftar} aktif={periode} />} />
-        <Client periode={periode} review={review} champion={champion} otong={otong} hm={hm} progresif={progresif} reg={reg} />
+        <Client periode={periode} nasional={lingkup.nasional} areaUser={lingkup.area} areaMap={areaTampil} review={review} champion={champion} otong={otong} hm={hm} progresif={progresif} reg={reg} />
       </main>
     </AppShell>
   );

@@ -3,6 +3,8 @@ import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import StatusHarianBar from "@/components/StatusHarian";
 import RincianHarian from "@/components/RincianHarian";
+import PerformaPic from "@/components/PerformaPic";
+import { performaPic } from "@/lib/performance";
 import { readSession } from "@/lib/auth";
 import { menuSesi } from "@/lib/menu";
 import { statusHarian, progresNik, ringkasHarian, periodeHarian } from "@/lib/harian";
@@ -21,12 +23,13 @@ export default async function DetailHarian({
   if (s.peran !== "admin" && !menuSesi(s.peran, s.menu).includes("admin_harian")) redirect("/harian");
 
   const { nik } = await params;
-  const [[orang], status, baris, ringkas, efek] = await Promise.all([
+  const [[orang], status, baris, ringkas, efek, performa] = await Promise.all([
     q<any>(`SELECT nama, cabang, area, jabatan FROM app_user WHERE nik = $1`, [nik]),
     statusHarian(),
     progresNik(nik),
     ringkasHarian(nik),
     efekNik(nik, periodeHarian()),
+    performaPic(nik, periodeHarian(), true),
   ]);
 
   return (
@@ -59,6 +62,7 @@ export default async function DetailHarian({
 
         <StatusHarianBar s={status} />
         <RincianHarian ringkas={ringkas} baris={baris} efek={efek} />
+        <PerformaPic data={performa} />
       </main>
     </AppShell>
   );

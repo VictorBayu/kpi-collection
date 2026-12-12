@@ -489,3 +489,52 @@ export async function regularityDetail(periode: string, nik: string, kat: "TT" |
     [rym, nik, kat, akhir]);
   return { akhir, kontrak: rows };
 }
+
+export type PerformaPic = {
+  periode: string; berjalan: boolean;
+  review: BarisReview | null; bulan: string[];
+  otong: BarisOtong | null; champion: BarisChampion[];
+  hm: { tgl: string | null; baris: BarisHM[] };
+  progresif: BarisProgresif | null; regularity: BarisRegularity | null; adaLkh: boolean;
+};
+
+/**
+ * Semua bagian Performance Review untuk satu PIC, dipakai di halaman rincian
+ * Data KPI dan KPI Harian. Progresif BTC dan Regularity hanya untuk periode
+ * berjalan (bergantung tarikan API & LKH bulan ini).
+ */
+export async function performaPic(nik: string, periode: string, berjalan: boolean): Promise<PerformaPic> {
+  const [review, champion, otong, hm, prog, reg] = await Promise.all([
+    performanceReview(periode), collectionChampion(periode), otongToChampion(periode), halfMonth(periode),
+    berjalan ? progresifBtc() : Promise.resolve(null),
+    berjalan ? regularity(periode) : Promise.resolve(null),
+  ]);
+  return {
+    periode, berjalan,
+    review: review.baris.find((b) => b.nik === nik) ?? null, bulan: review.bulan,
+    otong: otong.find((o) => o.nik === nik) ?? null,
+    champion: champion.filter((c) => c.nik === nik),
+    hm: { tgl: hm.tgl, baris: hm.baris.filter((b) => b.nik === nik) },
+    progresif: prog?.find((b) => b.nik === nik) ?? null,
+    regularity: reg?.baris.find((b) => b.nik === nik) ?? null,
+    adaLkh: reg?.adaLkh ?? false,
+  };
+}
+
+/**
+ * Cakupan wilayah pengguna untuk Performance Review: admin dan pengguna
+ * Head Office melihat nasional; selain itu dibatasi ke area pengguna.
+ */
+export async function cakupanArea(nik: string, peran: string): Promise<{ nasional: boolean; area: string | null }> {
+  const [u] = await q<{ area: string | null }>(`SELECT area FROM app_user WHERE nik = $1`, [nik]);
+  const area = u?.area?.trim() || null;
+  if (peran === "admin" || peran === "manajemen_ho" || (area && /head\s*office/i.test(area))) return { nasional: true, area: null };
+  // Tanpa area terdaftar: tidak melihat data siapa pun, bukan nasional.
+  return { nasional: false, area };
+}
+
+/** Peta NIK → area (app_user), untuk menyaring dan mengelompokkan per area. */
+export async function areaPerNik(): Promise<Record<string, string>> {
+  const rows = await q<{ nik: string; area: string | null }>(`SELECT nik, area FROM app_user WHERE area IS NOT NULL`);
+  return Object.fromEntries(rows.map((r) => [r.nik, r.area!.trim()]));
+}

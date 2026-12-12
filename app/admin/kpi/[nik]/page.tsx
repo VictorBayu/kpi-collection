@@ -8,6 +8,8 @@ import { menuSesi } from "@/lib/menu";
 import { periodeTersedia, indikatorNik, insentifKaryawan, ringkasan, trenKpi } from "@/lib/kpi";
 import { efekNik } from "@/lib/efek";
 import KartuEfek from "@/components/KartuEfek";
+import PerformaPic from "@/components/PerformaPic";
+import { performaPic } from "@/lib/performance";
 import Ikon from "@/components/Ikon";
 import { q } from "@/lib/db";
 import { rp, rpSingkat, angka, nilai, namaPeriode, toISODate, tebakSatuan, satuanBaris, nilaiBanding } from "@/lib/format";
@@ -57,6 +59,7 @@ export default async function DetailKpi({
     trenKpi(nik),
     periode ? efekNik(nik, periode) : Promise.resolve([]),
   ]);
+  const performa = periode ? await performaPic(nik, periode, periode === toISODate(daftar[0].periode)) : null;
 
   const totalIns = ins.reduce((a, b) => a + b.nominal, 0);
   const lv = tingkat(ring.skor, 3, 4, 5);
@@ -262,6 +265,7 @@ export default async function DetailKpi({
                 </section>
 
                 <KartuEfek efek={efek} />
+                {performa && <PerformaPic data={performa} />}
 
                 {pendukungLain.length > 0 && (
                   <details className="card rk-kartu rk-pendukung">
