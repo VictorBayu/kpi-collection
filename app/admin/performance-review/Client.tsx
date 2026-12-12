@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import KotakCari from "@/components/KotakCari";
 import { namaPeriode } from "@/lib/format";
@@ -287,12 +286,8 @@ export default function Client({ periode, nasional, areaUser, areaMap, review, c
 
       {tab === "reg" && (
         <section className="card card-pad mt">
-          <p className="muted">
-            Data LKH ditarik otomatis terjadwal. Penarikan manual dan isi data LKH ada di{" "}
-            <Link href="/admin/data-api?tab=lkh">Data API › LKH</Link>.
-          </p>
-          {reg === null ? <p className="muted mt">Hanya tersedia untuk periode berjalan.</p> : !reg.adaLkh ? (
-            <p className="muted mt">Belum ada data LKH bulan ini.</p>
+          {reg === null ? <p className="muted">Hanya tersedia untuk periode berjalan.</p> : !reg.adaLkh ? (
+            <p className="muted">Belum ada data LKH bulan ini.</p>
           ) : (
             <>
               <div className="pr-legend mt" aria-label="Keterangan kolom">
