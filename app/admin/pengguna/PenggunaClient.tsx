@@ -69,7 +69,7 @@ export default function PenggunaClient() {
     { kode: string; nama: string; keterangan: string | null; menu: number }[]>([]);
 
   useEffect(() => {
-    fetch("/api/admin/peran", { cache: "no-store" })
+    fetch("/api/admin/peran?ringkas=1", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => setPeranOpsi(
         (d.peran ?? [])

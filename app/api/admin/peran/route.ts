@@ -16,7 +16,21 @@ export const dynamic = "force-dynamic";
 
 const kodeSah = (s: string) => /^[a-z][a-z0-9_]{1,30}$/.test(s);
 
-export const GET = handler(async () => {
+export const GET = handler(async (req: Request) => {
+  // ?ringkas=1: hanya daftar peran (tanpa katalog & hak menu) untuk kotak
+  // pilihan di layar Pengguna, supaya pengelola pengguna yang tidak punya
+  // menu Peran & Hak Akses tetap bisa memilih peran.
+  if (new URL(req.url).searchParams.get("ringkas")) {
+    await requireMenu("admin_pengguna");
+    const rows = await q<any>(
+      `SELECT p.kode, p.nama, p.keterangan, p.aktif,
+              (SELECT COUNT(*)::int FROM peran_menu m WHERE m.peran_kode = p.kode) AS jml_menu
+         FROM peran p ORDER BY p.urutan, p.nama`);
+    return Response.json({
+      peran: rows.map((p) => ({ kode: p.kode, nama: p.nama, keterangan: p.keterangan, aktif: p.aktif,
+                                menu: Array.from({ length: p.jml_menu }) })),
+    });
+  }
   await requireMenu("admin_peran");
 
   const [peran, hak, pakai] = await Promise.all([
