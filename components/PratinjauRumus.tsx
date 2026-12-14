@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+// Paket @types/react-dom belum terpasang; createPortal sendiri tersedia di react-dom.
+// @ts-expect-error -- tanpa deklarasi tipe
+import { createPortal } from "react-dom";
 import type { RumusTampil } from "@/lib/laporan-indikator";
 
 const OP_SYARAT: Record<string, string> = {
@@ -26,8 +29,9 @@ function judulKomponen(k: RumusTampil["komponen"][number]) {
  *
  * Mengikuti pola popover: muncul dekat pemicunya setelah jeda singkat,
  * tetap terbuka selama kursor berada di pemicu atau di panelnya, tertutup
- * dengan Esc, dan bisa dibuka dengan papan ketik (fokus). Panel memakai
- * position: fixed supaya tidak terpotong wadah tabel yang bisa digulir.
+ * dengan Esc, dan bisa dibuka dengan papan ketik (fokus). Panel dipasang di
+ * body lewat portal: di dalam sel tabel yang menempel (sticky) panel akan
+ * tertimpa sel-sel lain karena sel itu membentuk lapisan tumpuk sendiri.
  */
 export default function PratinjauRumus({ rumus, children }: { rumus: RumusTampil | undefined; children: ReactNode }) {
   const [buka, setBuka] = useState(false);
@@ -78,12 +82,13 @@ export default function PratinjauRumus({ rumus, children }: { rumus: RumusTampil
             onFocus={() => jadwal(true, 0)} onBlur={() => jadwal(false, 0)}>
         {children}
       </span>
-      {buka && (
+      {buka && typeof document !== "undefined" && createPortal(
         <div ref={panel} id={id} role="tooltip" className={"rp-panel" + (posisi?.atas ? " atas" : "")}
              style={{ top: posisi?.top ?? -9999, left: posisi?.left ?? -9999 }}
              onMouseEnter={() => jadwal(true, 0)} onMouseLeave={() => jadwal(false, 160)}>
           <Isi r={rumus} />
-        </div>)}
+        </div>,
+        document.body)}
     </>
   );
 }
