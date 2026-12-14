@@ -5,7 +5,7 @@ import { readSession } from "@/lib/auth";
 import { menuSesi } from "@/lib/menu";
 import Ikon from "@/components/Ikon";
 import JudulHalaman, { KartuMetrik, TitikStatus } from "@/components/JudulHalaman";
-import { muatLaporanIndikator } from "@/lib/laporan-indikator-db";
+import { muatLaporanIndikator, muatRumusIndikator } from "@/lib/laporan-indikator-db";
 import { statusDari, totalBobot, labelBulan } from "@/lib/laporan-indikator";
 import { daftarPeriodeIndikator, periodeSah } from "@/lib/periode-indikator";
 import { periodeBerjalan } from "@/lib/hitung-indikator";
@@ -29,6 +29,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     ? periodeBerjalan() : (adaPeriode[0]?.periode ?? periodeBerjalan());
   const periode = semuaPeriode ? null : (periodeSah(sp.periode) ?? bawaan);
   const baris = await muatLaporanIndikator(periode);
+  const rumus = await muatRumusIndikator([...new Set(baris.map((b) => b.indikatorId))]);
   const aktif = baris.filter((b) => statusDari(b) === "aktif");
   const pasangan = new Set(aktif.map((b) => `${b.jabatan}|${b.produk}`));
   const tidakGenap = [...totalBobot(baris).values()].filter((t) => Math.abs(t.kpi - 100) > 0.001).length;
@@ -62,7 +63,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                        ikon={<Ikon nama="checkCircle" ukuran={20} />} nada={tidakGenap ? "warn" : "good"} />
         </div>
 
-        <Client baris={baris} periode={periode ?? "semua"}
+        <Client baris={baris} rumus={rumus} periode={periode ?? "semua"}
                 periodeOpsi={adaPeriode.map((x) => ({ nilai: x.periode, label: `${labelBulan(x.periode)} · ${x.pendaftaran} pendaftaran` }))} />
       </main>
     </AppShell>

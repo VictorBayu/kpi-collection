@@ -143,3 +143,24 @@ export function saringanDariUrl(p: URLSearchParams): Saringan {
     status: p.get("status") ?? "",
   };
 }
+
+/** Rumus satu indikator dalam bentuk siap tampil (label kolom sudah diterjemahkan). */
+export type RumusTampil = {
+  nama: string;
+  deskripsi: string | null;
+  satuan: string | null;
+  kaliSeratus: boolean;
+  cakupan: string | null;
+  komponen: {
+    label: string | null;
+    agregat: string;
+    kolom: string | null;
+    kolomLabel: string | null;
+    operatorSebelum: string | null;
+    gabung: "dan" | "atau";
+    syarat: { kolom: string; kolomLabel: string; operator: string; nilai: string[] }[];
+    pengakuanKolom: string | null;
+    pengakuanLabel: string | null;
+    pengakuan: { nilai: string; persen: number }[];
+  }[];
+};

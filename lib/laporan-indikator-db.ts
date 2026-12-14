@@ -48,3 +48,41 @@ export async function muatLaporanIndikator(periode: string | null = null): Promi
     aktifDaftar: !!r.aktif_daftar,
   }));
 }
+
+/**
+ * Rumus indikator (komponen, syarat, pengakuan) untuk pratinjau di Laporan
+ * Indikator. Label kolom diambil dari katalog mentah_kolom supaya yang
+ * tampil adalah nama yang dikenal admin, bukan kode kolom database.
+ */
+export async function muatRumusIndikator(ids: string[]): Promise<Record<string, import("@/lib/laporan-indikator").RumusTampil>> {
+  if (!ids.length) return {};
+  const [def, kom, sya, pen, kol] = await Promise.all([
+    q<any>(`SELECT id, nama, deskripsi, satuan, kali_seratus, cakupan FROM indikator_def WHERE id = ANY($1::uuid[])`, [ids]),
+    q<any>(`SELECT id, indikator_id, urutan, label, agregat, kolom, operator_sebelum, gabung_syarat, pengakuan_kolom
+              FROM indikator_komponen WHERE indikator_id = ANY($1::uuid[]) ORDER BY urutan`, [ids]),
+    q<any>(`SELECT s.komponen_id, s.kolom, s.operator, s.nilai FROM indikator_syarat s
+              JOIN indikator_komponen k ON k.id = s.komponen_id
+             WHERE k.indikator_id = ANY($1::uuid[]) ORDER BY s.urutan`, [ids]),
+    q<any>(`SELECT p.komponen_id, p.nilai, p.persen FROM indikator_pengakuan p
+              JOIN indikator_komponen k ON k.id = p.komponen_id
+             WHERE k.indikator_id = ANY($1::uuid[]) ORDER BY p.urutan`, [ids]),
+    q<any>(`SELECT kolom, label FROM mentah_kolom`),
+  ]);
+  const lbl = new Map<string, string>(kol.map((k: any) => [k.kolom, k.label || k.kolom]));
+  const nama = (k: string | null) => (k ? lbl.get(k) ?? k : null);
+  const hasil: Record<string, any> = {};
+  for (const d of def) {
+    hasil[d.id] = {
+      nama: d.nama, deskripsi: d.deskripsi, satuan: d.satuan, kaliSeratus: !!d.kali_seratus, cakupan: d.cakupan,
+      komponen: kom.filter((k: any) => k.indikator_id === d.id).map((k: any) => ({
+        label: k.label, agregat: k.agregat, kolom: k.kolom, kolomLabel: nama(k.kolom),
+        operatorSebelum: k.operator_sebelum, gabung: k.gabung_syarat === "atau" ? "atau" : "dan",
+        syarat: sya.filter((s: any) => s.komponen_id === k.id).map((s: any) => ({
+          kolom: s.kolom, kolomLabel: nama(s.kolom) ?? s.kolom, operator: s.operator, nilai: s.nilai ?? [] })),
+        pengakuanKolom: k.pengakuan_kolom, pengakuanLabel: nama(k.pengakuan_kolom),
+        pengakuan: pen.filter((p: any) => p.komponen_id === k.id).map((p: any) => ({ nilai: p.nilai, persen: Number(p.persen) })),
+      })),
+    };
+  }
+  return hasil;
+}

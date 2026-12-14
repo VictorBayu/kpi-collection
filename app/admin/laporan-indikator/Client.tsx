@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import Ikon from "@/components/Ikon";
 import KotakCari from "@/components/KotakCari";
 import Pilih from "@/components/Pilih";
+import PratinjauRumus from "@/components/PratinjauRumus";
 import {
-  type BarisLaporan, PERAN_LABEL, STATUS_LABEL, labelPeran, normPeran, saring,
+  type BarisLaporan, type RumusTampil, PERAN_LABEL, STATUS_LABEL, labelPeran, normPeran, saring,
   statusDari, teksEfek, totalBobot, kunciBobot, labelBulan,
 } from "@/lib/laporan-indikator";
 
@@ -21,8 +22,8 @@ const persen = (v: number | null) => (v === null ? "—" : `${v.toLocaleString("
 
 const NADA_STATUS = { aktif: "good", daftar_nonaktif: "warn", indikator_nonaktif: "bad" } as const;
 
-export default function Client({ baris, periode, periodeOpsi }: {
-  baris: BarisLaporan[]; periode: string; periodeOpsi: { nilai: string; label: string }[];
+export default function Client({ baris, rumus, periode, periodeOpsi }: {
+  baris: BarisLaporan[]; rumus: Record<string, RumusTampil>; periode: string; periodeOpsi: { nilai: string; label: string }[];
 }) {
   const router = useRouter();
   const semuaPeriode = periode === "semua";
@@ -163,7 +164,7 @@ export default function Client({ baris, periode, periodeOpsi }: {
                         return (
                           <tr key={b.id} className={st !== "aktif" ? "li-mati" : undefined}>
                             <td className="pr-pic li-ind-sel">
-                              <div className="li-indikator">{b.indikator}</div>
+                              <div className="li-indikator"><PratinjauRumus rumus={rumus[b.indikatorId]}>{b.indikator}</PratinjauRumus></div>
                               {(b.satuan || b.adaPita) && (
                                 <div className="pr-nik">{b.satuan ?? ""}{b.satuan && b.adaPita ? " · " : ""}{b.adaPita ? "pakai pita" : ""}</div>
                               )}
