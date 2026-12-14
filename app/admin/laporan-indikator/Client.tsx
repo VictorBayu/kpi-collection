@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Ikon from "@/components/Ikon";
 import KotakCari from "@/components/KotakCari";
@@ -10,7 +10,12 @@ import {
   statusDari, teksEfek, totalBobot, kunciBobot, labelBulan,
 } from "@/lib/laporan-indikator";
 
-const PER = 25;
+/** Urutan & label peran di tabel: KPI insentif dulu, pendukung terakhir. */
+const URUT_PERAN = ["kpi", "tier", "nominal", "reward", "penalty", "pendukung"];
+const LABEL_TABEL: Record<string, string> = {
+  kpi: "KPI insentif", tier: "Penentu tier", nominal: "Nominal bersyarat",
+  reward: "Reward", penalty: "Penalty", pendukung: "Pendukung",
+};
 const fmt = (n: number) => n.toLocaleString("id-ID");
 const persen = (v: number | null) => (v === null ? "—" : `${v.toLocaleString("id-ID")}%`);
 
@@ -26,9 +31,8 @@ export default function Client({ baris, periode, periodeOpsi }: {
   const [produk, setProduk] = useState("");
   const [peran, setPeran] = useState("");
   const [status, setStatus] = useState("");
-  const [hal, setHal] = useState(0);
 
-  const ubah = <T,>(set: (v: T) => void) => (v: T) => { set(v); setHal(0); };
+  const ubah = <T,>(set: (v: T) => void) => (v: T) => { set(v); };
 
   const daftarJabatan = useMemo(() => [...new Set(baris.map((b) => b.jabatan))].sort(), [baris]);
   const daftarProduk = useMemo(() => {
@@ -42,9 +46,25 @@ export default function Client({ baris, periode, periodeOpsi }: {
     [cari, jabatan, produk, peran, status]);
   const tampil = useMemo(() => saring(baris, saringan), [baris, saringan]);
 
-  const totalHal = Math.max(1, Math.ceil(tampil.length / PER));
-  const halIni = Math.min(hal, totalHal - 1);
-  const potong = tampil.slice(halIni * PER, halIni * PER + PER);
+  // Susunan bertingkat: jabatan → produk (· periode bila semua periode) → indikator.
+  const grup = useMemo(() => {
+    const m = new Map<string, Map<string, BarisLaporan[]>>();
+    for (const b of tampil) {
+      const kp = `${b.produk}|${semuaPeriode ? b.periode : ""}`;
+      if (!m.has(b.jabatan)) m.set(b.jabatan, new Map());
+      const pm = m.get(b.jabatan)!;
+      if (!pm.has(kp)) pm.set(kp, []);
+      pm.get(kp)!.push(b);
+    }
+    const urut = (p: string) => { const i = URUT_PERAN.indexOf(normPeran(p)); return i < 0 ? 99 : i; };
+    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([jab, pm]) => ({
+      jabatan: jab,
+      produk: [...pm.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([kp, isi]) => ({
+        kunci: kp, b0: isi[0],
+        isi: isi.sort((x, y) => urut(x.peran) - urut(y.peran) || x.indikator.localeCompare(y.indikator)),
+      })),
+    }));
+  }, [tampil, semuaPeriode]);
 
   // Tautan unduh memakai saringan yang sama persis dengan yang di layar.
   const hrefEkspor = `/api/admin/laporan-indikator/export?${new URLSearchParams({ ...saringan, periode })}`;
@@ -81,7 +101,7 @@ export default function Client({ baris, periode, periodeOpsi }: {
         <div className="ri-alat-kanan">
           {adaSaringan && (
             <button className="btn ghost sm" onClick={() => {
-              setCari(""); setJabatan(""); setProduk(""); setPeran(""); setStatus(""); setHal(0);
+              setCari(""); setJabatan(""); setProduk(""); setPeran(""); setStatus("");
             }}>Hapus saringan</button>
           )}
           <a className="btn sm" href={hrefEkspor} download
@@ -91,64 +111,79 @@ export default function Client({ baris, periode, periodeOpsi }: {
         </div>
       </div>
 
-      <div className="tabel-scroll">
-        <table className="pa-tabel li-tabel">
+      <div className="li-ringkas">
+        <span className="muted">{fmt(grup.length)} jabatan · {fmt(grup.reduce((a, g) => a + g.produk.length, 0))} jabatan·produk · {fmt(tampil.length)} pendaftaran</span>
+        <span className="li-legenda" aria-label="Keterangan peran">
+          {URUT_PERAN.map((k) => <span key={k} className={"li-peran " + k}>{LABEL_TABEL[k]}</span>)}
+        </span>
+      </div>
+
+      <div className="pr-scroll li-scroll">
+        <table className="pa-tabel pr-tbl li-tbl">
           <thead>
             <tr>
-              <th>Periode berlaku</th>
-              <th>Jabatan · produk</th>
-              <th>Indikator</th>
+              <th className="pr-pic">Indikator</th>
               <th>Peran</th>
               <th className="r">Bobot KPI</th>
               <th className="r">Bobot insentif</th>
               <th className="r">Faktor pengakuan</th>
               <th>Status</th>
+              <th className="pr-lebar">Efek / keterangan</th>
             </tr>
           </thead>
           <tbody>
-            {potong.map((b) => {
-              const st = statusDari(b);
-              const p = normPeran(b.peran);
-              const t = total.get(kunciBobot(b));
-              const efek = teksEfek(b);
-              return (
-                <tr key={b.id} className={st !== "aktif" ? "li-mati" : undefined}>
-                  <td className="num" style={{ whiteSpace: "nowrap" }}>{labelBulan(b.periode)}</td>
-                  <td>
-                    <div className="li-jabatan">{b.jabatan}</div>
-                    <span className="pa-sub">
-                      {b.produk}{b.produkNama ? ` · ${b.produkNama}` : ""}
-                      {t && (
-                        <span className={"li-total" + (Math.abs(t.kpi - 100) > 0.001 ? " beda" : "")}
-                              title="Jumlah bobot KPI seluruh indikator Reguler aktif di jabatan·produk ini">
-                          {" "}· Σ KPI {t.kpi.toLocaleString("id-ID")}%
-                        </span>
-                      )}
-                    </span>
-                  </td>
-                  <td>
-                    <div className="li-indikator">{b.indikator}</div>
-                    {(b.satuan || b.adaPita) && (
-                      <span className="pa-sub">
-                        {b.satuan ?? ""}{b.satuan && b.adaPita ? " · " : ""}{b.adaPita ? "pakai pita" : ""}
-                      </span>
-                    )}
-                  </td>
-                  <td>
-                    <span className={"li-peran " + p}>{labelPeran(b.peran)}</span>
-                    {efek && <div className="pa-sub">{efek}</div>}
-                  </td>
-                  <td className="r num">{p === "kpi" ? persen(b.bobotKpi) : "—"}</td>
-                  <td className="r num">{p === "kpi" ? persen(b.bobotInsentif) : "—"}</td>
-                  <td className={"r num" + (b.faktorPengakuan !== 100 ? " li-faktor" : "")}>
-                    {persen(b.faktorPengakuan)}
-                  </td>
-                  <td><span className={"pa-status " + NADA_STATUS[st]}>{STATUS_LABEL[st]}</span></td>
+            {grup.map((g) => (
+              <Fragment key={g.jabatan}>
+                <tr className="pr-grup li-g-jabatan">
+                  <td colSpan={7}><Ikon nama="badge" ukuran={14} /> {g.jabatan}
+                    <span className="muted"> · {g.produk.length} produk · {g.produk.reduce((a, p) => a + p.isi.length, 0)} indikator</span></td>
                 </tr>
-              );
-            })}
-            {!potong.length && (
-              <tr><td colSpan={8} className="empty">
+                {g.produk.map(({ kunci, b0, isi }) => {
+                  const t = total.get(kunciBobot(b0));
+                  const beda = t && Math.abs(t.kpi - 100) > 0.001;
+                  return (
+                    <Fragment key={kunci}>
+                      <tr className="li-g-produk">
+                        <td colSpan={7}>
+                          <span className="li-produk-kode">{b0.produk}</span>
+                          {b0.produkNama && <span className="muted"> {b0.produkNama}</span>}
+                          {semuaPeriode && <span className="muted"> · {labelBulan(b0.periode)}</span>}
+                          {t && (
+                            <span className={"li-sigma" + (beda ? " beda" : "")}
+                                  title="Jumlah bobot seluruh indikator KPI insentif aktif di jabatan·produk ini; idealnya 100%">
+                              Σ KPI {t.kpi.toLocaleString("id-ID")}% · Σ insentif {t.ins.toLocaleString("id-ID")}%
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                      {isi.map((b) => {
+                        const st = statusDari(b);
+                        const p = normPeran(b.peran);
+                        const efek = teksEfek(b);
+                        return (
+                          <tr key={b.id} className={st !== "aktif" ? "li-mati" : undefined}>
+                            <td className="pr-pic li-ind-sel">
+                              <div className="li-indikator">{b.indikator}</div>
+                              {(b.satuan || b.adaPita) && (
+                                <div className="pr-nik">{b.satuan ?? ""}{b.satuan && b.adaPita ? " · " : ""}{b.adaPita ? "pakai pita" : ""}</div>
+                              )}
+                            </td>
+                            <td><span className={"li-peran " + p}>{LABEL_TABEL[p] ?? labelPeran(b.peran)}</span></td>
+                            <td className="r num">{p === "kpi" ? persen(b.bobotKpi) : <span className="muted">—</span>}</td>
+                            <td className="r num">{p === "kpi" ? persen(b.bobotInsentif) : <span className="muted">—</span>}</td>
+                            <td className={"r num" + (b.faktorPengakuan !== 100 ? " li-faktor" : "")}>{persen(b.faktorPengakuan)}</td>
+                            <td><span className={"pa-status " + NADA_STATUS[st]}>{STATUS_LABEL[st]}</span></td>
+                            <td className="pr-lebar muted">{efek || "—"}</td>
+                          </tr>
+                        );
+                      })}
+                    </Fragment>
+                  );
+                })}
+              </Fragment>
+            ))}
+            {!tampil.length && (
+              <tr><td colSpan={7} className="empty">
                 {baris.length
                   ? "Tidak ada pendaftaran yang cocok dengan pencarian atau saringan."
                   : `Belum ada indikator terdaftar${semuaPeriode ? "" : ` untuk ${labelBulan(periode)}. Duplikasi dari bulan lain di Create Indicator`}.`}
@@ -156,30 +191,6 @@ export default function Client({ baris, periode, periodeOpsi }: {
             )}
           </tbody>
         </table>
-      </div>
-
-      <div className="pa-pager">
-        <span className="faint">
-          {tampil.length
-            ? <>Menampilkan <b>{halIni * PER + 1}–{Math.min(halIni * PER + PER, tampil.length)}</b> dari <b>{fmt(tampil.length)}</b> pendaftaran</>
-            : "Tidak ada data"}
-        </span>
-        {totalHal > 1 && (
-          <div className="pa-pager-btn">
-            <button className="btn ghost sm" disabled={halIni === 0} onClick={() => setHal(halIni - 1)}>← Sebelumnya</button>
-            {Array.from({ length: totalHal }, (_, i) => i)
-              .filter((i) => i === 0 || i === totalHal - 1 || Math.abs(i - halIni) <= 2)
-              .map((i, idx, arr) => (
-                <span key={i} style={{ display: "contents" }}>
-                  {idx > 0 && i - arr[idx - 1] > 1 && <span className="faint">…</span>}
-                  <button className={"pa-hal num" + (i === halIni ? " on" : "")}
-                          aria-current={i === halIni ? "page" : undefined}
-                          onClick={() => setHal(i)}>{i + 1}</button>
-                </span>
-              ))}
-            <button className="btn ghost sm" disabled={halIni >= totalHal - 1} onClick={() => setHal(halIni + 1)}>Berikutnya →</button>
-          </div>
-        )}
       </div>
     </section>
   );

@@ -5459,3 +5459,20 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .pp-bln-nilai { font-size: 12px; font-weight: 600; }
 .pp-bln-lbl { font-size: 11px; color: var(--ink-soft, #6b7280); }
 .pr-area-kunci { display: inline-flex; align-items: center; height: 38px; padding: 0 12px; border-radius: 8px; background: var(--page, #f1f2f6); font-weight: 600; font-size: 13.5px; }
+
+/* Laporan Indikator: tabel bertingkat jabatan → produk → indikator */
+.li-ringkas { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 20px 0; font-size: 13px; }
+.li-legenda { display: flex; flex-wrap: wrap; gap: 6px; }
+.li-scroll { margin: 12px 20px 20px; max-height: calc(100vh - 380px); }
+.li-tbl .pr-pic { min-width: 260px; max-width: 340px; }
+.li-tbl .li-ind-sel .li-indikator { white-space: normal; }
+.li-tbl tr.li-g-jabatan td { font-size: 14px; background: #eef0fb; }
+.li-tbl tr.li-g-produk td { background: var(--page, #f7f8fb); font-size: 13px; padding: 6px 12px 6px 28px; }
+.li-produk-kode { font-weight: 700; font-family: var(--font-mono, monospace); }
+.li-sigma { margin-left: 12px; font-size: 12px; color: var(--ink-faint, #6b7280); font-variant-numeric: tabular-nums; }
+.li-sigma.beda { color: var(--warn-ink, #92400e); font-weight: 600; }
+.li-tbl tbody tr:not(.pr-grup):not(.li-g-produk) td.pr-pic { padding-left: 28px; }
+.li-peran.nominal { background: #eef2ff; color: #3730a3; border-color: #c7d2fe; }
+.li-peran.pendukung { background: #f3f4f6; color: #4b5563; border-color: #e5e7eb; }
+.li-tbl tr.li-mati td { background: #FAFAFB; }
+.li-tbl tr.li-mati .li-indikator { color: var(--ink-faint); }
