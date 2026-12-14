@@ -63,14 +63,19 @@ export default function PratinjauRumus({ rumus, mekanisme, semuaRumus, children 
       });
     };
     atur();
-    const tutup = () => setBuka(false);
+    // Menggulir isi panel sendiri tidak boleh menutupnya; hanya gulir halaman/tabel.
+    const tutup = (e?: Event) => {
+      if (e && panel.current && e.target instanceof Node && panel.current.contains(e.target)) return;
+      setBuka(false);
+    };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setBuka(false); };
     window.addEventListener("scroll", tutup, true);
-    window.addEventListener("resize", tutup);
+    const ukur = () => setBuka(false);
+    window.addEventListener("resize", ukur);
     window.addEventListener("keydown", esc);
     return () => {
       window.removeEventListener("scroll", tutup, true);
-      window.removeEventListener("resize", tutup);
+      window.removeEventListener("resize", ukur);
       window.removeEventListener("keydown", esc);
     };
   }, [buka]);
