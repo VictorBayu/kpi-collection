@@ -5,7 +5,7 @@ import { readSession } from "@/lib/auth";
 import { menuSesi } from "@/lib/menu";
 import Ikon from "@/components/Ikon";
 import JudulHalaman, { KartuMetrik, TitikStatus } from "@/components/JudulHalaman";
-import { muatLaporanIndikator, muatRumusIndikator } from "@/lib/laporan-indikator-db";
+import { muatLaporanIndikator, muatRumusIndikator, muatMekanismeTarget } from "@/lib/laporan-indikator-db";
 import { statusDari, totalBobot, labelBulan } from "@/lib/laporan-indikator";
 import { daftarPeriodeIndikator, periodeSah } from "@/lib/periode-indikator";
 import { periodeBerjalan } from "@/lib/hitung-indikator";
@@ -29,7 +29,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     ? periodeBerjalan() : (adaPeriode[0]?.periode ?? periodeBerjalan());
   const periode = semuaPeriode ? null : (periodeSah(sp.periode) ?? bawaan);
   const baris = await muatLaporanIndikator(periode);
-  const rumus = await muatRumusIndikator([...new Set(baris.map((b) => b.indikatorId))]);
+  // Mekanisme rupiah (syarat & pita) per pendaftaran, lalu rumus semua
+  // indikator yang terlibat — termasuk indikator pendukung yang dipakai
+  // sebagai syarat atau penentu pita, supaya rumusnya ikut bisa ditampilkan.
+  const mekanisme = await muatMekanismeTarget(baris.map((b) => b.id));
+  const idRumus = new Set(baris.map((b) => b.indikatorId));
+  for (const m of Object.values(mekanisme)) {
+    m.gerbang.forEach((g) => g.sumberId && idRumus.add(g.sumberId));
+    if (m.pemilihId) idRumus.add(m.pemilihId);
+  }
+  const rumus = await muatRumusIndikator([...idRumus]);
   const aktif = baris.filter((b) => statusDari(b) === "aktif");
   const pasangan = new Set(aktif.map((b) => `${b.jabatan}|${b.produk}`));
   const tidakGenap = [...totalBobot(baris).values()].filter((t) => Math.abs(t.kpi - 100) > 0.001).length;
@@ -63,7 +72,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                        ikon={<Ikon nama="checkCircle" ukuran={20} />} nada={tidakGenap ? "warn" : "good"} />
         </div>
 
-        <Client baris={baris} rumus={rumus} periode={periode ?? "semua"}
+        <Client baris={baris} rumus={rumus} mekanisme={mekanisme} periode={periode ?? "semua"}
                 periodeOpsi={adaPeriode.map((x) => ({ nilai: x.periode, label: `${labelBulan(x.periode)} · ${x.pendaftaran} pendaftaran` }))} />
       </main>
     </AppShell>

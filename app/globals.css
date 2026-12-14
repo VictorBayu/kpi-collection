@@ -5518,3 +5518,21 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .rp-pengakuan-isi { display: flex; flex-wrap: wrap; gap: 4px; }
 .rp-pengakuan-isi b { font-weight: 600; color: var(--good-ink, #166534); }
 .rp-kaki { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--line, #eef0f3); font-size: 11.5px; color: var(--ink-faint, #9ca3af); }
+.rp-rupiah { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: linear-gradient(180deg, rgba(22,163,74,.06), rgba(22,163,74,.02)); border: 1px solid rgba(22,163,74,.18); }
+.rp-sub-judul { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px; }
+.rp-rp { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: #dcfce7; color: #166534; font-size: 10.5px; font-weight: 800; }
+.rp-blok { display: flex; flex-direction: column; gap: 6px; }
+.rp-gerbang { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rp-gerbang li { display: flex; gap: 8px; align-items: flex-start; }
+.rp-cek { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; background: #fff; border: 1px solid rgba(22,163,74,.35); color: #16a34a; margin-top: 1px; }
+.rp-gerbang-baris { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.rp-ambang { font-variant-numeric: tabular-nums; font-weight: 700; color: #166534; padding: 0 7px; border-radius: 999px; background: #fff; border: 1px solid rgba(22,163,74,.25); font-size: 12px; }
+.rp-mini { display: block; font-size: 11.5px; color: var(--ink-soft, #6b7280); line-height: 17px; }
+.rp-op.kecil { font-size: 12px; font-weight: 600; }
+.rp-pita { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; background: #fff; border-radius: 8px; overflow: hidden; border: 1px solid var(--line, #e5e7eb); }
+.rp-pita td { padding: 6px 10px; border-top: 1px solid var(--line, #eef0f3); }
+.rp-pita tr:first-child td { border-top: 0; }
+.rp-pita td.r { text-align: right; color: #166534; }
+.rp-tarif { font-size: 15px; font-weight: 700; color: #166534; }
+.rp-tarif span { font-size: 12px; font-weight: 500; color: var(--ink-soft, #6b7280); }
+.rp-catatan { margin: 0; font-size: 11.5px; color: var(--ink-faint, #9ca3af); line-height: 16px; }

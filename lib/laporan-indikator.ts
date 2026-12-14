@@ -164,3 +164,14 @@ export type RumusTampil = {
     pengakuan: { nilai: string; persen: number }[];
   }[];
 };
+
+/** Mekanisme rupiah satu pendaftaran reward/penalty/nominal: syarat kelayakan & besaran. */
+export type MekanismeTarget = {
+  peran: string;
+  jenisNilai: string | null;
+  nilaiEfek: number | null;
+  gerbang: { label: string | null; sumberId: string | null; sumberNama: string | null; operator: string; nilai: number }[];
+  pita: { min: number | null; max: number | null; nominal: number }[];
+  pemilihId: string | null;
+  pemilihNama: string | null;
+};

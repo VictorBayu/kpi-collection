@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 // Paket @types/react-dom belum terpasang; createPortal sendiri tersedia di react-dom.
 // @ts-expect-error -- tanpa deklarasi tipe
 import { createPortal } from "react-dom";
-import type { RumusTampil } from "@/lib/laporan-indikator";
+import type { RumusTampil, MekanismeTarget } from "@/lib/laporan-indikator";
 
 const OP_SYARAT: Record<string, string> = {
   sama: "=", tidak_sama: "≠", termasuk: "salah satu", tidak_termasuk: "bukan salah satu",
@@ -33,7 +33,9 @@ function judulKomponen(k: RumusTampil["komponen"][number]) {
  * body lewat portal: di dalam sel tabel yang menempel (sticky) panel akan
  * tertimpa sel-sel lain karena sel itu membentuk lapisan tumpuk sendiri.
  */
-export default function PratinjauRumus({ rumus, children }: { rumus: RumusTampil | undefined; children: ReactNode }) {
+export default function PratinjauRumus({ rumus, mekanisme, semuaRumus, children }: {
+  rumus: RumusTampil | undefined; mekanisme?: MekanismeTarget; semuaRumus?: Record<string, RumusTampil>; children: ReactNode;
+}) {
   const [buka, setBuka] = useState(false);
   const [posisi, setPosisi] = useState<{ top: number; left: number; atas: boolean } | null>(null);
   const pemicu = useRef<HTMLSpanElement>(null);
@@ -87,6 +89,7 @@ export default function PratinjauRumus({ rumus, children }: { rumus: RumusTampil
              style={{ top: posisi?.top ?? -9999, left: posisi?.left ?? -9999 }}
              onMouseEnter={() => jadwal(true, 0)} onMouseLeave={() => jadwal(false, 160)}>
           <Isi r={rumus} />
+          {mekanisme && <Rupiah m={mekanisme} semua={semuaRumus ?? {}} nama={rumus.nama} />}
         </div>,
         document.body)}
     </>
@@ -155,8 +158,104 @@ function Isi({ r }: { r: RumusTampil }) {
 
       <div className="rp-kaki">
         <span>Dihitung per {r.cakupan === "cabang" ? "cabang" : "PIC"}</span>
-        <span>Bobot, target, dan faktor pengakuan pendaftaran ada di baris tabel</span>
       </div>
     </>
+  );
+}
+
+const OP_GERBANG: Record<string, string> = { lebih: ">", lebih_sama: "≥", kurang: "<", kurang_sama: "≤", sama: "=" };
+const fmtAngka = (v: number) => v.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+/** Angka batas pita: 120000000.01 ditulis "120 jt" — pecahan .01 hanya penanda batas. */
+function singkat(v: number) {
+  const b = Math.round(v * 100) / 100;
+  const bulat = Math.abs(b - Math.round(b)) < 0.02 ? Math.round(b) : b;
+  if (Math.abs(bulat) >= 1e9) return `${fmtAngka(bulat / 1e9)} M`;
+  if (Math.abs(bulat) >= 1e6) return `${fmtAngka(bulat / 1e6)} jt`;
+  return fmtAngka(bulat);
+}
+const pecahan = (v: number | null) => v !== null && Math.abs(v - Math.round(v)) > 0.001;
+
+/** Rumus mini indikator pendukung: "A ÷ B × 100" dengan judul komponennya. */
+function RumusMini({ r }: { r: RumusTampil | undefined }) {
+  if (!r || !r.komponen.length) return null;
+  return (
+    <span className="rp-mini">
+      {r.komponen.map((k, i) => (
+        <span key={i}>
+          {i > 0 && <span className="rp-op kecil"> {OP_HUBUNG[k.operatorSebelum ?? ""] ?? k.operatorSebelum} </span>}
+          {judulKomponen(k)}
+        </span>
+      ))}
+      {r.kaliSeratus && <span className="rp-op kecil"> × 100</span>}
+    </span>
+  );
+}
+
+/** Bagian "jadi rupiah": syarat kelayakan dari data pendukung, lalu besaran (pita atau tarif). */
+function Rupiah({ m, semua, nama }: { m: MekanismeTarget; semua: Record<string, RumusTampil>; nama: string }) {
+  const judul = m.peran === "penalty" ? "Cara jadi potongan" : "Cara jadi rupiah";
+  return (
+    <div className="rp-rupiah">
+      <div className="rp-sub-judul"><span className="rp-rp" aria-hidden>Rp</span>{judul}</div>
+
+      {m.gerbang.length > 0 && (
+        <div className="rp-blok">
+          <span className="rp-lbl">1 · Syarat kelayakan — semua harus terpenuhi</span>
+          <ul className="rp-gerbang">
+            {m.gerbang.map((g, i) => {
+              const r = g.sumberId ? semua[g.sumberId] : undefined;
+              return (
+                <li key={i}>
+                  <span className="rp-cek" aria-hidden>✓</span>
+                  <div>
+                    <div className="rp-gerbang-baris">
+                      <b>{g.label || g.sumberNama || `${nama} (indikator ini)`}</b>
+                      <span className="rp-ambang">{OP_GERBANG[g.operator] ?? g.operator} {fmtAngka(g.nilai)}{r?.satuan === "%" || r?.kaliSeratus ? "%" : ""}</span>
+                    </div>
+                    {g.sumberId ? <RumusMini r={r} /> : <span className="rp-mini">nilai indikator ini sendiri</span>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      <div className="rp-blok">
+        <span className="rp-lbl">{m.gerbang.length ? "2 · " : ""}Besaran</span>
+        {m.pita.length > 0 ? (
+          <>
+            <div className="rp-mini">
+              Ditentukan oleh <b>{m.pemilihNama ?? "nilai indikator ini"}</b>
+              {m.pemilihId && semua[m.pemilihId] && <> — <RumusMini r={semua[m.pemilihId]} /></>}
+            </div>
+            <table className="rp-pita">
+              <tbody>
+                {m.pita.map((p, i) => (
+                  <tr key={i}>
+                    <td>
+                      {p.min === null && p.max === null ? "Semua nilai"
+                        : p.min === null ? `${pecahan(p.max) ? "≤" : "<"} ${singkat(p.max!)}`
+                        : p.max === null ? `${pecahan(p.min) ? ">" : "≥"} ${singkat(p.min)}`
+                        : `${pecahan(p.min) ? ">" : "≥"} ${singkat(p.min)} s.d. ${pecahan(p.max) ? "≤" : "<"} ${singkat(p.max)}`}
+                    </td>
+                    <td className="r"><b>Rp {p.nominal.toLocaleString("id-ID")}</b></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        ) : m.nilaiEfek !== null ? (
+          <div className="rp-tarif">
+            {m.jenisNilai === "persen" ? `${fmtAngka(m.nilaiEfek)}%` : `Rp ${m.nilaiEfek.toLocaleString("id-ID")}`}
+            <span> × nilai pencapaian</span>
+          </div>
+        ) : <span className="muted">Besaran belum diatur di pendaftaran ini.</span>}
+      </div>
+
+      {m.gerbang.length > 0 && (
+        <p className="rp-catatan">Bila salah satu syarat tidak terpenuhi, atau datanya belum ada, nominal ditahan (Rp 0) dan alasannya dicatat di rincian PIC.</p>
+      )}
+    </div>
   );
 }

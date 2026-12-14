@@ -86,3 +86,34 @@ export async function muatRumusIndikator(ids: string[]): Promise<Record<string, 
   }
   return hasil;
 }
+
+/**
+ * Syarat kelayakan (gerbang) dan pita rupiah per pendaftaran
+ * reward/penalty/nominal — bagian yang menentukan apakah dan berapa rupiah
+ * yang dibayar. Kunci hasil = id pendaftaran (indikator_target.id).
+ */
+export async function muatMekanismeTarget(targetIds: string[]): Promise<Record<string, import("@/lib/laporan-indikator").MekanismeTarget>> {
+  if (!targetIds.length) return {};
+  const [tg, gb, pt] = await Promise.all([
+    q<any>(`SELECT t.id, t.peran, t.jenis_nilai, t.nilai_efek, t.pemilih_id, d.nama AS pemilih_nama
+              FROM indikator_target t LEFT JOIN indikator_def d ON d.id = t.pemilih_id
+             WHERE t.id = ANY($1::uuid[]) AND t.peran IN ('reward','penalty','nominal')`, [targetIds]),
+    q<any>(`SELECT g.target_id, g.label, g.sumber_id, d.nama AS sumber_nama, g.operator, g.nilai
+              FROM indikator_gerbang g LEFT JOIN indikator_def d ON d.id = g.sumber_id
+             WHERE g.target_id = ANY($1::uuid[]) ORDER BY g.urutan`, [targetIds]),
+    q<any>(`SELECT target_id, nilai_min, nilai_max, nominal FROM indikator_nominal
+             WHERE target_id = ANY($1::uuid[]) ORDER BY nominal DESC`, [targetIds]),
+  ]);
+  const n = (v: any) => (v === null || v === undefined ? null : Number(v));
+  const hasil: Record<string, any> = {};
+  for (const t of tg) {
+    hasil[t.id] = {
+      peran: t.peran, jenisNilai: t.jenis_nilai, nilaiEfek: n(t.nilai_efek),
+      pemilihId: t.pemilih_id, pemilihNama: t.pemilih_nama,
+      gerbang: gb.filter((g: any) => g.target_id === t.id).map((g: any) => ({
+        label: g.label, sumberId: g.sumber_id, sumberNama: g.sumber_nama, operator: g.operator, nilai: Number(g.nilai) })),
+      pita: pt.filter((p: any) => p.target_id === t.id).map((p: any) => ({ min: n(p.nilai_min), max: n(p.nilai_max), nominal: Number(p.nominal) })),
+    };
+  }
+  return hasil;
+}
