@@ -352,7 +352,7 @@ export async function progresifBtc(): Promise<BarisProgresif[]> {
 
 export type BarisRegularity = {
   nik: string; nama: string | null; jabatan: string | null; cabang: string | null;
-  minggu: { w: number; selesai: boolean;
+  minggu: { w: number; selesai: boolean; belum: boolean;
     tt: { bahan: number; visit: number; interaksi: number } | null;
     sa: { bahan: number; visit: number; interaksi: number } | null;
     penalty: number }[];
@@ -392,18 +392,20 @@ export async function regularity(periode: string): Promise<{ baris: BarisRegular
          FROM lkh_aktivitas WHERE rym = $1 GROUP BY agreement_no
      ),
      minggu AS (
-       SELECT w, CASE WHEN w = 4 THEN ($2::date + interval '1 month - 1 day')::date
+       SELECT w, ($2::date + ((w - 1) * 7))::date AS mulai,
+              CASE WHEN w = 4 THEN ($2::date + interval '1 month - 1 day')::date
                       ELSE ($2::date + (w * 7 - 1))::date END AS akhir
          FROM generate_series(1, 4) w
      )
      SELECT b.nik, b.kat, m.w, m.akhir,
             m.akhir < (now() AT TIME ZONE 'Asia/Jakarta')::date AS selesai,
+            m.mulai > (now() AT TIME ZONE 'Asia/Jakarta')::date AS belum,
             COUNT(*)::int AS bahan,
             COUNT(*) FILTER (WHERE a.visit1 <= m.akhir)::int AS visit,
             COUNT(*) FILTER (WHERE a.interaksi1 <= m.akhir)::int AS interaksi
        FROM bahan b LEFT JOIN akt a ON a.agreement_no = b.agreement_no
        CROSS JOIN minggu m
-      GROUP BY b.nik, b.kat, m.w, m.akhir`,
+      GROUP BY b.nik, b.kat, m.w, m.akhir, m.mulai`,
     [rym, periode]);
   const [{ ada }] = await q<any>(`SELECT EXISTS (SELECT 1 FROM lkh_aktivitas WHERE rym = $1) AS ada`, [rym]);
   const orang = await q<any>(`SELECT nik, nama, jabatan, norm_wilayah(cabang) AS cabang FROM app_user`);
@@ -414,10 +416,13 @@ export async function regularity(periode: string): Promise<{ baris: BarisRegular
     if (!per.has(r.nik)) {
       const o: any = info.get(r.nik);
       per.set(r.nik, { nik: r.nik, nama: o?.nama ?? null, jabatan: o?.jabatan ?? null, cabang: o?.cabang ?? null,
-        minggu: [1, 2, 3, 4].map((w) => ({ w, selesai: false, tt: null, sa: null, penalty: 0 })), totalPenalty: 0 });
+        minggu: [1, 2, 3, 4].map((w) => ({ w, selesai: false, belum: false, tt: null, sa: null, penalty: 0 })), totalPenalty: 0 });
     }
     const m = per.get(r.nik)!.minggu[r.w - 1];
     m.selesai = r.selesai;
+    m.belum = r.belum;
+    // Minggu yang belum dimulai tidak punya angka: kumulatifnya akan sama dengan hari ini dan menyesatkan.
+    if (r.belum) continue;
     const isi = { bahan: r.bahan, visit: r.visit, interaksi: r.interaksi };
     if (r.kat === "TT") m.tt = isi; else m.sa = isi;
   }
