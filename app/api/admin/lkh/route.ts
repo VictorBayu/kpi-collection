@@ -73,3 +73,19 @@ export const POST = handler(async (req: Request) => {
   await auditLog(s.sub, "lkh.tarik", hasil.rym, hasil);
   return Response.json(hasil);
 });
+
+/**
+ * Bersihkan riwayat penarikan LKH (?riwayat=1) — cara yang sama dengan riwayat LOC:
+ * catatan terakhir disisakan agar halaman tidak kosong. Hanya tabel log yang
+ * disentuh; data aktivitas LKH tidak ikut terhapus.
+ */
+export const DELETE = handler(async (req: Request) => {
+  const s = await izin();
+  if (new URL(req.url).searchParams.get("riwayat") !== "1") throw new HttpError(400, "Permintaan tidak dikenali.");
+  const hasil = await q<{ id: number }>(
+    `DELETE FROM lkh_tarik_log
+      WHERE id <> (SELECT id FROM lkh_tarik_log ORDER BY mulai DESC LIMIT 1)
+      RETURNING id`);
+  await auditLog(s.sub, "lkh_tarik_log.bersihkan", undefined, { dihapus: hasil.length });
+  return Response.json({ ok: true, dihapus: hasil.length });
+});

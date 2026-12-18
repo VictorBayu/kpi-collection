@@ -66,6 +66,18 @@ export default function LkhPanel() {
     } finally { setSibuk(false); }
   }
 
+  async function bersihkan() {
+    if (!confirm("Hapus riwayat penarikan LKH? Yang terakhir tetap disimpan. Data aktivitas LKH tidak terhapus.")) return;
+    setSibuk(true);
+    try {
+      const r = await fetch("/api/admin/lkh?riwayat=1", { method: "DELETE" });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) setPesan({ teks: j.error ?? `Gagal (HTTP ${r.status})`, nada: "bad" });
+      else setPesan({ teks: `Berhasil menghapus ${j.dihapus} catatan riwayat.`, nada: "good" });
+      await muatRingkas();
+    } finally { setSibuk(false); }
+  }
+
   const akhir = log[0];
   const totalHal = data ? Math.max(1, Math.ceil(data.total / data.per)) : 1;
 
@@ -166,7 +178,12 @@ export default function LkhPanel() {
 
       <section className="card mt lk-kartu">
         <div className="lk-kepala"><h3>Riwayat penarikan LKH</h3>
-          <span className="muted">Jadwal: <code className="num">/api/cron/tarik-lkh?token=CRON_SECRET</code></span></div>
+          <span className="muted">Jadwal: <code className="num">/api/cron/tarik-lkh?token=CRON_SECRET</code></span>
+          {log.length > 1 && (
+            <button className="btn ghost sm" disabled={sibuk} onClick={bersihkan}>
+              <Ikon nama="trash" ukuran={14} /> Bersihkan riwayat
+            </button>
+          )}</div>
         <div className="pr-scroll lk-scroll-kecil">
           <table className="pa-tabel pr-tbl">
             <thead><tr><th>Waktu mulai</th><th>Bulan</th><th>Pemicu</th><th>Status</th><th className="r">Aktivitas</th><th className="r">Durasi</th><th className="pr-lebar">Cabang gagal</th></tr></thead>
