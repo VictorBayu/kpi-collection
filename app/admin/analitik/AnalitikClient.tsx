@@ -37,6 +37,7 @@ type Rinci = { nama: string; orang: number };
 type Sebaran = {
   pita: number; label: string; orang: number; persen: number;
   area: Rinci[]; cabang: Rinci[]; jmlArea: number; jmlCabang: number;
+  areaSemua: Rinci[]; cabangSemua: Rinci[];
 };
 type Cabang = {
   cabang: string;
@@ -340,11 +341,27 @@ export default function AnalitikClient({
       );
       seri.strokes.template.setAll({ strokeWidth: 2 });
       seri.fills.template.setAll({ visible: true, fillOpacity: 0.18 });
-      seri.bullets.push(() =>
-        am5.Bullet.new(root, {
-          sprite: am5.Circle.new(root, { radius: 4, fill: seri.get("fill") }),
-        }),
-      );
+      // Tooltip dipasang di titik, bukan di seri: tooltip tingkat-seri pada
+      // RadarLineSeries hanya muncul bila ada RadarCursor, jadi selama ini
+      // menyorot titik tidak memunculkan apa-apa.
+      const tipTitik = am5.Tooltip.new(root, { getFillFromSprite: false, autoTextColor: false });
+      tipTitik.get("background").setAll({ fill: am5.color(0xffffff), stroke: am5.color(0xe2e8f0), fillOpacity: 1 });
+      tipTitik.label.setAll({ fill: am5.color(0x0f172a), fontSize: 12 });
+      seri.bullets.push(() => {
+        const titik = am5.Circle.new(root, {
+          radius: 5,
+          fill: seri.get("fill"),
+          stroke: am5.color(0xffffff),
+          strokeWidth: 1.5,
+          cursorOverStyle: "pointer",
+          tooltip: tipTitik,
+          tooltipText:
+            "[bold]{indikator}[/]\nSkor rata-rata: [bold]{skor.formatNumber('#.00')}[/]\n" +
+            "Rentang {min.formatNumber('#.00')}–{maks.formatNumber('#.00')}\n{orang} orang · {cabang} cabang",
+        });
+        titik.states.create("hover", { scale: 1.5 });
+        return am5.Bullet.new(root, { sprite: titik });
+      });
       seri.data.setAll(data);
       seri.appear(700);
       chart.appear(700, 100);
@@ -497,6 +514,21 @@ export default function AnalitikClient({
      Sebuah gunung di 1,5–2,0 hanya berguna kalau langsung terlihat bahwa
      isinya satu-dua cabang tertentu, bukan merata se-Indonesia — maka
      rinciannya dibangun sekali di sini dan dititipkan ke tooltip. */
+  // Kelompok tumpukan: semua area (maks. 8) atau 8 cabang terbesar, sisanya
+  // digabung "lainnya" — supaya tab Per Area dan Per Cabang benar-benar
+  // menampilkan bentuk yang berbeda, bukan hanya beda isi tooltip.
+  const kelompokSebaran = useMemo(() => {
+    const MAKS = 8;
+    const tot = new Map<string, number>();
+    for (const s of sebaran)
+      for (const r of rinciSebaran === "area" ? s.areaSemua ?? [] : s.cabangSemua ?? [])
+        tot.set(r.nama, (tot.get(r.nama) ?? 0) + r.orang);
+    const urut = [...tot.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+    const atas = urut.length > MAKS + 1 ? urut.slice(0, MAKS) : urut;
+    const lain = urut.length > atas.length ? `${urut.length - atas.length} ${rinciSebaran} lain` : null;
+    return { atas, lain };
+  }, [sebaran, rinciSebaran]);
+
   const sebaranSiap = useMemo(() => {
     const kunci = rinciSebaran === "area" ? "area" : "cabang";
     return sebaran.map((s) => {
@@ -515,8 +547,17 @@ export default function AnalitikClient({
         jml > daftar.length
           ? `\n+${jml - daftar.length} ${kunci} lain`
           : "";
+      const nilai: Record<string, number> = {};
+      const semua = (kunci === "area" ? s.areaSemua : s.cabangSemua) ?? [];
+      let sisaLain = s.orang;
+      kelompokSebaran.atas.forEach((n, i) => {
+        const v = semua.find((r) => r.nama === n)?.orang ?? 0;
+        nilai["g" + i] = v; sisaLain -= v;
+      });
+      if (kelompokSebaran.lain) nilai.glain = Math.max(0, sisaLain);
       return {
         ...s,
+        ...nilai,
         tip:
           `[bold]Skor ${s.label}[/]\n` +
           `${s.orang} karyawan · ${s.persen}% dari total\n\n` +
@@ -524,7 +565,7 @@ export default function AnalitikClient({
           `${baris || "—"}${sisa}`,
       };
     });
-  }, [sebaran, rinciSebaran]);
+  }, [sebaran, rinciSebaran, kelompokSebaran]);
 
   const gambarSebaran = useCallback(
     (root: any, am5: any) => {
@@ -567,46 +608,51 @@ export default function AnalitikClient({
         fontSize: 12,
       });
 
-      const seri = chart.series.push(
-        am5xy.ColumnSeries.new(root, {
-          xAxis: sumbuX,
-          yAxis: sumbuY,
-          valueYField: "orang",
-          categoryXField: "label",
-          tooltip: petunjuk,
-        }),
+      const PALET = [0x4f46e5, 0x0ea5e9, 0x14b8a6, 0xf59e0b, 0xec4899, 0x8b5cf6, 0x22c55e, 0xf97316, 0x64748b];
+      const grup = [
+        ...kelompokSebaran.atas.map((n, i) => ({ f: "g" + i, nama: n, warna: PALET[i % 8] })),
+        ...(kelompokSebaran.lain ? [{ f: "glain", nama: kelompokSebaran.lain, warna: 0xcbd5e1 }] : []),
+      ];
+      const legenda = chart.children.push(
+        am5.Legend.new(root, { centerX: am5.percent(50), x: am5.percent(50), marginTop: 8 }),
       );
-      // Teks tooltip dipasang di templat kolom, bukan hanya di objek
-      // tooltip seri: pada ColumnSeries, tooltip tingkat-seri saja sering
-      // tidak terpicu saat kolom disorot — kolomnya sendiri yang harus
-      // membawa {tip}. Inilah sebab tooltip tak pernah muncul sebelumnya.
-      seri.columns.template.setAll({
-        width: am5.percent(80),
-        cornerRadiusTL: 4,
-        cornerRadiusTR: 4,
-        fillOpacity: 0.92,
-        strokeOpacity: 0,
-        tooltipText: "{tip}",
-        tooltipY: 0,
+      legenda.labels.template.setAll({ fontSize: 11 });
+      legenda.valueLabels.template.set("forceHidden", true);
+      legenda.markers.template.setAll({ width: 10, height: 10 });
+
+      grup.forEach((g, i) => {
+        const seri = chart.series.push(
+          am5xy.ColumnSeries.new(root, {
+            name: g.nama,
+            xAxis: sumbuX,
+            yAxis: sumbuY,
+            valueYField: g.f,
+            categoryXField: "label",
+            stacked: true,
+            fill: am5.color(g.warna),
+            stroke: am5.color(0xffffff),
+            tooltip: petunjuk,
+          }),
+        );
+        // Tooltip di templat kolom (lihat catatan lama: tooltip tingkat-seri
+        // pada ColumnSeries sering tidak terpicu).
+        seri.columns.template.setAll({
+          width: am5.percent(80),
+          strokeWidth: 1,
+          strokeOpacity: 1,
+          fillOpacity: 0.92,
+          tooltipText: `[bold]${lolos(g.nama)}[/]: {valueY} orang\n\n{tip}`,
+          tooltipY: 0,
+          ...(i === grup.length - 1 ? { cornerRadiusTL: 4, cornerRadiusTR: 4 } : {}),
+        });
+        seri.columns.template.states.create("hover", { fillOpacity: 1 });
+        seri.data.setAll(sebaranSiap);
+        seri.appear(700);
       });
-      // Batang yang sedang ditunjuk dipertegas, supaya tidak ada keraguan
-      // isi tooltip itu milik batang yang mana.
-      seri.columns.template.states.create("hover", {
-        fillOpacity: 1,
-        strokeOpacity: 1,
-        strokeWidth: 2,
-      });
-      seri.columns.template.adapters.add("fill", (_f: any, t: any) =>
-        am5.color(warnaSkor(t.dataItem?.dataContext?.pita ?? 0)),
-      );
-      seri.columns.template.adapters.add("stroke", (_s: any, t: any) =>
-        am5.color(warnaSkor(t.dataItem?.dataContext?.pita ?? 0)),
-      );
-      seri.data.setAll(sebaranSiap);
-      seri.appear(700);
+      legenda.data.setAll(chart.series.values);
       chart.appear(700, 100);
     },
-    [sebaranSiap],
+    [sebaranSiap, kelompokSebaran],
   );
 
   /* --------------------------------------------------------------- */
@@ -981,7 +1027,7 @@ export default function AnalitikClient({
           <KepalaGrafik
             ikon="chart"
             judul="Persebaran skor karyawan"
-            desk="Rata-rata menyembunyikan bentuk. Arahkan kursor ke sebuah batang untuk melihat dari mana isinya datang."
+            desk="Rata-rata menyembunyikan bentuk. Warna batang menunjukkan asal karyawan per area atau per cabang — arahkan kursor untuk rinciannya."
             aksi={
               <div className="wz-segmen an-segmen" role="radiogroup" aria-label="Rincian sebaran">
                 {(["area", "cabang"] as const).map((v) => (
@@ -996,7 +1042,7 @@ export default function AnalitikClient({
           <div className="an-isi">
             <AmChart
               gambar={gambarSebaran}
-              tinggi={300}
+              tinggi={380}
               kunci={"sebaran-" + rinciSebaran}
               kosong={!sebaran.length}
               pesanKosong="Belum ada data skor di periode ini."

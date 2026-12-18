@@ -300,6 +300,10 @@ export async function sebaranSkor(periode: string) {
             (SELECT COALESCE(json_agg(json_build_object('nama', nama, 'orang', orang)
                                       ORDER BY urut), '[]'::json)
                FROM cb WHERE cb.pita = p.pita AND cb.urut <= 5) AS cabang,
+            (SELECT COALESCE(json_agg(json_build_object('nama', nama, 'orang', orang)), '[]'::json)
+               FROM ar WHERE ar.pita = p.pita) AS area_semua,
+            (SELECT COALESCE(json_agg(json_build_object('nama', nama, 'orang', orang)), '[]'::json)
+               FROM cb WHERE cb.pita = p.pita) AS cabang_semua,
             (SELECT COUNT(*)::int FROM ar WHERE ar.pita = p.pita)  AS jml_area,
             (SELECT COUNT(*)::int FROM cb WHERE cb.pita = p.pita)  AS jml_cabang
        FROM berpita p GROUP BY p.pita ORDER BY p.pita`, [periode]);
@@ -312,6 +316,9 @@ export async function sebaranSkor(periode: string) {
     persen: total ? Math.round((r.orang / total) * 1000) / 10 : 0,
     area: (r.area ?? []) as { nama: string; orang: number }[],
     cabang: (r.cabang ?? []) as { nama: string; orang: number }[],
+    // Komposisi lengkap untuk batang bertumpuk (Per Area / Per Cabang).
+    areaSemua: (r.area_semua ?? []) as { nama: string; orang: number }[],
+    cabangSemua: (r.cabang_semua ?? []) as { nama: string; orang: number }[],
     jmlArea: r.jml_area,
     jmlCabang: r.jml_cabang,
   }));
