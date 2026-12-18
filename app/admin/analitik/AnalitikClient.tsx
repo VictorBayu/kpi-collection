@@ -105,6 +105,13 @@ const labelPeriode = (iso: string) => {
 /** amCharts memakai [kurung siku] sebagai penanda format kaya — nama
  *  cabang/area yang kebetulan memuat karakter itu perlu di-escape dulu. */
 const lolos = (t: string) => t.replace(/\[/g, "[[");
+/** Palet kategorikal tumpukan sebaran: delapan warna berbeda jelas, tanpa
+ *  merah/hijau (dua warna itu sudah bermakna skor di grafik lain). */
+const PALET_SEBARAN = ["#4f46e5", "#0ea5e9", "#14b8a6", "#f59e0b", "#d946ef", "#64748b", "#84cc16", "#f97316"];
+const WARNA_LAIN = "#cbd5e1";
+/** "AREA JATIM-BALI-NUSRA" → "Jatim-Bali-Nusra" agar legenda dan tooltip tidak berteriak. */
+const rapiNama = (t: string) =>
+  t.replace(/^AREA\s+/i, "").toLowerCase().replace(/(^|[\s\-(/])([a-z])/g, (_m, a, b) => a + b.toUpperCase());
 
 declare const am5xy: any;
 declare const am5radar: any;
@@ -526,7 +533,11 @@ export default function AnalitikClient({
     const urut = [...tot.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
     const atas = urut.length > MAKS + 1 ? urut.slice(0, MAKS) : urut;
     const lain = urut.length > atas.length ? `${urut.length - atas.length} ${rinciSebaran} lain` : null;
-    return { atas, lain };
+    const legenda = [
+      ...atas.map((n, i) => ({ nama: rapiNama(n), warna: PALET_SEBARAN[i % PALET_SEBARAN.length], total: tot.get(n) ?? 0 })),
+      ...(lain ? [{ nama: lain, warna: WARNA_LAIN, total: urut.slice(atas.length).reduce((a, n) => a + (tot.get(n) ?? 0), 0) }] : []),
+    ];
+    return { atas, lain, legenda };
   }, [sebaran, rinciSebaran]);
 
   const sebaranSiap = useMemo(() => {
@@ -534,14 +545,14 @@ export default function AnalitikClient({
     return sebaran.map((s) => {
       const daftar = kunci === "area" ? s.area : s.cabang;
       const jml = kunci === "area" ? s.jmlArea : s.jmlCabang;
-      const lebar = Math.max(0, ...daftar.map((r) => r.nama.length));
+      const lebar = Math.max(0, ...daftar.map((r) => rapiNama(r.nama).length));
       // Rich-text amCharts (bukan HTML — tooltip bawaannya dirender sebagai
       // SVG, jadi "labelHTML" pada Tooltip diam-diam tidak menggambar apa
       // pun). Satu petunjuk hanya satu arahan format per kurung — mencoba
       // "[bold fontSize:13px]" (dua arahan sekaligus) membuat pengurai
       // gagal diam-diam dan seluruh label tidak tampil sama sekali.
       const baris = daftar
-        .map((r) => `${lolos(r.nama).padEnd(lebar, " ")}   [bold]${r.orang}[/]`)
+        .map((r) => `${lolos(rapiNama(r.nama)).padEnd(lebar, " ")}   [bold]${r.orang}[/]`)
         .join("\n");
       const sisa =
         jml > daftar.length
@@ -608,19 +619,25 @@ export default function AnalitikClient({
         fontSize: 12,
       });
 
-      const PALET = [0x4f46e5, 0x0ea5e9, 0x14b8a6, 0xf59e0b, 0xec4899, 0x8b5cf6, 0x22c55e, 0xf97316, 0x64748b];
-      const grup = [
-        ...kelompokSebaran.atas.map((n, i) => ({ f: "g" + i, nama: n, warna: PALET[i % 8] })),
-        ...(kelompokSebaran.lain ? [{ f: "glain", nama: kelompokSebaran.lain, warna: 0xcbd5e1 }] : []),
-      ];
-      const legenda = chart.children.push(
-        am5.Legend.new(root, { centerX: am5.percent(50), x: am5.percent(50), marginTop: 8 }),
-      );
-      legenda.labels.template.setAll({ fontSize: 11 });
-      legenda.valueLabels.template.set("forceHidden", true);
-      legenda.markers.template.setAll({ width: 10, height: 10 });
+      // Pita di bawah ambang KPI 3 diberi latar merah tipis — makna skor
+      // tetap terbaca walau warna batang kini dipakai untuk area/cabang.
+      const bawah = sebaranSiap.filter((d) => d.pita < 3);
+      if (bawah.length) {
+        const rentang = sumbuX.makeDataItem({ category: bawah[0].label, endCategory: bawah[bawah.length - 1].label });
+        sumbuX.createAxisRange(rentang);
+        rentang.get("axisFill").setAll({ visible: true, fill: am5.color(0xef4444), fillOpacity: 0.05 });
+        rentang.get("grid").set("forceHidden", true);
+      }
+      sumbuY.get("renderer").grid.template.setAll({ strokeDasharray: [2, 3], strokeOpacity: 0.08 });
+      sumbuY.get("renderer").labels.template.setAll({ fontSize: 10, fill: am5.color(0x94a3b8) });
+      sumbuX.get("renderer").grid.template.set("forceHidden", true);
+      sumbuX.get("renderer").labels.template.setAll({ fill: am5.color(0x64748b), paddingTop: 6 });
 
-      grup.forEach((g, i) => {
+      const grup = kelompokSebaran.legenda.map((g, i) => ({
+        f: i < kelompokSebaran.atas.length ? "g" + i : "glain", nama: g.nama, warna: g.warna,
+      }));
+      let seriAtas: any = null;
+      grup.forEach((g) => {
         const seri = chart.series.push(
           am5xy.ColumnSeries.new(root, {
             name: g.nama,
@@ -634,23 +651,34 @@ export default function AnalitikClient({
             tooltip: petunjuk,
           }),
         );
-        // Tooltip di templat kolom (lihat catatan lama: tooltip tingkat-seri
-        // pada ColumnSeries sering tidak terpicu).
+        // Tooltip di templat kolom: tooltip tingkat-seri pada ColumnSeries
+        // sering tidak terpicu saat kolom disorot.
         seri.columns.template.setAll({
-          width: am5.percent(80),
-          strokeWidth: 1,
+          width: am5.percent(62),
+          strokeWidth: 1.5,
           strokeOpacity: 1,
-          fillOpacity: 0.92,
-          tooltipText: `[bold]${lolos(g.nama)}[/]: {valueY} orang\n\n{tip}`,
+          fillOpacity: 0.9,
+          tooltipText: `[bold]${lolos(g.nama)}[/]  {valueY} orang\n\n{tip}`,
           tooltipY: 0,
-          ...(i === grup.length - 1 ? { cornerRadiusTL: 4, cornerRadiusTR: 4 } : {}),
         });
         seri.columns.template.states.create("hover", { fillOpacity: 1 });
         seri.data.setAll(sebaranSiap);
-        seri.appear(700);
+        seri.appear(600);
+        seriAtas = seri;
       });
-      legenda.data.setAll(chart.series.values);
-      chart.appear(700, 100);
+      // Total di atas tiap batang: pembaca tidak perlu menjumlah potongan.
+      if (seriAtas) {
+        seriAtas.bullets.push(() =>
+          am5.Bullet.new(root, {
+            locationY: 1,
+            sprite: am5.Label.new(root, {
+              text: "{orang}", centerX: am5.p50, centerY: am5.p100, populateText: true,
+              fontSize: 11, fontWeight: "600", fill: am5.color(0x334155), paddingBottom: 4,
+            }),
+          }),
+        );
+      }
+      chart.appear(600, 100);
     },
     [sebaranSiap, kelompokSebaran],
   );
@@ -1042,11 +1070,19 @@ export default function AnalitikClient({
           <div className="an-isi">
             <AmChart
               gambar={gambarSebaran}
-              tinggi={380}
+              tinggi={320}
               kunci={"sebaran-" + rinciSebaran}
               kosong={!sebaran.length}
               pesanKosong="Belum ada data skor di periode ini."
             />
+            {sebaran.length > 0 && (
+              <ul className="an-lgs" aria-label={`Warna per ${rinciSebaran}`}>
+                {kelompokSebaran.legenda.map((g) => (
+                  <li key={g.nama}><i style={{ background: g.warna }} />{g.nama}<span className="num">{g.total}</span></li>
+                ))}
+                <li className="an-lgs-ambang"><i />Di bawah ambang KPI 3</li>
+              </ul>
+            )}
           </div>
           {puncakSebaran && (
             <div className="an-kaki">

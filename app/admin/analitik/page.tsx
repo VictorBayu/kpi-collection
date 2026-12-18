@@ -12,6 +12,8 @@ import {
 import { angka, rp, toISODate } from "@/lib/format";
 import PilihPeriode from "@/components/PilihPeriode";
 import AnalitikClient from "./AnalitikClient";
+import InsightCollector from "./InsightCollector";
+import { insightCollector } from "@/lib/analitik-collector";
 import TombolCetak from "./TombolCetak";
 import Ikon from "@/components/Ikon";
 import JudulHalaman, { KartuMetrik } from "@/components/JudulHalaman";
@@ -52,7 +54,7 @@ export default async function Page({
   // Dijalankan berbarengan; tidak ada yang bergantung hasil yang lain, dan
   // berurutan berarti pembaca menunggu penjumlahan lima kali lebih lama.
   const [komposisi, radar, jabatan, ringkas, area,
-         rincian, tren, sebaran, ujung, biaya, cabangSemua] = await Promise.all([
+         rincian, tren, sebaran, ujung, biaya, cabangSemua, evaluasi] = await Promise.all([
     komposisiJabatan(periode),
     radarIndikator(periode),
     jabatanBerdata(periode),
@@ -64,6 +66,7 @@ export default async function Page({
     ujungCabang(periode),
     biayaVsSkor(periode),
     semuaCabang(periode),
+    insightCollector(periode),
   ]);
 
   // Radar per jabatan disiapkan di server sekaligus, bukan diambil ulang
@@ -182,6 +185,8 @@ export default async function Page({
                         prioritas={prioritas} jumlahCabangSemua={cabangSemua.length}
                         ringkas={{ karyawan: ringkas.karyawan, bawah: ringkas.jumlahBawah,
                                    persenBawah: persen(ringkas.jumlahBawah) }} />
+
+        <InsightCollector sel={evaluasi.sel} collector={evaluasi.collector} lkh={evaluasi.lkh} />
       </main>
     </AppShell>
   );

@@ -20,6 +20,7 @@ const BERKAS = [
   "https://cdn.amcharts.com/lib/5/xy.js",
   "https://cdn.amcharts.com/lib/5/radar.js",
   "https://cdn.amcharts.com/lib/5/flow.js",
+  "https://cdn.amcharts.com/lib/5/percent.js",
   "https://cdn.amcharts.com/lib/5/themes/Animated.js",
 ];
 
