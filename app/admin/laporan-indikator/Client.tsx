@@ -1,13 +1,14 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Ikon from "@/components/Ikon";
 import KotakCari from "@/components/KotakCari";
 import Pilih from "@/components/Pilih";
 import PratinjauRumus from "@/components/PratinjauRumus";
 import {
-  type BarisLaporan, type RumusTampil, type MekanismeTarget, PERAN_LABEL, STATUS_LABEL, labelPeran, normPeran, saring,
+  type BarisLaporan, type RumusTampil, type MekanismeTarget, type AturanLaporan, polaJabatanCocok, kalimatAturan, PERAN_LABEL, STATUS_LABEL, labelPeran, normPeran, saring,
   statusDari, teksEfek, totalBobot, kunciBobot, labelBulan,
 } from "@/lib/laporan-indikator";
 
@@ -22,8 +23,8 @@ const persen = (v: number | null) => (v === null ? "—" : `${v.toLocaleString("
 
 const NADA_STATUS = { aktif: "good", daftar_nonaktif: "warn", indikator_nonaktif: "bad" } as const;
 
-export default function Client({ baris, rumus, mekanisme, periode, periodeOpsi }: {
-  baris: BarisLaporan[]; rumus: Record<string, RumusTampil>; mekanisme: Record<string, MekanismeTarget>; periode: string; periodeOpsi: { nilai: string; label: string }[];
+export default function Client({ baris, rumus, mekanisme, aturan, periode, periodeOpsi }: {
+  baris: BarisLaporan[]; rumus: Record<string, RumusTampil>; mekanisme: Record<string, MekanismeTarget>; aturan: AturanLaporan[]; periode: string; periodeOpsi: { nilai: string; label: string }[];
 }) {
   const router = useRouter();
   const semuaPeriode = periode === "semua";
@@ -47,6 +48,27 @@ export default function Client({ baris, rumus, mekanisme, periode, periodeOpsi }
     [cari, jabatan, produk, peran, status]);
   const tampil = useMemo(() => saring(baris, saringan), [baris, saringan]);
 
+  // Aturan kebijakan (Pengaturan Kebijakan) dipasangkan ke jabatan yang cocok
+  // dengan polanya, lalu disaring dengan saringan yang sama seperti indikator.
+  const aturanTampil = useMemo(() => {
+    const k = cari.trim().toLowerCase();
+    const hasil: { a: AturanLaporan; jabatan: string }[] = [];
+    for (const a of aturan) {
+      if (peran && peran !== a.jenis) continue;
+      if (status && status !== "aktif" && status !== "nonaktif") continue;
+      if (status === "aktif" && !a.aktif) continue;
+      if (status === "nonaktif" && a.aktif) continue;
+      if (produk && a.produk && a.produk !== produk) continue;
+      for (const j of daftarJabatan) {
+        if (!polaJabatanCocok(a.jabatanPola, j)) continue;
+        if (jabatan && j !== jabatan) continue;
+        if (k && ![a.nama, j, a.produk ?? "", "pengaturan kebijakan", "aturan kebijakan"].some((t) => t.toLowerCase().includes(k))) continue;
+        hasil.push({ a, jabatan: j });
+      }
+    }
+    return hasil;
+  }, [aturan, daftarJabatan, cari, jabatan, produk, peran, status]);
+
   // Susunan bertingkat: jabatan → produk (· periode bila semua periode) → indikator.
   const grup = useMemo(() => {
     const m = new Map<string, Map<string, BarisLaporan[]>>();
@@ -58,14 +80,16 @@ export default function Client({ baris, rumus, mekanisme, periode, periodeOpsi }
       pm.get(kp)!.push(b);
     }
     const urut = (p: string) => { const i = URUT_PERAN.indexOf(normPeran(p)); return i < 0 ? 99 : i; };
+    for (const { jabatan: j } of aturanTampil) if (!m.has(j)) m.set(j, new Map());
     return [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([jab, pm]) => ({
       jabatan: jab,
+      aturan: aturanTampil.filter((x) => x.jabatan === jab).map((x) => x.a),
       produk: [...pm.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([kp, isi]) => ({
         kunci: kp, b0: isi[0],
         isi: isi.sort((x, y) => urut(x.peran) - urut(y.peran) || x.indikator.localeCompare(y.indikator)),
       })),
     }));
-  }, [tampil, semuaPeriode]);
+  }, [tampil, semuaPeriode, aturanTampil]);
 
   // Tautan unduh memakai saringan yang sama persis dengan yang di layar.
   const hrefEkspor = `/api/admin/laporan-indikator/export?${new URLSearchParams({ ...saringan, periode })}`;
@@ -113,7 +137,7 @@ export default function Client({ baris, rumus, mekanisme, periode, periodeOpsi }
       </div>
 
       <div className="li-ringkas">
-        <span className="muted">{fmt(grup.length)} jabatan · {fmt(grup.reduce((a, g) => a + g.produk.length, 0))} jabatan·produk · {fmt(tampil.length)} pendaftaran</span>
+        <span className="muted">{fmt(grup.length)} jabatan · {fmt(grup.reduce((a, g) => a + g.produk.length, 0))} jabatan·produk · {fmt(tampil.length)} pendaftaran{aturanTampil.length > 0 && ` · ${fmt(aturanTampil.length)} aturan kebijakan`}</span>
         <span className="li-legenda" aria-label="Keterangan peran">
           {URUT_PERAN.map((k) => <span key={k} className={"li-peran " + k}>{LABEL_TABEL[k]}</span>)}
         </span>
@@ -137,7 +161,7 @@ export default function Client({ baris, rumus, mekanisme, periode, periodeOpsi }
               <Fragment key={g.jabatan}>
                 <tr className="pr-grup li-g-jabatan">
                   <td colSpan={7}><Ikon nama="badge" ukuran={14} /> {g.jabatan}
-                    <span className="muted"> · {g.produk.length} produk · {g.produk.reduce((a, p) => a + p.isi.length, 0)} indikator</span></td>
+                    <span className="muted"> · {g.produk.length} produk · {g.produk.reduce((a, p) => a + p.isi.length, 0)} indikator{g.aturan.length > 0 && ` · ${g.aturan.length} aturan kebijakan`}</span></td>
                 </tr>
                 {g.produk.map(({ kunci, b0, isi }) => {
                   const t = total.get(kunciBobot(b0));
@@ -181,9 +205,37 @@ export default function Client({ baris, rumus, mekanisme, periode, periodeOpsi }
                     </Fragment>
                   );
                 })}
+                {g.aturan.length > 0 && (
+                  <>
+                    <tr className="li-g-produk li-g-kebijakan">
+                      <td colSpan={7}>
+                        <span className="li-produk-kode">Kebijakan</span>
+                        <span className="muted"> Aturan reward &amp; penalty persen · diatur di </span>
+                        <Link href="/admin/kebijakan" className="li-sumber-tautan">Pengaturan Kebijakan</Link>
+                      </td>
+                    </tr>
+                    {g.aturan.map((a) => (
+                      <tr key={a.id} className={a.aktif ? undefined : "li-mati"}>
+                        <td className="pr-pic li-ind-sel">
+                          <div className="li-indikator">{a.nama}</div>
+                          <div className="pr-nik">Sumber: Pengaturan Kebijakan</div>
+                        </td>
+                        <td><span className={"li-peran " + a.jenis}>{a.jenis === "reward" ? "Reward" : "Penalty"}</span></td>
+                        <td className="r num"><span className="muted">—</span></td>
+                        <td className="r num"><span className="muted">—</span></td>
+                        <td className="r num"><span className="muted">—</span></td>
+                        <td><span className={"pa-status " + (a.aktif ? "good" : "warn")}>{a.aktif ? "Aktif" : "Nonaktif (aturan)"}</span></td>
+                        <td className="pr-lebar">
+                          <b className={a.jenis === "penalty" ? "pr-bad" : ""}>{a.jenis === "penalty" ? "−" : "+"}{a.persen.toLocaleString("id-ID")}% × nominal dasar</b>
+                          <div className="muted">{kalimatAturan(a)}</div>
+                        </td>
+                      </tr>
+                    ))}
+                  </>
+                )}
               </Fragment>
             ))}
-            {!tampil.length && (
+            {!grup.length && (
               <tr><td colSpan={7} className="empty">
                 {baris.length
                   ? "Tidak ada pendaftaran yang cocok dengan pencarian atau saringan."

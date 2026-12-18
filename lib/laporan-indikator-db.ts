@@ -117,3 +117,18 @@ export async function muatMekanismeTarget(targetIds: string[]): Promise<Record<s
   }
   return hasil;
 }
+
+/** Aturan kebijakan yang berlaku pada periode laporan (atau semuanya bila periode null). */
+export async function muatAturanLaporan(periode: string | null): Promise<import("@/lib/laporan-indikator").AturanLaporan[]> {
+  const rows = await q<any>(
+    `SELECT id, nama, jenis, persen, jabatan_pola, kondisi, produk, ambang_kpi, min_produk,
+            to_char(berlaku_mulai, 'YYYY-MM-DD') AS mulai, to_char(berlaku_sampai, 'YYYY-MM-DD') AS sampai, aktif
+       FROM aturan_kebijakan
+      WHERE $1::date IS NULL OR ($1::date >= berlaku_mulai AND (berlaku_sampai IS NULL OR $1::date <= berlaku_sampai))
+      ORDER BY jenis DESC, nama`, [periode]);
+  return rows.map((r: any) => ({
+    id: r.id, nama: r.nama, jenis: r.jenis, persen: Number(r.persen), jabatanPola: r.jabatan_pola,
+    kondisi: r.kondisi, produk: r.produk, ambangKpi: Number(r.ambang_kpi), minProduk: Number(r.min_produk),
+    berlakuMulai: r.mulai, berlakuSampai: r.sampai, aktif: r.aktif,
+  }));
+}

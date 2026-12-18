@@ -175,3 +175,21 @@ export type MekanismeTarget = {
   pemilihId: string | null;
   pemilihNama: string | null;
 };
+
+/** Aturan reward/penalty dari Pengaturan Kebijakan, ikut tampil di Laporan Indikator. */
+export type AturanLaporan = {
+  id: string; nama: string; jenis: "reward" | "penalty"; persen: number; jabatanPola: string;
+  kondisi: "produk_kurang" | "semua_produk_lolos"; produk: string | null; ambangKpi: number; minProduk: number;
+  berlakuMulai: string; berlakuSampai: string | null; aktif: boolean;
+};
+
+/** Pola LIKE (%, _) → ekspresi reguler, untuk mencocokkan jabatan di browser. */
+export function polaJabatanCocok(pola: string, jabatan: string): boolean {
+  const re = "^" + pola.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".") + "$";
+  return new RegExp(re, "i").test(jabatan);
+}
+
+export const kalimatAturan = (a: Pick<AturanLaporan, "kondisi" | "produk" | "ambangKpi" | "minProduk">) =>
+  a.kondisi === "produk_kurang"
+    ? `KPI produk ${a.produk} di bawah ${a.ambangKpi.toLocaleString("id-ID")}`
+    : `KPI semua produk (min. ${a.minProduk} produk) ≥ ${a.ambangKpi.toLocaleString("id-ID")}`;

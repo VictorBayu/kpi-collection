@@ -5547,3 +5547,5 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .ak-form .ak-lebar { grid-column: 1 / -1; }
 .ak-cek { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 @media (max-width: 560px) { .ak-form { grid-template-columns: 1fr; } }
+.li-tbl tr.li-g-kebijakan td { background: #f3f9f5; }
+.li-sumber-tautan { font-weight: 600; color: var(--accent, #4f46e5); text-decoration: underline; text-underline-offset: 3px; }
