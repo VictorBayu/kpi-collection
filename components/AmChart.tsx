@@ -94,12 +94,17 @@ export default function AmChart({
           fontSize: 12, fill: am5.color(0x475569),
         });
         tema.rule("Grid").setAll({ stroke: am5.color(0xe2e8f0), strokeOpacity: 1 });
-        tema.rule("Tooltip").setAll({ getFillFromSprite: false });
+        // autoTextColor dimatikan: bila dibiarkan, amCharts menebak warna teks
+        // dari warna objek yang disorot dan sering memilih teks gelap di atas
+        // latar gelap tooltip — isinya jadi tidak terbaca.
+        tema.rule("Tooltip").setAll({ getFillFromSprite: false, autoTextColor: false });
         tema.rule("PointedRectangle", ["tooltip", "background"]).setAll({
           fill: am5.color(0x0f172a), fillOpacity: 0.96, stroke: am5.color(0x334155), strokeOpacity: 1,
         });
         tema.rule("Label", ["tooltip"]).setAll({ fill: am5.color(0xf8fafc), fontSize: 12 });
         root.setThemes([(window as any).am5themes_Animated.new(root), tema]);
+        // Angka di label/tooltip mengikuti format Indonesia (3.800; 2,75).
+        root.numberFormatter.set("intlLocales", "id-ID");
         // Tulisan "Chart by amCharts" dari lisensi gratis; disembunyikan
         // hanya bila memang berlisensi. Dibiarkan apa adanya di sini.
         gambar(root, am5);

@@ -70,6 +70,7 @@ export const MENU: Menu[] = [
   { kode: "admin_tier",         label: "Tabel Tier Insentif", href: "/admin/tier",         grup: "Master", ikon: "layers" },
   { kode: "admin_kelas_cabang", label: "Grading Cabang",      href: "/admin/kelas-cabang", grup: "Master", ikon: "building" },
   { kode: "admin_kebijakan",    label: "Pengaturan Kebijakan", href: "/admin/kebijakan",   grup: "Master", ikon: "shield" },
+  { kode: "admin_diagram",      label: "Pengaturan Diagram",   href: "/admin/diagram",     grup: "Master", ikon: "chart" },
   { kode: "admin_target_tier",  label: "Target Tier",         href: "/admin/target-tier",  grup: "Master", ikon: "target" },
   { kode: "admin_cabang",       label: "Master Cabang API",   href: "/admin/cabang",       grup: "Master", ikon: "server" },
   { kode: "admin_pengguna",     label: "Pengguna & Akses",    href: "/admin/pengguna",     grup: "Master", ikon: "userCog" },

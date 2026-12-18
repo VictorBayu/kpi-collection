@@ -1,4 +1,5 @@
 import { q } from "./db";
+import type { BarisOrang } from "./diagram-katalog";
 
 /**
  * Data diagram "Evaluasi collector" di Dashboard Analitik.
@@ -13,6 +14,7 @@ import { q } from "./db";
  * Definisi corong LKH (bulan LKH = bulan periode KPI):
  *   ditugaskan  kontrak yang tercatat di LKH collector tersebut
  *   dikunjungi  kontrak dengan ≥1 aktivitas (visit/phone/pelacakan)
+ *   interaksi   kontrak yang kunjungannya bertemu seseorang (debitur, keluarga, tetangga, …)
  *   bertemu     kontrak yang pernah ditemui debitur sendiri atau pasangan
  *   ptp         kontrak yang menghasilkan janji bayar
  *   ptpTempo    PTP yang tanggal janjinya + 3 hari tenggang sudah lewat
@@ -34,12 +36,12 @@ export type SelHeat = { jabatan: string; area: string; cabang: string; indikator
 export type Collector = { nik: string; nama: string; jabatan: string; area: string; cabang: string; skor: number };
 export type LkhOrang = {
   nik: string; area: string; cabang: string;
-  ditugaskan: number; dikunjungi: number; kunjungan: number; bertemu: number;
+  ditugaskan: number; dikunjungi: number; kunjungan: number; interaksi: number; bertemu: number;
   ptp: number; ptpTempo: number; ptpTepat: number; bayar: number;
 };
 
 export async function insightCollector(periode: string) {
-  const [sel, orang, lkh] = await Promise.all([
+  const [sel, orang, lkh, ins] = await Promise.all([
     q<any>(
       `WITH ${AREA_CABANG}
        SELECT COALESCE(NULLIF(BTRIM(k.jabatan),''),'(TANPA JABATAN)') AS jabatan,
@@ -70,6 +72,7 @@ export async function insightCollector(periode: string) {
          SELECT nik, agreement_no, MIN(branch_id) AS branch_id,
                 bool_or(tipe_aktifitas IS NOT NULL) AS dikunjungi,
                 COUNT(*) FILTER (WHERE tipe_aktifitas IS NOT NULL) AS kunjungan,
+                bool_or(interaksi_by IS NOT NULL AND interaksi_by <> 'Tidak Ada Interaksi') AS interaksi,
                 bool_or(interaksi_by IN ('Debitur', 'Pasangan')) AS bertemu,
                 MIN(tanggal_aktifitas) FILTER (WHERE hasil_aktifitas = 'PTP') AS ptp_dibuat,
                 MAX(ptp_date) FILTER (WHERE hasil_aktifitas = 'PTP') AS janji,
@@ -90,6 +93,7 @@ export async function insightCollector(periode: string) {
               COUNT(*)::int AS ditugaskan,
               COUNT(*) FILTER (WHERE p.dikunjungi)::int AS dikunjungi,
               SUM(p.kunjungan)::int AS kunjungan,
+              COUNT(*) FILTER (WHERE p.interaksi)::int AS interaksi,
               COUNT(*) FILTER (WHERE p.bertemu)::int AS bertemu,
               COUNT(*) FILTER (WHERE p.janji IS NOT NULL)::int AS ptp,
               COUNT(*) FILTER (WHERE p.janji + 3 < (SELECT ini FROM hari))::int AS ptp_tempo,
@@ -100,6 +104,7 @@ export async function insightCollector(periode: string) {
          LEFT JOIN cabang_kpi ck ON ck.nik = p.nik
          LEFT JOIN cabang_api c ON c.branch_id = p.branch_id
         GROUP BY p.nik, ck.cabang`, [periode]),
+    q<any>(`SELECT nik, SUM(nominal) AS insentif FROM v_insentif_aktif WHERE periode = $1 GROUP BY nik`, [periode]),
   ]);
 
   // Area untuk baris LKH: dicari lewat peta cabang→area yang sama.
@@ -107,7 +112,31 @@ export async function insightCollector(periode: string) {
   for (const r of sel) petaArea.set(r.cabang, r.area);
   for (const r of orang) petaArea.set(r.cabang, r.area);
 
+  // Satu baris per collector untuk katalog ukuran (lib/diagram-katalog.ts).
+  const insNik = new Map<string, number>(ins.map((r: any) => [r.nik, Number(r.insentif) || 0]));
+  const lkhNik = new Map<string, any>(lkh.filter((r: any) => r.cabang).map((r: any) => [r.nik, r]));
+  const baris = new Map<string, BarisOrang>();
+  const kosongLkh = { ditugaskan: 0, dikunjungi: 0, kunjungan: 0, interaksi: 0, bertemu: 0, ptp: 0, ptpTempo: 0, ptpTepat: 0, bayar: 0 };
+  const isiLkh = (r: any) => r ? {
+    ditugaskan: r.ditugaskan, dikunjungi: r.dikunjungi, kunjungan: r.kunjungan, interaksi: r.interaksi, bertemu: r.bertemu,
+    ptp: r.ptp, ptpTempo: r.ptp_tempo, ptpTepat: r.ptp_tepat, bayar: r.bayar,
+  } : kosongLkh;
+  for (const r of orang) {
+    baris.set(r.nik, {
+      nik: r.nik, nama: r.nama ?? r.nik, jabatan: r.jabatan, area: r.area, cabang: r.cabang,
+      skor: r.skor === null ? null : Number(r.skor), insentif: insNik.get(r.nik) ?? 0, ...isiLkh(lkhNik.get(r.nik)),
+    });
+  }
+  for (const [nik, r] of lkhNik) {
+    if (baris.has(nik)) continue;   // collector LKH tanpa skor KPI di periode ini
+    baris.set(nik, {
+      nik, nama: nik, jabatan: "(TANPA JABATAN)", area: petaArea.get(r.cabang) ?? "(TANPA AREA)", cabang: r.cabang,
+      skor: null, insentif: insNik.get(nik) ?? 0, ...isiLkh(r),
+    });
+  }
+
   return {
+    orang: [...baris.values()],
     sel: sel.map((r): SelHeat => ({
       jabatan: r.jabatan, area: r.area, cabang: r.cabang, indikator: r.indikator,
       skor: Number(r.skor), orang: r.orang,
@@ -117,7 +146,7 @@ export async function insightCollector(periode: string) {
     })),
     lkh: lkh.filter((r) => r.cabang).map((r): LkhOrang => ({
       nik: r.nik, cabang: r.cabang, area: petaArea.get(r.cabang) ?? "(TANPA AREA)",
-      ditugaskan: r.ditugaskan, dikunjungi: r.dikunjungi, kunjungan: r.kunjungan, bertemu: r.bertemu,
+      ditugaskan: r.ditugaskan, dikunjungi: r.dikunjungi, kunjungan: r.kunjungan, interaksi: r.interaksi, bertemu: r.bertemu,
       ptp: r.ptp, ptpTempo: r.ptp_tempo, ptpTepat: r.ptp_tepat, bayar: r.bayar,
     })),
   };
