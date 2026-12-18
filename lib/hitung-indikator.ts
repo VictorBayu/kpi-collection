@@ -746,11 +746,25 @@ async function hitungInsentif(periode: string): Promise<number> {
         WHERE sumber = 'api' AND periode = $1 AND COALESCE(peran, 'kpi') IN ('kpi','reguler')
         GROUP BY nik, produk
      ),
-     mix AS (
-       SELECT nik, COUNT(*)::int AS n,
-              bool_and(kpi >= 3) AS semua_lolos,
-              bool_or(produk = 'R2' AND kpi < 3) AS r2_gagal
-         FROM kpi_produk GROUP BY nik
+     -- Aturan kebijakan (menu Pengaturan Kebijakan): reward/penalty persen
+     -- dari nominal dasar, mis. jabatan MIX. Satu baris = satu NIK yang
+     -- memenuhi kondisi satu aturan pada periode ini.
+     aturan_hit AS (
+       SELECT a.id, a.nama, a.jenis, a.persen, a.jabatan_pola, x.nik,
+              CASE a.kondisi
+                WHEN 'produk_kurang' THEN 'KPI ' || a.produk || ' < ' || TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM a.ambang_kpi::text))
+                ELSE 'KPI semua produk >= ' || TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM a.ambang_kpi::text))
+              END AS ringkas
+         FROM aturan_kebijakan a
+         JOIN LATERAL (
+           SELECT kp.nik FROM kpi_produk kp GROUP BY kp.nik
+           HAVING CASE a.kondisi
+                    WHEN 'produk_kurang' THEN COALESCE(bool_or(kp.produk = a.produk AND kp.kpi < a.ambang_kpi), false)
+                    ELSE COUNT(*) >= a.min_produk AND bool_and(kp.kpi >= a.ambang_kpi)
+                  END
+         ) x ON true
+        WHERE a.aktif AND $1::date >= a.berlaku_mulai
+          AND (a.berlaku_sampai IS NULL OR $1::date <= a.berlaku_sampai)
      ),
      -- Half Month (bab IX.A): snapshot pencapaian vs target Lampiran B.
      hm AS (
@@ -818,8 +832,14 @@ async function hitungInsentif(periode: string): Promise<number> {
                   AND it.tier = 1 AND it.kelas = l.kelas) AS pagu_kelas_nominal,
               gp.skor_gabungan, gp.pembagi_gabungan, gp.pagu_gabungan,
               gp.ambang_gabungan, gp.jml_produk_gabungan,
-              CASE WHEN g.alias LIKE '%MIX' AND mx.n >= 2 AND mx.semua_lolos THEN 10 ELSE 0 END AS mix_reward_persen,
-              CASE WHEN g.alias LIKE '%MIX' AND mx.r2_gagal THEN 10 ELSE 0 END AS mix_penalty_persen,
+              COALESCE((SELECT SUM(h.persen) FROM aturan_hit h
+                         WHERE h.nik = l.nik AND h.jenis = 'reward' AND g.alias LIKE h.jabatan_pola), 0) AS mix_reward_persen,
+              COALESCE((SELECT SUM(h.persen) FROM aturan_hit h
+                         WHERE h.nik = l.nik AND h.jenis = 'penalty' AND g.alias LIKE h.jabatan_pola), 0) AS mix_penalty_persen,
+              (SELECT string_agg(' · ' || h.nama || CASE h.jenis WHEN 'reward' THEN ' +' ELSE ' −' END
+                                 || TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM h.persen::text)) || '% (' || h.ringkas || ')',
+                                 '' ORDER BY h.jenis DESC, h.nama)
+                 FROM aturan_hit h WHERE h.nik = l.nik AND g.alias LIKE h.jabatan_pola) AS aturan_ket,
               -- Half Month: +10% bila tercapai & KPI >= 3; -10% bila tidak
               -- tercapai (FC F: -5% per indikator yang tidak tercapai).
               CASE WHEN hm.capai AND COALESCE(kp.kpi, 0) >= 3 THEN 10 ELSE 0 END AS hm_reward_persen,
@@ -883,7 +903,6 @@ async function hitungInsentif(periode: string): Promise<number> {
            ON g.alias = norm_jabatan(l.jabatan) AND g.produk = l.produk AND g.aktif
          LEFT JOIN gabung_pagu gp
            ON gp.nik = l.nik AND gp.alias = norm_jabatan(l.jabatan) AND gp.mekanisme = g.mekanisme
-         LEFT JOIN mix mx ON mx.nik = l.nik
          LEFT JOIN hm ON hm.nik = l.nik AND hm.produk = l.produk
          LEFT JOIN kpi_produk kp ON kp.nik = l.nik AND kp.produk = l.produk
          LEFT JOIN penanda pd ON pd.nik = l.nik
@@ -967,8 +986,7 @@ async function hitungInsentif(periode: string): Promise<number> {
                           COALESCE(p.pagu_kelas_nominal::text, '(belum ada di Tabel Tier)') END
               ELSE 'Mekanisme insentif tidak dikenal'
             END
-            || CASE WHEN p.mix_reward_persen > 0 THEN ' · Tambahan MIX +10% (KPI semua produk ≥ 3)' ELSE '' END
-            || CASE WHEN p.mix_penalty_persen > 0 THEN ' · Penalty MIX −10% (KPI R2 < 3)' ELSE '' END
+            || COALESCE(p.aturan_ket, '')
             || CASE WHEN p.hm_reward_persen > 0 THEN ' · Half Month tercapai +10%'
                     WHEN p.hm_penalty_persen > 0 THEN ' · Half Month tidak tercapai −' || p.hm_penalty_persen || '%'
                     ELSE '' END

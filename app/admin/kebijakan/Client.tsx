@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import JudulHalaman from "@/components/JudulHalaman";
 import { namaPeriode } from "@/lib/format";
+import AturanKebijakan from "./AturanKebijakan";
 
 type HM = { periode: string; tgl_half_month: string | null; catatan: string | null; diubah_oleh: string | null };
 type Penanda = { id: string; nik: string; nama: string | null; jabatan: string | null; cabang: string | null;
@@ -58,6 +59,8 @@ export default function Client() {
     <>
       <JudulHalaman judul="Pengaturan Kebijakan" />
       {pesan && <div className="alert bad mt">{pesan}</div>}
+
+      <AturanKebijakan />
 
       <section className="card card-pad mt">
         <h3>Tanggal Half Month</h3>
