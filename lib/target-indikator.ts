@@ -10,7 +10,9 @@
  */
 
 export type Pita = { nilai_min: number | null; nilai_max: number | null; poin_min: number; poin_max: number };
-export type Nominal = { nilai_min: number | null; nilai_max: number | null; nominal: number };
+/** kelas null = semua grading cabang; large/medium/small = khusus grading itu. */
+export type Nominal = { nilai_min: number | null; nilai_max: number | null; nominal: number; kelas: string | null };
+export const LABEL_KELAS: Record<string, string> = { large: "Large", medium: "Medium", small: "Small" };
 
 export type BarisTarget = {
   id: string; periode: string; indikatorId: string; indikator: string; satuan: string | null; kaliSeratus: boolean;
@@ -76,7 +78,8 @@ export function bersihkanNominal(raw: any[], label: string): Nominal[] {
     const lo = angka(n?.nilai_min), hi = angka(n?.nilai_max);
     if (lo !== null && hi !== null && hi < lo) throw new Error(`${label ? label + " — " : ""}Pita nominal ke-${i + 1}: batas atas lebih kecil dari batas bawah.`);
     if (rp < 0) throw new Error(`${label ? label + " — " : ""}Pita nominal ke-${i + 1}: nominal tidak boleh negatif.`);
-    hasil.push({ nilai_min: lo, nilai_max: hi, nominal: rp });
+    const kelas = ["large", "medium", "small"].includes(n?.kelas) ? n.kelas : null;
+    hasil.push({ nilai_min: lo, nilai_max: hi, nominal: rp, kelas });
   });
   if (!hasil.length) throw new Error(`${label}: minimal satu pita nominal.`);
   return hasil;
@@ -88,7 +91,7 @@ export const samaTarget = (a: any[], b: any[]) => JSON.stringify(a) === JSON.str
 export function teksTarget(jenis: "pita" | "nominal", isi: any[], persen = false): string {
   const f = (v: number | null) => (v === null ? "∞" : `${v.toLocaleString("id-ID")}${persen ? "%" : ""}`);
   if (jenis === "nominal") {
-    return isi.map((n: Nominal) => `${f(n.nilai_min)}–${f(n.nilai_max)}: Rp ${Number(n.nominal).toLocaleString("id-ID")}`).join(" | ");
+    return isi.map((n: Nominal) => `${n.kelas ? `[${LABEL_KELAS[n.kelas] ?? n.kelas}] ` : ""}${f(n.nilai_min)}–${f(n.nilai_max)}: Rp ${Number(n.nominal).toLocaleString("id-ID")}`).join(" | ");
   }
   return isi.map((p: Pita) => `${f(p.nilai_min)}–${f(p.nilai_max)} → ${p.poin_min}${p.poin_max !== p.poin_min ? "–" + p.poin_max : ""}`).join(" | ");
 }

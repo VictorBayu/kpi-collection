@@ -792,10 +792,11 @@ function BarisJejak({ j, berjalan, paksaBuka, pendukung = [], semua }: {
               {j.nominal_pita.length > 0 && (
                 <div className="trc-tabel-bingkai">
                   <table className="trc-pita">
-                    <thead><tr><th>Dari</th><th>Sampai</th><th className="r">Nominal</th></tr></thead>
+                    <thead><tr>{j.nominal_pita.some((p: any) => p.kelas) && <th>Grading</th>}<th>Dari</th><th>Sampai</th><th className="r">Nominal</th></tr></thead>
                     <tbody>
                       {j.nominal_pita.map((p: any, i: number) => (
                         <tr key={i}>
+                          {j.nominal_pita.some((x: any) => x.kelas) && <td>{p.kelas ? p.kelas[0].toUpperCase() + p.kelas.slice(1) : "Semua"}</td>}
                           <td className="num">{p.nilai_min === null ? "−∞" : angkaPolos(Number(p.nilai_min))}</td>
                           <td className="num">{p.nilai_max === null ? "∞" : angkaPolos(Number(p.nilai_max))}</td>
                           <td className="r num">{rp(Number(p.nominal))}</td>

@@ -15,7 +15,7 @@ export async function muatTarget(periode: string): Promise<BarisTarget[]> {
                                'poin_min', p.poin_min, 'poin_max', p.poin_max) ORDER BY p.urutan)
                         FROM indikator_pita p WHERE p.target_id = t.id), '[]') AS pita,
             COALESCE((SELECT json_agg(json_build_object('nilai_min', n.nilai_min, 'nilai_max', n.nilai_max,
-                               'nominal', n.nominal) ORDER BY n.urutan)
+                               'nominal', n.nominal, 'kelas', n.kelas) ORDER BY n.urutan)
                         FROM indikator_nominal n WHERE n.target_id = t.id), '[]') AS nominal,
             r.diubah_pada, r.diubah_oleh, COALESCE(r.jml, 0)::int AS jml
        FROM indikator_target t
@@ -34,7 +34,7 @@ export async function muatTarget(periode: string): Promise<BarisTarget[]> {
     kaliSeratus: !!r.kali_seratus, alias: r.alias, produk: r.produk, peran: r.peran ?? "kpi",
     sumber: r.sumber === "target_tier" ? "target_tier" : "manual", bucket: r.target_tier_bucket,
     pita: (r.pita ?? []).map((p: any): Pita => ({ nilai_min: angka(p.nilai_min), nilai_max: angka(p.nilai_max), poin_min: Number(p.poin_min), poin_max: Number(p.poin_max) })),
-    nominal: (r.nominal ?? []).map((n: any): Nominal => ({ nilai_min: angka(n.nilai_min), nilai_max: angka(n.nilai_max), nominal: Number(n.nominal) })),
+    nominal: (r.nominal ?? []).map((n: any): Nominal => ({ nilai_min: angka(n.nilai_min), nilai_max: angka(n.nilai_max), nominal: Number(n.nominal), kelas: n.kelas ?? null })),
     diubahPada: iso(r.diubah_pada), diubahOleh: r.diubah_oleh, jmlUbah: r.jml,
   }));
 }
@@ -54,8 +54,8 @@ export async function simpanTarget(targetId: string, isi: Pita[] | Nominal[], al
   const tabel = jenis === "pita" ? "indikator_pita" : "indikator_nominal";
   const lama = jenis === "pita"
     ? await q<any>(`SELECT nilai_min, nilai_max, poin_min, poin_max FROM indikator_pita WHERE target_id = $1 ORDER BY urutan`, [targetId])
-    : await q<any>(`SELECT nilai_min, nilai_max, nominal FROM indikator_nominal WHERE target_id = $1 ORDER BY urutan`, [targetId]);
-  const norm = (xs: any[]) => xs.map((x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v === null ? null : Number(v)])));
+    : await q<any>(`SELECT nilai_min, nilai_max, nominal, kelas FROM indikator_nominal WHERE target_id = $1 ORDER BY urutan`, [targetId]);
+  const norm = (xs: any[]) => xs.map((x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v === null || k === "kelas" ? v ?? null : Number(v)])));
   const sebelum = norm(lama), sesudah = norm(isi as any[]);
   if (samaTarget(sebelum, sesudah)) return { berubah: false };
 
@@ -63,10 +63,10 @@ export async function simpanTarget(targetId: string, isi: Pita[] | Nominal[], al
   // Dijalankan berurutan (bukan CTE paralel) karena (target_id, urutan) unik.
   const kolom = jenis === "pita"
     ? "x.nilai_min, x.nilai_max, x.poin_min, x.poin_max"
-    : "x.nilai_min, x.nilai_max, x.nominal";
+    : "x.nilai_min, x.nilai_max, x.nominal, x.kelas";
   const tipe = jenis === "pita"
     ? "x(urutan int, nilai_min numeric, nilai_max numeric, poin_min numeric, poin_max numeric)"
-    : "x(urutan int, nilai_min numeric, nilai_max numeric, nominal numeric)";
+    : "x(urutan int, nilai_min numeric, nilai_max numeric, nominal numeric, kelas text)";
   const baris = (isi as any[]).map((x, i) => ({ urutan: i, ...x }));
   await sql.transaction([
     sql(`DELETE FROM ${tabel} WHERE target_id = $1`, [targetId]),
@@ -105,9 +105,9 @@ export async function potretTarget(indikatorId: string, periode: string) {
   const rows = await q<any>(
     `SELECT t.alias, t.produk, t.peran,
             COALESCE((SELECT json_agg(json_build_object('nilai_min', p.nilai_min, 'nilai_max', p.nilai_max, 'poin_min', p.poin_min, 'poin_max', p.poin_max) ORDER BY p.urutan) FROM indikator_pita p WHERE p.target_id = t.id), '[]') AS pita,
-            COALESCE((SELECT json_agg(json_build_object('nilai_min', n.nilai_min, 'nilai_max', n.nilai_max, 'nominal', n.nominal) ORDER BY n.urutan) FROM indikator_nominal n WHERE n.target_id = t.id), '[]') AS nominal
+            COALESCE((SELECT json_agg(json_build_object('nilai_min', n.nilai_min, 'nilai_max', n.nilai_max, 'nominal', n.nominal, 'kelas', n.kelas) ORDER BY n.urutan) FROM indikator_nominal n WHERE n.target_id = t.id), '[]') AS nominal
        FROM indikator_target t WHERE t.indikator_id = $1 AND t.periode = $2::date`, [indikatorId, periode]);
-  const norm = (xs: any[]) => (xs ?? []).map((x: any) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v === null ? null : Number(v)])));
+  const norm = (xs: any[]) => (xs ?? []).map((x: any) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v === null || k === "kelas" ? v ?? null : Number(v)])));
   const m = new Map<string, { jenis: "pita" | "nominal"; isi: any[] }>();
   for (const r of rows) {
     const jenis = jenisTarget(r.peran);

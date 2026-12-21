@@ -198,7 +198,7 @@ export const GET = handler(async (req) => {
       : Promise.resolve([]),
     ids.length
       ? q<any>(
-          `SELECT id, target_id, urutan, nilai_min, nilai_max, nominal
+          `SELECT id, target_id, urutan, nilai_min, nilai_max, nominal, kelas
              FROM indikator_nominal WHERE target_id = ANY($1::uuid[]) ORDER BY target_id, urutan`,
           [ids])
       : Promise.resolve([]),
@@ -462,8 +462,9 @@ export const POST = handler(async (req) => {
               `Pita nominal ke-${i + 1}: batas atas lebih kecil daripada batas bawah.`);
           }
           await q(
-            `INSERT INTO indikator_nominal (target_id, urutan, nilai_min, nilai_max, nominal)
-             VALUES ($1,$2,$3,$4,$5)`, [tb.id, i, bMin, bMax, rp]);
+            `INSERT INTO indikator_nominal (target_id, urutan, nilai_min, nilai_max, nominal, kelas)
+             VALUES ($1,$2,$3,$4,$5,$6)`,
+            [tb.id, i, bMin, bMax, rp, ["large", "medium", "small"].includes(n.kelas) ? n.kelas : null]);
         }
 
       }

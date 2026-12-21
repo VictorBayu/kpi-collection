@@ -171,7 +171,7 @@ export type MekanismeTarget = {
   jenisNilai: string | null;
   nilaiEfek: number | null;
   gerbang: { label: string | null; sumberId: string | null; sumberNama: string | null; operator: string; nilai: number }[];
-  pita: { min: number | null; max: number | null; nominal: number }[];
+  pita: { min: number | null; max: number | null; nominal: number; kelas?: string | null }[];
   pemilihId: string | null;
   pemilihNama: string | null;
 };

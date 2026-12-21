@@ -239,6 +239,7 @@ function Rupiah({ m, semua, nama }: { m: MekanismeTarget; semua: Record<string, 
                 {m.pita.map((p, i) => (
                   <tr key={i}>
                     <td>
+                      {p.kelas && <span className="rp-kelas">{p.kelas[0].toUpperCase() + p.kelas.slice(1)}</span>}
                       {p.min === null && p.max === null ? "Semua nilai"
                         : p.min === null ? `${pecahan(p.max) ? "≤" : "<"} ${singkat(p.max!)}`
                         : p.max === null ? `${pecahan(p.min) ? ">" : "≥"} ${singkat(p.min)}`

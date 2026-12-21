@@ -171,9 +171,11 @@ async function hitungEfekNik(nik: string, periode: string): Promise<Efek[]> {
                LEFT JOIN param_tabel pt ON pt.id = param_versi(kt.param_kode, k.periode)
               WHERE ik.indikator_id = k.indikator_id), '[]'::json) AS dasar,
             COALESCE((SELECT json_agg(json_build_object(
-                        'min', n.nilai_min, 'max', n.nilai_max, 'nominal', n.nominal)
-                        ORDER BY n.urutan)
-                        FROM indikator_nominal n WHERE n.target_id = t.id), '[]'::json) AS pita,
+                        'min', n.nilai_min, 'max', n.nilai_max, 'nominal', n.nominal, 'kelas', n.kelas)
+                        ORDER BY (n.kelas IS NULL), n.urutan)
+                        FROM indikator_nominal n WHERE n.target_id = t.id
+                         -- Hanya pita grading cabang PIC ini (+ pita "semua"), urutan sama dengan mesin.
+                         AND (n.kelas IS NULL OR n.kelas = lower(kelas_cabang(k.cabang, k.produk, k.periode)))), '[]'::json) AS pita,
             COALESCE((SELECT json_agg(json_build_object(
                         'nama', COALESCE(NULLIF(BTRIM(g.label), ''), gd.nama, d.nama, 'Syarat'),
                         'sumber_id', g.sumber_id, 'operator', g.operator, 'nilai', g.nilai,

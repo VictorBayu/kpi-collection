@@ -101,8 +101,9 @@ export async function muatMekanismeTarget(targetIds: string[]): Promise<Record<s
     q<any>(`SELECT g.target_id, g.label, g.sumber_id, d.nama AS sumber_nama, g.operator, g.nilai
               FROM indikator_gerbang g LEFT JOIN indikator_def d ON d.id = g.sumber_id
              WHERE g.target_id = ANY($1::uuid[]) ORDER BY g.urutan`, [targetIds]),
-    q<any>(`SELECT target_id, nilai_min, nilai_max, nominal FROM indikator_nominal
-             WHERE target_id = ANY($1::uuid[]) ORDER BY nominal DESC`, [targetIds]),
+    q<any>(`SELECT target_id, nilai_min, nilai_max, nominal, kelas FROM indikator_nominal
+             WHERE target_id = ANY($1::uuid[])
+             ORDER BY CASE kelas WHEN 'large' THEN 0 WHEN 'medium' THEN 1 WHEN 'small' THEN 2 ELSE 3 END, nominal DESC`, [targetIds]),
   ]);
   const n = (v: any) => (v === null || v === undefined ? null : Number(v));
   const hasil: Record<string, any> = {};
@@ -112,7 +113,7 @@ export async function muatMekanismeTarget(targetIds: string[]): Promise<Record<s
       pemilihId: t.pemilih_id, pemilihNama: t.pemilih_nama,
       gerbang: gb.filter((g: any) => g.target_id === t.id).map((g: any) => ({
         label: g.label, sumberId: g.sumber_id, sumberNama: g.sumber_nama, operator: g.operator, nilai: Number(g.nilai) })),
-      pita: pt.filter((p: any) => p.target_id === t.id).map((p: any) => ({ min: n(p.nilai_min), max: n(p.nilai_max), nominal: Number(p.nominal) })),
+      pita: pt.filter((p: any) => p.target_id === t.id).map((p: any) => ({ min: n(p.nilai_min), max: n(p.nilai_max), nominal: Number(p.nominal), kelas: p.kelas ?? null })),
     };
   }
   return hasil;

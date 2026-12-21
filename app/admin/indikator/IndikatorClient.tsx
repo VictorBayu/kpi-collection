@@ -13,7 +13,8 @@ type Ringkas = {
 };
 type Pita = { nilai_min: string; nilai_max: string; poin_min: string; poin_max: string };
 /** Pita rupiah: nilai pemilih → nominal datar, tanpa interpolasi. */
-type PitaNominal = { nilai_min: string; nilai_max: string; nominal: string };
+/** kelas "" = semua grading; "large"/"medium"/"small" = khusus grading cabang PIC. */
+type PitaNominal = { nilai_min: string; nilai_max: string; nominal: string; kelas: string };
 /** Gerbang kelayakan. sumber_id kosong = diuji pada nilai indikator ini sendiri. */
 type Gerbang = { label: string; sumber_id: string; operator: string; nilai: string };
 type IndikatorLain = { id: string; nama: string; satuan: string };
@@ -86,7 +87,8 @@ const OP_GERBANG = [
 ];
 
 const pitaKosong = (): Pita => ({ nilai_min: "", nilai_max: "", poin_min: "", poin_max: "" });
-const nominalKosong = (): PitaNominal => ({ nilai_min: "", nilai_max: "", nominal: "" });
+const nominalKosong = (): PitaNominal => ({ nilai_min: "", nilai_max: "", nominal: "", kelas: "" });
+const KELAS_CABANG = [["", "Semua"], ["large", "Large"], ["medium", "Medium"], ["small", "Small"]] as const;
 const gerbangKosong = (): Gerbang =>
   ({ label: "", sumber_id: "", operator: "lebih_sama", nilai: "" });
 type Contoh = { nik: string; nama: string; cabang: string | null; baris: number; nilai: number | null };
@@ -177,6 +179,7 @@ function EditorNominal({ pita, ubah }: {
               <th className="r">Dari (≥)</th>
               <th className="r">Sampai (&lt;)</th>
               <th className="r">Nominal (Rp)</th>
+              <th>Grading cabang</th>
               <th></th>
             </tr>
           </thead>
@@ -197,6 +200,12 @@ function EditorNominal({ pita, ubah }: {
                            }} />
                   </td>
                 ))}
+                <td>
+                  <select value={p.kelas ?? ""} aria-label={`Grading cabang pita ${i + 1}`}
+                          onChange={(e) => { const baru = [...pita]; baru[i] = { ...baru[i], kelas: e.target.value }; ubah(baru); }}>
+                    {KELAS_CABANG.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </td>
                 <td className="r">
                   <button className="isyarat-x" title="Hapus pita ini"
                           onClick={() => ubah(pita.filter((_, y) => y !== i))}>×</button>
@@ -206,9 +215,21 @@ function EditorNominal({ pita, ubah }: {
           </tbody>
         </table>
       )}
-      <button className="btn ghost sm" onClick={() => ubah([...pita, nominalKosong()])}>
-        + Tambah pita nominal
-      </button>
+      <div className="pita-aksi-baris">
+        <button className="btn ghost sm" onClick={() => ubah([...pita, nominalKosong()])}>
+          + Tambah pita nominal
+        </button>
+        {pita.length > 0 && pita.every((p) => !p.kelas) && (
+          // Gandakan pita "Semua" menjadi tiga set Large/Medium/Small; nominal tinggal diganti.
+          <button className="btn ghost sm" title="Nominal dibedakan menurut grading cabang PIC (Large/Medium/Small) untuk produk ini"
+                  onClick={() => ubah((["large", "medium", "small"] as const).flatMap((k) => pita.map((p) => ({ ...p, kelas: k }))))}>
+            Bedakan per grading cabang
+          </button>
+        )}
+      </div>
+      {pita.some((p) => p.kelas) && (
+        <p className="pita-catatan">Grading diambil dari Kelas Cabang sesuai produk pendaftaran ini. Pita “Semua” menjadi cadangan bila grading PIC tidak punya pita yang cocok; PIC yang cabangnya belum digrading hanya bisa mendapat nominal dari pita “Semua”.</p>
+      )}
     </div>
   );
 }
@@ -770,7 +791,7 @@ export default function IndikatorClient() {
         indikator_amount_id: t.indikator_amount_id ?? "",
         nominal: (t.nominal ?? []).map((n: any) => ({
           nilai_min: angkaStr(n.nilai_min), nilai_max: angkaStr(n.nilai_max),
-          nominal: angkaStr(n.nominal),
+          nominal: angkaStr(n.nominal), kelas: n.kelas ?? "",
         })),
         gerbang: (t.gerbang ?? []).map((g: any) => ({
           label: g.label ?? "", sumber_id: g.sumber_id ?? "",

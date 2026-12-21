@@ -570,7 +570,10 @@ async function nilaiGerbang(periode: string): Promise<number> {
     `WITH baris AS (
        SELECT k.id, k.nik, k.produk, k.periode, k.indikator_id,
               k.pencapaian, k.peran, t.id AS target_id, t.pemilih_id,
-              EXISTS (SELECT 1 FROM indikator_nominal n WHERE n.target_id = t.id) AS ada_pita
+              EXISTS (SELECT 1 FROM indikator_nominal n WHERE n.target_id = t.id) AS ada_pita,
+              -- Pita nominal per grading cabang: kelas cabang PIC untuk produk ini.
+              EXISTS (SELECT 1 FROM indikator_nominal n WHERE n.target_id = t.id AND n.kelas IS NOT NULL) AS pita_berkelas,
+              kelas_cabang(k.cabang, k.produk, k.periode) AS kelas
          FROM kpi_row k
          JOIN indikator_target t
            ON t.indikator_id = k.indikator_id
@@ -617,7 +620,7 @@ async function nilaiGerbang(periode: string): Promise<number> {
      ),
      rekap AS (
        SELECT b.id, b.target_id, b.pemilih_id, b.nik, b.produk, b.periode,
-              b.indikator_id, b.pencapaian, b.peran, b.ada_pita,
+              b.indikator_id, b.pencapaian, b.peran, b.ada_pita, b.pita_berkelas, b.kelas,
               -- Tanpa gerbang sama sekali berarti tidak ada yang menahan.
               COALESCE(bool_and(d.lulus), TRUE) AS lolos,
               string_agg(
@@ -634,7 +637,7 @@ async function nilaiGerbang(periode: string): Promise<number> {
          FROM baris b
          LEFT JOIN dinilai d ON d.row_id = b.id
         GROUP BY b.id, b.target_id, b.pemilih_id, b.nik, b.produk,
-                 b.periode, b.indikator_id, b.pencapaian, b.peran, b.ada_pita
+                 b.periode, b.indikator_id, b.pencapaian, b.peran, b.ada_pita, b.pita_berkelas, b.kelas
      ),
      -- Nilai pemilih pita: indikator lain kalau ditunjuk, kalau tidak
      -- nilai baris ini sendiri.
@@ -654,9 +657,11 @@ async function nilaiGerbang(periode: string): Promise<number> {
         -- tetap nilai_efek x pencapaian dan nominal_baris dibiarkan NULL.
         SET nominal_baris = CASE WHEN f.peran <> 'nominal' AND NOT f.ada_pita THEN NULL
                                  WHEN f.lolos
-                                 THEN nominal_dari_pita(f.target_id, f.nilai_pemilih)
+                                 THEN nominal_dari_pita(f.target_id, f.nilai_pemilih, f.kelas)
                                  ELSE 0 END,
-            gerbang_gagal = f.gagal
+            gerbang_gagal = CASE WHEN f.pita_berkelas AND f.kelas IS NULL
+                                 THEN concat_ws('; ', f.gagal, 'grading cabang belum ditetapkan untuk produk ini')
+                                 ELSE f.gagal END
        FROM final f
       WHERE k.id = f.id`,
     [periode]);

@@ -218,7 +218,7 @@ export const GET = handler(async (req) => {
 
       targetIds.length
         ? q<any>(
-            `SELECT target_id, urutan, nilai_min, nilai_max, nominal
+            `SELECT target_id, urutan, nilai_min, nilai_max, nominal, kelas
                FROM indikator_nominal WHERE target_id = ANY($1::uuid[])
               ORDER BY target_id, urutan`, [targetIds])
         : [],

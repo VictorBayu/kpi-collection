@@ -7,7 +7,7 @@ import JudulHalaman, { KartuMetrik } from "@/components/JudulHalaman";
 import KotakCari from "@/components/KotakCari";
 import {
   type BarisTarget, type BarisRiwayat, type Pita, type Nominal,
-  batasKpi, arahPita, bersihkanPita, bersihkanNominal, jenisTarget, samaTarget, LABEL_PERAN, LABEL_BUCKET,
+  batasKpi, arahPita, bersihkanPita, bersihkanNominal, jenisTarget, samaTarget, LABEL_PERAN, LABEL_BUCKET, LABEL_KELAS,
 } from "@/lib/target-indikator";
 
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -47,11 +47,12 @@ function TanggaKpi({ pita, persen }: { pita: Pita[]; persen: boolean }) {
   );
 }
 function PitaRupiah({ nominal, persen }: { nominal: Nominal[]; persen: boolean }) {
-  const urut = [...nominal].sort((a, b) => (a.nilai_min ?? -Infinity) - (b.nilai_min ?? -Infinity));
+  const urutKelas = (k: string | null) => (k === "large" ? 0 : k === "medium" ? 1 : k === "small" ? 2 : 3);
+  const urut = [...nominal].sort((a, b) => urutKelas(a.kelas) - urutKelas(b.kelas) || (a.nilai_min ?? -Infinity) - (b.nilai_min ?? -Infinity));
   return (
     <span className="ti-rupiah">
       {urut.map((n, i) => (
-        <span key={i}><i>{n.nilai_min === null ? "<" : "≥"} {fBatas(n.nilai_min ?? n.nilai_max, persen)}</i><b className="num">{fRp(n.nominal)}</b></span>
+        <span key={i} className={n.kelas ? "berkelas " + n.kelas : undefined}><i>{n.kelas && <em>{LABEL_KELAS[n.kelas]}</em>}{n.nilai_min === null ? "<" : "≥"} {fBatas(n.nilai_min ?? n.nilai_max, persen)}</i><b className="num">{fRp(n.nominal)}</b></span>
       ))}
     </span>
   );
@@ -100,10 +101,10 @@ function Pratinjau({ lama, baru, persen }: { lama: Pita[]; baru: Pita[]; persen:
 type Draf = { nilai_min: string; nilai_max: string; a: string; b: string };
 const keDraf = (t: BarisTarget): Draf[] => jenisTarget(t.peran) === "pita"
   ? t.pita.map((p) => ({ nilai_min: p.nilai_min?.toString() ?? "", nilai_max: p.nilai_max?.toString() ?? "", a: String(p.poin_min), b: String(p.poin_max) }))
-  : t.nominal.map((n) => ({ nilai_min: n.nilai_min?.toString() ?? "", nilai_max: n.nilai_max?.toString() ?? "", a: String(n.nominal), b: "" }));
+  : t.nominal.map((n) => ({ nilai_min: n.nilai_min?.toString() ?? "", nilai_max: n.nilai_max?.toString() ?? "", a: String(n.nominal), b: n.kelas ?? "" }));
 const dariDraf = (j: "pita" | "nominal", d: Draf[]) => j === "pita"
   ? d.map((r) => ({ nilai_min: r.nilai_min, nilai_max: r.nilai_max, poin_min: r.a, poin_max: r.b }))
-  : d.map((r) => ({ nilai_min: r.nilai_min, nilai_max: r.nilai_max, nominal: r.a }));
+  : d.map((r) => ({ nilai_min: r.nilai_min, nilai_max: r.nilai_max, nominal: r.a, kelas: r.b || null }));
 
 function Laci({ t, semua, periodeLabel, onTutup, onSimpan }: {
   t: BarisTarget; semua: BarisTarget[]; periodeLabel: string;
@@ -169,7 +170,7 @@ function Laci({ t, semua, periodeLabel, onTutup, onSimpan }: {
             <div className="ti-pita-tabel" role="table">
               <div className="ti-pita-baris kepala" role="row">
                 <span>Dari (≥)</span><span>Sampai (&lt;)</span>
-                {jenis === "pita" ? <><span>Poin dari</span><span>Poin s.d.</span></> : <span className="lebar">Nominal (Rp)</span>}
+                {jenis === "pita" ? <><span>Poin dari</span><span>Poin s.d.</span></> : <><span className="lebar">Nominal (Rp)</span><span>Grading</span></>}
                 <span />
               </div>
               {draf.map((r, i) => (
@@ -182,7 +183,12 @@ function Laci({ t, semua, periodeLabel, onTutup, onSimpan }: {
                       <label><input inputMode="decimal" value={r.b} onChange={(e) => ubahBaris(i, "b", e.target.value)} aria-label={`Pita ${i + 1} poin sampai`} /></label>
                     </>
                   ) : (
-                    <label className="lebar"><em className="depan">Rp</em><input inputMode="numeric" value={r.a} onChange={(e) => ubahBaris(i, "a", e.target.value)} aria-label={`Pita ${i + 1} nominal`} /></label>
+                    <>
+                      <label className="lebar"><em className="depan">Rp</em><input inputMode="numeric" value={r.a} onChange={(e) => ubahBaris(i, "a", e.target.value)} aria-label={`Pita ${i + 1} nominal`} /></label>
+                      <label><select value={r.b} onChange={(e) => ubahBaris(i, "b", e.target.value)} aria-label={`Pita ${i + 1} grading cabang`}>
+                        <option value="">Semua</option><option value="large">Large</option><option value="medium">Medium</option><option value="small">Small</option>
+                      </select></label>
+                    </>
                   )}
                   <button type="button" className="ti-hapus" aria-label={`Hapus pita ${i + 1}`} onClick={() => setDraf((d) => d.filter((_, j) => j !== i))}><Ikon nama="trash" ukuran={14} /></button>
                 </div>

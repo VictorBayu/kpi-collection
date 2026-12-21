@@ -90,8 +90,8 @@ export async function duplikasiPeriode(
      SELECT n.id, p.urutan, p.nilai_min, p.nilai_max, p.poin_min, p.poin_max
        ${peta.replace("WHERE", "JOIN indikator_pita p ON p.target_id = s.id WHERE")}`, [dari, ke, pilih]);
   await q(
-    `INSERT INTO indikator_nominal (target_id, urutan, nilai_min, nilai_max, nominal)
-     SELECT n.id, p.urutan, p.nilai_min, p.nilai_max, p.nominal
+    `INSERT INTO indikator_nominal (target_id, urutan, nilai_min, nilai_max, nominal, kelas)
+     SELECT n.id, p.urutan, p.nilai_min, p.nilai_max, p.nominal, p.kelas
        ${peta.replace("WHERE", "JOIN indikator_nominal p ON p.target_id = s.id WHERE")}`, [dari, ke, pilih]);
   await q(
     `INSERT INTO indikator_gerbang (target_id, urutan, label, sumber_id, operator, nilai)
