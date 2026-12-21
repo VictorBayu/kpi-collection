@@ -47,6 +47,8 @@ export const KOLOM: Record<Jenis, Kolom[]> = {
     K("tanggal_invoice", "Tanggal Invoice", ["tanggalinvoice"], "tanggal"),
     K("request_date", "Request Date", ["requestdate"], "tanggal"),
     K("branch", "Branch", ["branch"]),
+    K("reason", "Reason", ["reason"]),
+    K("issue", "Issue", ["issue"]),
   ],
   litigasi: [
     K("agreement_no", "Agreement No", ["agreementno", "nokontrak"], "teks", true),

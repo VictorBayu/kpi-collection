@@ -1,0 +1,27 @@
+import { requireMenu, handler, HttpError } from "@/lib/auth";
+import { auditLog } from "@/lib/db";
+import { periodeSah } from "@/lib/periode-indikator";
+import { periodeBerjalan } from "@/lib/hitung-indikator";
+import { hitungPenyelesaian, muatHasil } from "@/lib/penyelesaian-hitung";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 120;
+
+/** GET ?periode= → rekap per PIC + rincian per kontrak. */
+export const GET = handler(async (req: Request) => {
+  await requireMenu("admin_penyelesaian");
+  const periode = periodeSah(new URL(req.url).searchParams.get("periode")) ?? periodeBerjalan();
+  return Response.json(await muatHasil(periode));
+});
+
+/** POST { periode } → hitung ulang insentif penyelesaian periode itu. */
+export const POST = handler(async (req: Request) => {
+  const s = await requireMenu("admin_penyelesaian");
+  const b = await req.json().catch(() => ({}));
+  const periode = periodeSah(b?.periode);
+  if (!periode) throw new HttpError(400, "Periode tidak sah.");
+  const hasil = await hitungPenyelesaian(periode, s.nik ?? s.sub);
+  await auditLog(s.sub, "penyelesaian.hitung", periode, hasil);
+  return Response.json({ ok: true, hasil, ...(await muatHasil(periode)) });
+});

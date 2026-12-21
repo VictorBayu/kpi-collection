@@ -5778,3 +5778,37 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .pn-chip button{width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:#94a3b8;display:grid;place-items:center;cursor:pointer}
 .pn-chip button:hover{background:#fee2e2;color:#b91c1c}
 .mb{margin-bottom:14px}
+.pn-tab{margin-bottom:16px}
+.pn-hasil{padding:18px 20px}
+.pn-angka.empat{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px}
+@media (max-width:900px){.pn-angka.empat{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pn-tolak{margin-bottom:12px;border:1px solid #eef2f7;border-radius:12px;padding:10px 14px;background:#fcfcfd}
+.pn-tolak summary{cursor:pointer;font-size:13px;font-weight:600;color:#334155}
+.pn-tolak ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.pn-tolak li{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;color:#475569;padding:4px 0;border-top:1px dashed #eef2f7}
+.pn-alat{padding:0 0 12px;border:0}
+.pn-sub{display:block;color:#64748b;font-size:11px;margin-top:2px;font-weight:400}
+.pn-kat{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600}
+.pn-kat.tarik{background:#eef2ff;color:#3730a3}.pn-kat.lunas{background:#ecfdf5;color:#047857}.pn-kat.partial{background:#fff7ed;color:#c2410c}
+.pn-rumus{font-size:12.5px;color:#334155;line-height:1.5}
+.pn-alasan{color:#b91c1c;font-size:12.5px}
+.pn-dalam>td{background:#f8fafc;padding:8px 12px}
+.pn-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+@media (max-width:900px){.pn-form{grid-template-columns:1fr}}
+.pn-isian{display:flex;flex-direction:column;gap:6px;font-size:12.5px;font-weight:600;color:#334155}
+.pn-isian small{font-weight:400;color:#64748b;font-size:11.5px}
+.pn-isian textarea,.pn-isian select{font:inherit;font-weight:400;font-size:13px;border:1px solid #e2e8f0;border-radius:10px;padding:8px 11px;background:#fff}
+.pn-sejajar{display:flex;align-items:center;gap:8px;font-weight:400}
+.pn-sel{position:relative;display:inline-flex;align-items:center}
+.pn-sel input{width:120px;height:32px;border:1px solid #e2e8f0;border-radius:8px;padding:0 26px 0 9px;font:inherit;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;background:#fff}
+.pn-sel input:focus{outline:2px solid rgba(79,70,229,.3);border-color:#a5b4fc}
+.pn-sel em{position:absolute;right:8px;font-style:normal;font-size:11px;color:#94a3b8;pointer-events:none}
+.pn-tarif td{vertical-align:middle}
+.pn-ubah td{background:#fffbeb}
+.pn-skema{margin:0 0 10px;font-size:13px;font-weight:600;color:#0f172a}
+.pn-simpan{position:sticky;bottom:0;display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:16px;padding:12px 16px;
+  background:rgba(255,255,255,.92);backdrop-filter:blur(6px);border:1px solid #eef2f7;border-radius:14px;box-shadow:0 -6px 20px rgba(15,23,42,.05)}
+.pn-simpan .muted{margin-right:auto;font-size:12.5px}
+.pn-simpan-pesan{margin-right:auto;font-size:12.5px}
+.pn-simpan-pesan.good{color:#047857}.pn-simpan-pesan.bad{color:#b91c1c}
+.pn-isian>.pn-sel{align-self:flex-start}

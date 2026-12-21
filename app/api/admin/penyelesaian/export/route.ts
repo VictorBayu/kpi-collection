@@ -1,0 +1,37 @@
+import * as XLSX from "xlsx";
+import { requireMenu, handler } from "@/lib/auth";
+import { periodeSah } from "@/lib/periode-indikator";
+import { periodeBerjalan } from "@/lib/hitung-indikator";
+import { muatHasil } from "@/lib/penyelesaian-hitung";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const nn = (v: any) => (v === null || v === undefined ? "" : Number(v));
+
+export const GET = handler(async (req: Request) => {
+  await requireMenu("admin_penyelesaian");
+  const periode = periodeSah(new URL(req.url).searchParams.get("periode")) ?? periodeBerjalan();
+  const { rekap, rinci } = await muatHasil(periode);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rekap.map((r: any) => ({
+    NIK: r.nik, NAMA: r.nama, JABATAN: r.jabatan ?? "", CABANG: r.cabang ?? "", "KONTRAK DIBAYAR": r.kontrak,
+    TARIK: r.tarik, LUNAS: r.lunas, "TOTAL INSENTIF": Number(r.total),
+  }))), "Rekap per PIC");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rinci.map((r: any) => ({
+    "AGREEMENT NO": r.agreement_no, KATEGORI: r.kategori, SKEMA: r.skema, ANGKE: r.angke === "ge7" ? ">=7" : "1-6",
+    KENDARAAN: r.kendaraan, PRODUK: r.produk, "OVD AWAL": nn(r.ovd_awal), "ANGKE AWAL": nn(r.angke_awal),
+    "NIK PENERIMA": r.nik ?? "", "NAMA PENERIMA": r.nama_karyawan ?? r.nama_collector ?? "", "COLLECTOR RAL": r.nama_collector ?? "",
+    "PENERIMA": r.peran_penerima === "internal_porsi" ? "RAL internal (porsi)" : r.peran_penerima ?? "",
+    "JML PROGRESIF": nn(r.jml_progresif), PITA: r.band ?? "", TARIF: r.tarif_dipakai ?? "",
+    "CASH IN": nn(r.cash_in), OSP: nn(r.osp), "PERSEN": nn(r.persen), MAKS: nn(r.maks), "INSENTIF AWAL": nn(r.insentif_awal),
+    "RASIO PELUNASAN KHUSUS": nn(r.rasio_khusus), "NOMINAL BIAYA": nn(r.nominal_biaya), "FAKTOR BIAYA (%)": nn(r.faktor_biaya),
+    "TAMBAHAN PD": nn(r.tambahan_pd), "COLLECTION SCORE": r.collection_score ?? "", "PORSI (%)": nn(r.porsi),
+    "INSENTIF AKHIR": Number(r.insentif_akhir), BERHAK: r.berhak ? "Ya" : "Tidak", KETERANGAN: r.alasan ?? "",
+  }))), "Rincian per kontrak");
+  const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+  return new Response(buf, { headers: {
+    "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "content-disposition": `attachment; filename="insentif-penyelesaian-${periode.slice(0, 7)}.xlsx"`,
+  } });
+});

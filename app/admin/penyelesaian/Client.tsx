@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Ikon from "@/components/Ikon";
 import JudulHalaman from "@/components/JudulHalaman";
+import HasilPanel from "./HasilPanel";
+import PengaturanPanel from "./PengaturanPanel";
 
 type Unggah = { nama_berkas: string; jumlah_baris: number; diunggah_pada: string; oleh: string | null } | null;
 type Ringkas = {
@@ -110,6 +112,7 @@ function PilihKaryawan({ calon, onPilih, sibuk }: { calon: Calon[]; onPilih: (ni
 
 export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: string; periodeOpsi: { nilai: string; label: string }[] }) {
   const [periode, setPeriode] = useState(periodeAwal);
+  const [tab, setTab] = useState<"data" | "hasil" | "atur">("data");
   const [ringkas, setRingkas] = useState<Ringkas | null>(null);
   const [nama, setNama] = useState<DataNama | null>(null);
   const [sibuk, setSibuk] = useState<string | null>(null);
@@ -203,6 +206,16 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
         }
       />
 
+      <div className="wz-segmen pn-tab" role="tablist" aria-label="Bagian">
+        {([["data", "Data & nama collector"], ["hasil", "Hasil insentif"], ["atur", "Tarif & pengaturan"]] as const).map(([v, l]) => (
+          <button key={v} type="button" role="tab" aria-selected={tab === v} className={tab === v ? "on" : ""} onClick={() => setTab(v)}>{l}</button>
+        ))}
+      </div>
+
+      {tab === "hasil" && <HasilPanel periode={periode} periodeLabel={periodeLabel} />}
+      {tab === "atur" && <PengaturanPanel />}
+
+      {tab === "data" && <>
       {pesan && <div className={`alert ${pesan.nada === "warn" ? "warn" : pesan.nada} mb`} role="status">{pesan.t}</div>}
 
       <div className="pn-grid">
@@ -326,6 +339,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
           </ul>
         )}
       </section>
+      </>}
     </>
   );
 }
