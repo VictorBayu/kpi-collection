@@ -2,6 +2,7 @@ import { requireMenu, handler, HttpError } from "@/lib/auth";
 import { periodeSah, daftarPeriodeIndikator } from "@/lib/periode-indikator";
 import { periodeBerjalan } from "@/lib/hitung-indikator";
 import { q, auditLog } from "@/lib/db";
+import { potretTarget, catatSelisih } from "@/lib/target-indikator-db";
 import { daftarSumber } from "@/lib/sumber";
 import { ujiRumus } from "@/lib/hitung-indikator";
 import { RumusSalah, type Komponen } from "@/lib/rumus";
@@ -345,6 +346,7 @@ export const POST = handler(async (req) => {
   // Pendaftaran ke jabatan+produk, juga diganti utuh. Pita ikut dihapus
   // berantai lewat ON DELETE CASCADE saat baris target-nya dihapus, jadi
   // cukup ditulis ulang di sini seperti komponen di atas.
+  let potretLama: Awaited<ReturnType<typeof potretTarget>> | null = null;
   if (Array.isArray(b.target)) {
     // Pita diperiksa SEBELUM apa pun dihapus: pita yang tumpang tindih
     // (mis. diisi menurun untuk indikator "makin kecil makin baik") membuat
@@ -373,6 +375,8 @@ export const POST = handler(async (req) => {
         if (hi !== null) akhirSebelumnya = hi;
       });
     }
+    // Potret target sebelum ditulis ulang, untuk riwayat Target Indicator.
+    potretLama = await potretTarget(id, periode).catch(() => null);
     await q(`DELETE FROM indikator_target WHERE indikator_id = $1 AND periode = $2::date`, [id, periode]);
     for (const t of b.target) {
       const alias = String(t.alias ?? "").trim().toUpperCase();
@@ -494,6 +498,14 @@ export const POST = handler(async (req) => {
     }
   }
 
+  if (potretLama) {
+    // Riwayat perubahan target (dibaca menu Master > Target Indicator).
+    // Gagal mencatat tidak boleh menggagalkan simpanan indikatornya.
+    try {
+      const potretBaru = await potretTarget(id, periode);
+      await catatSelisih(id, nama, periode, potretLama, potretBaru, admin.nik ?? admin.sub);
+    } catch { /* abaikan */ }
+  }
   await auditLog(admin.sub, "indikator.simpan", nama, { id, komponen: komponen.length });
   return Response.json({ ok: true, id });
 });

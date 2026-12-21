@@ -5631,3 +5631,97 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .dg-catatan{display:flex;align-items:center;gap:7px;margin:0;font-size:12.5px;color:#64748b}
 .dg-nama-kuadran{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .dg-aksi{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
+/* ---------- Master > Target Indicator ---------- */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+.km-grid.empat{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1100px){.km-grid.empat{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ti-periode select,.ti-alat select{height:36px;padding:0 30px 0 12px;border-radius:10px;border:1px solid #e2e8f0;background:#fff;font:inherit;font-size:13px;color:#0f172a}
+.ti-periode select:focus,.ti-alat select:focus{outline:2px solid rgba(79,70,229,.35);outline-offset:1px}
+.ti-peringatan{display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:13px}
+.ti-kartu{padding:0;overflow:hidden}
+.ti-alat{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #eef2f7}
+.ti-alat .ti-kanan{margin-left:auto}
+.ti-scroll{max-height:68vh}
+.ti-tbl td{vertical-align:middle}
+.ti-grup td{background:#f8fafc;font-weight:600;color:#0f172a}
+.ti-redup{opacity:.5}
+.ti-waktu{white-space:nowrap;font-size:12.5px;color:#334155}
+.ti-waktu small,.ti-sumber{display:block;color:#64748b;font-size:11px;margin-top:2px}
+/* tangga KPI 1–5 */
+.ti-tangga{display:inline-grid;grid-template-columns:repeat(5,minmax(62px,auto));border:1px solid #e2e8f0;border-radius:10px;overflow:hidden}
+.ti-anak{display:flex;flex-direction:column;align-items:center;padding:4px 10px;gap:1px;background:#fff}
+.ti-anak+.ti-anak{border-left:1px solid #eef2f7}
+.ti-anak i{font-style:normal;font-size:10px;font-weight:600;color:#64748b;letter-spacing:.02em}
+.ti-anak b{font-size:13px;color:#0f172a}
+.ti-anak.acuan{background:#eef2ff}.ti-anak.acuan i{color:#4338ca}.ti-anak.acuan b{color:#3730a3}
+.ti-rupiah{display:inline-flex;flex-wrap:wrap;gap:6px}
+.ti-rupiah span{display:inline-flex;flex-direction:column;padding:4px 10px;border:1px solid #e2e8f0;border-radius:10px;background:#fff}
+.ti-rupiah i{font-style:normal;font-size:10.5px;color:#64748b}
+.ti-rupiah b{font-size:12.5px;color:#047857}
+.ti-tier{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#f1f5f9;color:#475569;font-size:12px;font-weight:600}
+.ti-halaman{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px;border-top:1px solid #eef2f7}
+.ti-diff{display:flex;flex-wrap:wrap;gap:6px}
+.ti-diff span{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:8px;background:#f8fafc;border:1px solid #eef2f7;font-size:12px}
+.ti-diff i{font-style:normal;color:#64748b;font-size:11px;font-weight:600}
+.ti-diff s{color:#94a3b8}
+.ti-diff b{color:#3730a3}
+/* laci (sheet samping) */
+.ti-latar{position:fixed;inset:0;z-index:80;background:rgba(15,23,42,.32);backdrop-filter:blur(2px);display:flex;justify-content:flex-end;animation:tiLatar .18s ease-out}
+.ti-laci{width:min(640px,100%);height:100%;background:#fff;display:flex;flex-direction:column;box-shadow:-18px 0 48px rgba(15,23,42,.18);animation:tiMasuk .24s cubic-bezier(.2,.8,.2,1)}
+@keyframes tiLatar{from{opacity:0}to{opacity:1}}
+@keyframes tiMasuk{from{transform:translateX(32px);opacity:.4}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.ti-latar,.ti-laci{animation:none}}
+.ti-laci-kepala{display:flex;justify-content:space-between;gap:16px;padding:20px 24px 16px;border-bottom:1px solid #eef2f7}
+.ti-laci-kepala h2{margin:4px 0 2px;font-size:19px;letter-spacing:-.01em;color:#0f172a}
+.ti-laci-kepala p{margin:0;color:#475569;font-size:13px}
+.ti-eyebrow{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#4f46e5}
+.ti-tutup{width:34px;height:34px;flex:none;border-radius:50%;border:0;background:#f1f5f9;color:#334155;display:grid;place-items:center;cursor:pointer;transform:rotate(45deg)}
+.ti-tutup:hover{background:#e2e8f0}
+.ti-laci-isi{flex:1;overflow:auto;padding:18px 24px;display:flex;flex-direction:column;gap:18px}
+.ti-blok{display:flex;flex-direction:column;gap:10px}
+.ti-blok-kepala{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.ti-blok-kepala h3{margin:0;font-size:14px;color:#0f172a}
+.ti-blok-kepala .muted{font-size:12px}
+.ti-pita-tabel{display:flex;flex-direction:column;gap:6px}
+.ti-pita-baris{display:grid;grid-template-columns:1fr 1fr 82px 82px 34px;gap:8px;align-items:center}
+.ti-pita-baris:has(.lebar){grid-template-columns:1fr 1fr 1.4fr 34px}
+.ti-pita-baris.kepala span{font-size:11px;font-weight:600;color:#64748b;padding-left:2px}
+.ti-pita-baris label{position:relative;display:flex;align-items:center}
+.ti-pita-baris input{width:100%;height:36px;border:1px solid #e2e8f0;border-radius:9px;padding:0 10px;font:inherit;font-size:13.5px;font-variant-numeric:tabular-nums;color:#0f172a;background:#fff}
+.ti-pita-baris input:focus{outline:2px solid rgba(79,70,229,.3);outline-offset:0;border-color:#a5b4fc}
+.ti-pita-baris em{position:absolute;right:10px;font-style:normal;font-size:12px;color:#94a3b8;pointer-events:none}
+.ti-pita-baris em.depan{left:10px;right:auto}
+.ti-pita-baris label.lebar input{padding-left:32px}
+.ti-hapus{width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:#94a3b8;display:grid;place-items:center;cursor:pointer}
+.ti-hapus:hover{background:#fef2f2;color:#b91c1c}
+.ti-tambah{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;border:1px dashed #c7d2fe;background:#f5f7ff;color:#4338ca;border-radius:9px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.ti-galat{display:flex;align-items:flex-start;gap:7px;padding:9px 12px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12.5px;line-height:1.45}
+.ti-pratinjau{width:100%;height:auto;border:1px solid #eef2f7;border-radius:12px;background:#fcfcfd}
+.ti-pratinjau text{font-size:10px;fill:#64748b;font-family:inherit}
+.ti-pratinjau .kisi{stroke:#eef2f7}.ti-pratinjau .garis3{stroke:#c7d2fe;stroke-dasharray:4 3}
+.ti-pratinjau .lama{fill:none;stroke:#94a3b8;stroke-width:2;stroke-dasharray:5 4}
+.ti-pratinjau .baru{fill:none;stroke:#4f46e5;stroke-width:2.5;stroke-linecap:round}
+.ti-legenda{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#64748b}
+.ti-legenda i{width:16px;height:0;border-top:2px dashed #94a3b8}.ti-legenda i.baru{border-top:2.5px solid #4f46e5;margin-left:6px}
+.ti-banding{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.ti-banding span{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;border-radius:10px;background:#f8fafc;border:1px solid #eef2f7;font-size:12.5px}
+.ti-banding span.beda{background:#eef2ff;border-color:#c7d2fe}
+.ti-banding i{font-style:normal;font-size:10.5px;font-weight:600;color:#64748b}
+.ti-banding s{color:#94a3b8;font-size:11px}.ti-banding b{color:#0f172a;font-variant-numeric:tabular-nums}
+.ti-tautan{border:0;background:none;color:#4338ca;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:4px 0}
+.ti-ikut{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px}
+.ti-ikut label{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:10px;font-size:13px;cursor:pointer;min-height:36px}
+.ti-ikut label.on{border-color:#a5b4fc;background:#f5f7ff}
+.ti-ikut input{accent-color:#4f46e5}
+.ti-ikut em{margin-left:auto;font-style:normal;font-size:10.5px;color:#64748b}
+.ti-ikut em.sama{color:#047857;font-weight:600}
+.ti-alasan{width:100%;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;font:inherit;font-size:13.5px;resize:vertical}
+.ti-alasan:focus{outline:2px solid rgba(79,70,229,.3);border-color:#a5b4fc}
+.ti-cek{display:flex;align-items:flex-start;gap:9px;font-size:13px;color:#0f172a;cursor:pointer}
+.ti-cek input{margin-top:3px;accent-color:#4f46e5}
+.ti-cek small{display:block;color:#64748b;font-size:11.5px;margin-top:2px}
+.ti-laci-kaki{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px;padding:14px 24px;border-top:1px solid #eef2f7;background:#fcfcfd}
+.ti-laci-kaki .ti-galat{flex-basis:100%}
+.ti-laci-kaki .muted{margin-right:auto;font-size:12.5px}
+.ti-alat select{width:auto;min-width:170px;max-width:240px}
+.ti-alat .kotak-cari,.ti-alat>div:not(.wz-segmen){flex:0 1 auto}

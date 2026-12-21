@@ -72,6 +72,7 @@ export const MENU: Menu[] = [
   { kode: "admin_kebijakan",    label: "Pengaturan Kebijakan", href: "/admin/kebijakan",   grup: "Master", ikon: "shield" },
   { kode: "admin_diagram",      label: "Pengaturan Diagram",   href: "/admin/diagram",     grup: "Master", ikon: "chart" },
   { kode: "admin_target_tier",  label: "Target Tier",         href: "/admin/target-tier",  grup: "Master", ikon: "target" },
+  { kode: "admin_target_indikator", label: "Target Indicator", href: "/admin/target-indikator", grup: "Master", ikon: "target" },
   { kode: "admin_cabang",       label: "Master Cabang API",   href: "/admin/cabang",       grup: "Master", ikon: "server" },
   { kode: "admin_pengguna",     label: "Pengguna & Akses",    href: "/admin/pengguna",     grup: "Master", ikon: "userCog" },
   { kode: "admin_peran",        label: "Peran & Hak Akses",   href: "/admin/peran",        grup: "Master", ikon: "shield" },
