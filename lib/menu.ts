@@ -57,6 +57,7 @@ export const MENU: Menu[] = [
   { kode: "admin_turunan",   label: "Kolom Turunan",        href: "/admin/turunan",     grup: "Data & indikator", ikon: "branch" },
   { kode: "admin_param_tabel", label: "Tabel Parameter",    href: "/admin/param-tabel", grup: "Data & indikator", ikon: "table" },
   { kode: "admin_pendukung", label: "Data Pendukung",       href: "/admin/pendukung",   grup: "Data & indikator", ikon: "file" },
+  { kode: "admin_penyelesaian", label: "Data Penyelesaian", href: "/admin/penyelesaian", grup: "Data & indikator", ikon: "upload" },
   { kode: "admin_sampel",    label: "Sample Data API",      href: "/admin/sampel-data", grup: "Data & indikator", ikon: "code" },
   { kode: "admin_riwayat",   label: "Riwayat impor Excel",  href: "/admin/riwayat",     grup: "Data & indikator", ikon: "history" },
   { kode: "admin_arsip_mentah", label: "Rekon Data EOM", href: "/admin/arsip-mentah", grup: "Data & indikator", ikon: "sheet" },

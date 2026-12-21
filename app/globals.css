@@ -5732,3 +5732,49 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .ti-pita-baris select{width:100%;height:36px;border:1px solid #e2e8f0;border-radius:9px;padding:0 8px;font:inherit;font-size:13px;background:#fff}
 .ti-rupiah span.berkelas i em{font-style:normal;font-weight:700;margin-right:4px;color:#4338ca}
 .rp-kelas{display:inline-block;margin-right:6px;padding:0 6px;border-radius:6px;background:#eef2ff;color:#4338ca;font-size:10.5px;font-weight:700}
+/* ---------- Data Penyelesaian ---------- */
+.pn-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media (max-width:1100px){.pn-grid{grid-template-columns:1fr}}
+.pn-kartu{display:flex;flex-direction:column;gap:14px;padding:18px 20px}
+.pn-kartu.kosong{border-style:dashed}
+.pn-kartu>.btn{align-self:flex-start}
+.pn-kartu-kepala{display:flex;gap:12px;align-items:flex-start}
+.pn-kartu-kepala h3{margin:0 0 4px;font-size:16px;color:#0f172a}
+.pn-ikon{width:36px;height:36px;border-radius:10px;background:#eef2ff;color:#4338ca;display:grid;place-items:center;flex:none}
+.pn-aturan{margin:0;font-size:12.5px;line-height:1.5;color:#334155}
+.pn-aturan .muted{font-size:11.5px}
+.pn-angka{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.pn-angka div{background:#f8fafc;border:1px solid #eef2f7;border-radius:10px;padding:8px 10px;min-width:0}
+.pn-angka div.utama{background:#eef2ff;border-color:#c7d2fe}
+.pn-angka dt{font-size:10.5px;color:#64748b;font-weight:600}
+.pn-angka dd{margin:2px 0 0;font-size:13.5px;font-weight:600;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pn-berkas{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;color:#334155;min-width:0}
+.pn-berkas span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pn-berkas small{margin-left:auto;color:#64748b;white-space:nowrap}
+.pn-kosong{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px;color:#94a3b8;font-size:12.5px;border-radius:12px;background:#fcfcfd}
+.pn-catatan{margin:10px 2px 0;font-size:12px;color:#64748b}
+.pn-nama,.pn-eks{padding:18px 20px}
+.pn-nama-kepala{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.pn-nama-kepala h3{margin:0 0 4px;font-size:16px}
+.pn-nama-kepala p{margin:0;font-size:12.5px;max-width:720px}
+.pn-notif{display:flex;gap:10px;align-items:flex-start;padding:11px 14px;border-radius:12px;font-size:13px;margin-bottom:12px;line-height:1.5}
+.pn-notif.warn{background:#fffbeb;border:1px solid #fde68a;color:#92400e}
+.pn-notif.good{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46}
+.pn-kosong-teks{margin:0;color:#64748b;font-size:13px}
+.pn-scroll{max-height:60vh}
+.pn-aksi{white-space:nowrap}.pn-aksi .btn+.btn{margin-left:6px}
+.pn-pilih{position:relative;min-width:280px}
+.pn-pilih input{width:100%;height:34px;border:1px solid #e2e8f0;border-radius:9px;padding:0 10px;font:inherit;font-size:13px}
+.pn-pilih input:focus{outline:2px solid rgba(79,70,229,.3);border-color:#a5b4fc}
+.pn-pilih ul{list-style:none;margin:6px 0 0;padding:4px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;max-height:220px;overflow:auto;box-shadow:0 8px 24px rgba(15,23,42,.08)}
+.pn-pilih li button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;text-align:left;border:0;background:none;padding:7px 9px;border-radius:8px;cursor:pointer;font:inherit}
+.pn-pilih li button:hover{background:#eef2ff}
+.pn-pilih li b{font-size:13px;color:#0f172a}
+.pn-pilih li span{font-size:11.5px;color:#64748b}
+.pn-tempel{display:flex;gap:10px;align-items:flex-start;margin-bottom:12px}
+.pn-tempel textarea{flex:1;border:1px solid #e2e8f0;border-radius:10px;padding:9px 12px;font:inherit;font-size:13px;resize:vertical}
+.pn-chip{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.pn-chip li{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 11px;border-radius:999px;background:#f1f5f9;font-size:12.5px;color:#334155}
+.pn-chip button{width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:#94a3b8;display:grid;place-items:center;cursor:pointer}
+.pn-chip button:hover{background:#fee2e2;color:#b91c1c}
+.mb{margin-bottom:14px}
