@@ -56,6 +56,36 @@ export type HasilTarik = {
 
 type Baris = Record<string, any>;
 
+/**
+ * Tujuan penarikan. LOC biasa dan LOC khusus WO memakai API yang sama
+ * (WO cukup menambah show_wo_only=true) dan mapping kolom yang sama, tapi
+ * ditulis ke tabel terpisah supaya kontrak WO tidak tercampur ke perhitungan
+ * KPI kontrak aktif.
+ */
+export type Tujuan = "loc" | "wo";
+const TABEL: Record<Tujuan, { utama: string; staging: string; status: string; param: string }> = {
+  loc: { utama: "data_mentah", staging: "data_mentah_staging", status: "tarik_status", param: "" },
+  wo: { utama: "data_mentah_wo", staging: "data_mentah_wo_staging", status: "tarik_status_wo", param: "&show_wo_only=true" },
+};
+
+/**
+ * Kolom kustom (CRUD Kolom API / Kolom Turunan) hanya ditambahkan ke
+ * data_mentah. Sebelum menarik WO, kolom yang belum ada di tabel WO
+ * disalin supaya INSERT tidak gagal.
+ */
+export async function sinkronKolomWo() {
+  const kurang = await q<{ tabel: string; kolom: string; tipe: string }>(
+    `SELECT t.tabel, c.column_name AS kolom, format_type(a.atttypid, a.atttypmod) AS tipe
+       FROM information_schema.columns c
+       JOIN pg_attribute a ON a.attrelid = 'data_mentah'::regclass AND a.attname = c.column_name
+       CROSS JOIN (VALUES ('data_mentah_wo'), ('data_mentah_wo_staging')) t(tabel)
+      WHERE c.table_name = 'data_mentah' AND c.is_generated = 'NEVER'
+        AND NOT EXISTS (SELECT 1 FROM information_schema.columns w
+                         WHERE w.table_name = t.tabel AND w.column_name = c.column_name)`);
+  for (const k of kurang) await q(`ALTER TABLE ${k.tabel} ADD COLUMN IF NOT EXISTS "${k.kolom}" ${k.tipe}`);
+  return kurang.length;
+}
+
 const tidur = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Tanggal hari ini di zona Jakarta — bukan UTC, yang bisa mundur sehari. */
@@ -97,9 +127,9 @@ const tanggal = (v: any): string | null => {
  * membatalkan seluruh tarikan 57 cabang. Karena itu tiap permintaan diberi
  * kesempatan beberapa kali sebelum menyerah.
  */
-async function ambilHalaman(branchId: string, tanggalLoc: string, page: number) {
+async function ambilHalaman(branchId: string, tanggalLoc: string, page: number, tujuan: Tujuan = "loc") {
   const url = `${ASAL}?page=${page}&page_size=${UKURAN_HALAMAN}` +
-    `&TanggalLoc=${encodeURIComponent(tanggalLoc)}&BranchID=${encodeURIComponent(branchId)}`;
+    `&TanggalLoc=${encodeURIComponent(tanggalLoc)}&BranchID=${encodeURIComponent(branchId)}${TABEL[tujuan].param}`;
 
   let galatTerakhir: unknown = null;
   for (let coba = 0; coba <= COBA_ULANG; coba++) {
@@ -196,13 +226,13 @@ function bacaRespons(j: any): {
  * daripada penarikan yang batal terang-terangan — angkanya tetap tampil di
  * dasbor, hanya saja salah, dan tidak ada yang curiga.
  */
-async function ambilCabang(branchId: string, tanggalLoc: string): Promise<Baris[]> {
-  const pertama = await ambilHalaman(branchId, tanggalLoc, 1);
+async function ambilCabang(branchId: string, tanggalLoc: string, tujuan: Tujuan = "loc"): Promise<Baris[]> {
+  const pertama = await ambilHalaman(branchId, tanggalLoc, 1, tujuan);
   const { baris, totalHalaman, totalBaris } = bacaRespons(pertama);
   const semua = [...baris];
 
   for (let p = 2; p <= totalHalaman; p++) {
-    const j = await ambilHalaman(branchId, tanggalLoc, p);
+    const j = await ambilHalaman(branchId, tanggalLoc, p, tujuan);
     const isi = bacaRespons(j).baris;
     semua.push(...isi);
 
@@ -451,7 +481,7 @@ const BARIS_PER_INSERT = 100;
  */
 async function sisipkan(
   baris: Baris[], branchId: string,
-  kustom: KolomKustom[] = [], indeksInti?: number[],
+  kustom: KolomKustom[] = [], indeksInti?: number[], staging = "data_mentah_staging",
 ) {
   if (!baris.length) return 0;
 
@@ -478,7 +508,7 @@ async function sisipkan(
     }
 
     await q(
-      `INSERT INTO data_mentah_staging (${semuaKolom.join(",")}) VALUES ${tuple.join(",")}`,
+      `INSERT INTO ${staging} (${semuaKolom.join(",")}) VALUES ${tuple.join(",")}`,
       params,
     );
     total += grup.length;
@@ -502,9 +532,12 @@ function rombongan<T>(arr: T[], n: number): T[][] {
  */
 export async function tarikSemua(
   dipicuOleh: "cron" | "manual" = "cron",
+  tujuan: Tujuan = "loc",
 ): Promise<HasilTarik> {
   const mulai = Date.now();
   const tanggalLoc = tanggalHariIni();
+  const T = TABEL[tujuan];
+  if (tujuan === "wo") await sinkronKolomWo();
 
   const cabang = await q<{ branch_id: string }>(
     `SELECT branch_id FROM cabang_api WHERE aktif ORDER BY branch_id`);
@@ -515,14 +548,14 @@ export async function tarikSemua(
   const indeksInti = await indeksKolomInti();
 
   const [riwayat] = await q<{ id: number }>(
-    `INSERT INTO tarik_status (tanggal_loc, cabang_diminta, dipicu_oleh)
+    `INSERT INTO ${T.status} (tanggal_loc, cabang_diminta, dipicu_oleh)
      VALUES ($1,$2,$3) RETURNING id`,
     [tanggalLoc, cabang.length, dipicuOleh]);
 
   const selesaikan = async (h: Omit<HasilTarik, "durasiMs">) => {
     const durasiMs = Date.now() - mulai;
     await q(
-      `UPDATE tarik_status
+      `UPDATE ${T.status}
           SET selesai=now(), berhasil=$2, cabang_sukses=$3, cabang_gagal=$4,
               jumlah_baris=$5, durasi_ms=$6, pesan=$7
         WHERE id=$1`,
@@ -538,9 +571,9 @@ export async function tarikSemua(
     // tarikan masih berjalan; selebihnya cukup dibuang tanpa ditanya,
     // karena tabel ini catatan operasional, bukan data yang perlu diaudit.
     await q(
-      `DELETE FROM tarik_status
+      `DELETE FROM ${T.status}
         WHERE id NOT IN (
-          SELECT id FROM tarik_status ORDER BY mulai DESC LIMIT $1)`,
+          SELECT id FROM ${T.status} ORDER BY mulai DESC LIMIT $1)`,
       [SIMPAN_RIWAYAT]);
 
     return { ...h, durasiMs };
@@ -555,7 +588,7 @@ export async function tarikSemua(
   }
 
   try {
-    await q(`TRUNCATE data_mentah_staging`);
+    await q(`TRUNCATE ${T.staging}`);
 
     let jumlahBaris = 0;
     let sukses = 0;
@@ -574,8 +607,8 @@ export async function tarikSemua(
       // harus dibatalkan, jadi tidak ada gunanya menunggu sisanya.
       const hasil = await Promise.all(
         grup.map(async (bid) => {
-          const baris = await ambilCabang(bid, tanggalLoc);
-          return sisipkan(baris, bid, kustom, indeksInti);
+          const baris = await ambilCabang(bid, tanggalLoc, tujuan);
+          return sisipkan(baris, bid, kustom, indeksInti, T.staging);
         }),
       );
       jumlahBaris += hasil.reduce((a, b) => a + b, 0);
@@ -600,9 +633,9 @@ export async function tarikSemua(
     const kolomPindah = [...indeksInti.map((i) => KOLOM[i]),
                          ...kustom.map((k) => k.kolom), "ditarik_pada"].join(",");
     await sql.transaction([
-      sql`TRUNCATE data_mentah`,
-      sql(`INSERT INTO data_mentah (${kolomPindah}) SELECT ${kolomPindah} FROM data_mentah_staging`),
-      sql`TRUNCATE data_mentah_staging`,
+      sql(`TRUNCATE ${T.utama}`),
+      sql(`INSERT INTO ${T.utama} (${kolomPindah}) SELECT ${kolomPindah} FROM ${T.staging}`),
+      sql(`TRUNCATE ${T.staging}`),
     ]);
 
     return selesaikan({
@@ -611,7 +644,7 @@ export async function tarikSemua(
     });
   } catch (e) {
     // Staging dibuang; data resmi tidak pernah tersentuh sejak awal.
-    try { await q(`TRUNCATE data_mentah_staging`); } catch { /* diabaikan */ }
+    try { await q(`TRUNCATE ${T.staging}`); } catch { /* diabaikan */ }
 
     const pesan = e instanceof Error ? e.message : String(e);
     const cocok = pesan.match(/Cabang (\S+)/);

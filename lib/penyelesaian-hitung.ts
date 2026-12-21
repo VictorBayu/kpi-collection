@@ -70,13 +70,28 @@ export async function hitungPenyelesaian(periode: string, oleh?: string): Promis
   const sumber = await sumberUntukPeriode(periode);
   const params: unknown[] = [];
   const dariSql = sumber.ekspresiDari(params);
-  const loc = await q<any>(
+  const loc: any[] = await q<any>(
     `SELECT norm_agreement(agreement_no::text) AS ag, product, od_movement, contract_status_hari,
             ovd_awal_bulan, angke_awal_bulan, NULLIF(cash_in::text, '')::numeric AS cash_in,
             outstanding_principal, collectionscore, tipe_lunas, status_wo_awal
        FROM ${dariSql} d
       WHERE od_movement IN ('Tarik', 'Lunas')`, params);
   if (!loc.length) catatan.push("Tidak ada kontrak Tarik/Lunas di data LOC periode ini.");
+
+  // Kontrak WO dari LOC khusus WO (tab WO di Data API) → skema D. Hanya untuk
+  // periode yang memakai data hidup; arsip EOM belum memuat WO.
+  if (!sumber.arsip) {
+    const wo = await q<any>(
+      `SELECT norm_agreement(agreement_no::text) AS ag, product, od_movement, contract_status_hari,
+              ovd_awal_bulan, angke_awal_bulan, NULLIF(cash_in::text, '')::numeric AS cash_in,
+              outstanding_principal, collectionscore, tipe_lunas, COALESCE(status_wo_awal, 'WO') AS status_wo_awal
+         FROM data_mentah_wo WHERE od_movement IN ('Tarik', 'Lunas')`).catch(() => []);
+    const [{ ada }] = await q<any>(`SELECT EXISTS (SELECT 1 FROM data_mentah_wo) AS ada`).catch(() => [{ ada: false }]);
+    if (!ada) catatan.push("Data LOC WO belum ditarik (Data API › WO) — skema D belum terhitung.");
+    else if (!wo.length) catatan.push("LOC WO tidak memuat OD Movement Tarik/Lunas — periksa isi kolom OD Movement di tab WO.");
+    const sudah = new Set(wo.map((w: any) => w.ag));
+    loc.splice(0, loc.length, ...loc.filter((d: any) => !sudah.has(d.ag)), ...wo);
+  }
 
   // 2. Data unggahan aktif periode ini.
   const unggah = async (j: string) => (await q<any>(`SELECT id FROM penyelesaian_unggah WHERE jenis = $1 AND periode = $2::date AND aktif`, [j, periode]))[0]?.id ?? null;
