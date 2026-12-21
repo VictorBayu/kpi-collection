@@ -164,6 +164,16 @@ export async function rincianInsentif(periode: string) {
             COALESCE(SUM(nominal) FILTER (WHERE nominal_dasar IS NULL), 0) AS tanpa_rincian,
             COUNT(*) FILTER (WHERE nominal > 0)::int      AS penerima
        FROM v_insentif_aktif WHERE periode = $1`, [periode]);
+  // Insentif penyelesaian (Tarik & Lunas) dari menu Data Penyelesaian: hasil
+  // hitung per kontrak yang berhak. Penerima digabung tanpa menghitung dua kali.
+  const [p] = await q<any>(
+    `WITH ps AS (SELECT nik, SUM(insentif_akhir) AS n FROM penyelesaian_hasil
+                  WHERE periode = $1::date AND berhak AND insentif_akhir > 0 AND nik IS NOT NULL GROUP BY nik)
+     SELECT COALESCE((SELECT SUM(n) FROM ps), 0) AS penyelesaian,
+            (SELECT COUNT(*) FROM ps)::int AS penerima_penyelesaian,
+            (SELECT COUNT(*)::int FROM (SELECT nik FROM v_insentif_aktif WHERE periode = $1 AND nominal > 0
+                                        UNION SELECT nik FROM ps) u) AS penerima_gabung,
+            (SELECT MAX(dihitung_pada) FROM penyelesaian_hasil WHERE periode = $1::date) AS dihitung`, [periode]).catch(() => [null]);
 
   return {
     total: Number(r?.total ?? 0),
@@ -172,6 +182,10 @@ export async function rincianInsentif(periode: string) {
     penalty: Number(r?.penalty ?? 0),
     tanpaRincian: Number(r?.tanpa_rincian ?? 0),
     penerima: r?.penerima ?? 0,
+    penyelesaian: Number(p?.penyelesaian ?? 0),
+    penerimaPenyelesaian: p?.penerima_penyelesaian ?? 0,
+    penerimaGabung: p?.penerima_gabung ?? r?.penerima ?? 0,
+    penyelesaianDihitung: p?.dihitung ?? null,
   };
 }
 

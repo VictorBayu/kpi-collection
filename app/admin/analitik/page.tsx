@@ -145,10 +145,17 @@ export default async function Page({
             </div>
           </div>
           <div className="an-rincian">
-            <div className="an-pos">
-              <span><Ikon nama="wallet" ukuran={15} />Insentif reguler</span>
+            {/* Insentif: Reguler masuk hitungan. Penyelesaian (Tarik & Lunas) masih
+                estimasi dari menu Data Penyelesaian — tampil sebagai informasi, belum
+                dijumlahkan ke Dibayarkan sampai divalidasi. */}
+            <div className="an-pos an-pos-gabung">
+              <span><Ikon nama="wallet" ukuran={15} />Insentif</span>
               <b className="num">{rp(rincian.dasar)}</b>
-              <small>Pencapaian pokok</small>
+              <ul className="an-turunan">
+                <li><span>Reguler</span><b className="num">{rp(rincian.dasar)}</b></li>
+                <li className="estimasi" title="Hasil hitung Data Penyelesaian — belum divalidasi, belum masuk total dibayarkan">
+                  <span>Penyelesaian <em>estimasi</em></span><b className="num">{rp(rincian.penyelesaian)}</b></li>
+              </ul>
             </div>
             <span className="an-tanda" aria-hidden>+</span>
             <div className="an-pos naik">
@@ -166,7 +173,7 @@ export default async function Page({
             <div className="an-pos total">
               <span><Ikon nama="checkCircle" ukuran={15} />Dibayarkan</span>
               <b className="num">{rp(rincian.total)}</b>
-              <small>{rincian.penerima.toLocaleString("id-ID")} penerima · net</small>
+              <small>{rincian.penerima.toLocaleString("id-ID")} penerima · net{rincian.penyelesaian > 0 ? " · belum termasuk penyelesaian" : ""}</small>
             </div>
           </div>
           {rincian.tanpaRincian > 0 && (

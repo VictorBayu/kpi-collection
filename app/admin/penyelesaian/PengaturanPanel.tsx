@@ -8,20 +8,64 @@ type Setting = {
   reason_tidak_dihitung: string[]; reason_gugur: string[]; litigasi_sebagai_biaya: string;
   ovd_biaya_min: number; status_lunas: string[]; tipe_lunas_khusus: string[];
 };
-type Tarif = { id: number; skema: string; kategori: string; angke: string | null; kendaraan: string; batas_min: number | null; batas_max: number | null; rasio: string | null; persen: number | null; maks: number | null; nominal: number | null };
-type Faktor = { id: number; kendaraan: string; biaya_min: number | null; biaya_max: number | null; faktor: number };
+type Tarif = { id: number; skema: string; kategori: string; angke: string | null; kendaraan: string; batas_min: number | null; batas_max: number | null; rasio: string | null; persen: number | null; maks: number | null; nominal: number | null; urutan: number };
+type Faktor = { id: number; kendaraan: string; biaya_min: number | null; biaya_max: number | null; faktor: number; urutan: number };
 
-const SKEMA: Record<string, string> = { B: "B · Kontrak aktif overdue 0–30", C: "C · Kontrak aktif overdue ≥ 31", D: "D · Kontrak WO" };
-const RASIO: Record<string, string> = { gt_osp: "> OSP", ge50: "≥ 50% OSP", lt50: "< 50% OSP" };
-const jt = (v: number | null) => (v === null ? null : v >= 1e6 ? `${(v / 1e6).toLocaleString("id-ID")} jt` : v.toLocaleString("id-ID"));
-const batas = (t: Tarif) => {
-  if (t.skema === "D") return t.batas_min === null ? `< ${jt(t.batas_max)}` : `≥ ${jt(t.batas_min)}`;
-  return t.batas_max === null ? `> ${(t.batas_min ?? 1) - 1}` : t.batas_min === t.batas_max ? `${t.batas_min}` : `${t.batas_min}–${t.batas_max}`;
+const SKEMA: Record<string, { judul: string; ket: string }> = {
+  B: { judul: "Overdue 0–30", ket: "Kontrak aktif · tagihan turun 1 dan overdue SA 1–30" },
+  C: { judul: "Overdue ≥ 31", ket: "Kontrak aktif · overdue SA 31 ke atas" },
+  D: { judul: "WO", ket: "Kontrak write-off · dari data LOC WO" },
 };
-const Angka = ({ v, onUbah, label, akhiran }: { v: number | null; onUbah: (n: number | null) => void; label: string; akhiran?: string }) => (
-  <span className="pn-sel"><input inputMode="decimal" aria-label={label} value={v ?? ""} placeholder="—"
-    onChange={(e) => onUbah(e.target.value === "" ? null : Number(e.target.value.replace(/\./g, "").replace(",", ".")))} />{akhiran && <em>{akhiran}</em>}</span>
-);
+const RASIO: Record<string, string> = { gt_osp: "> OSP", ge50: "≥ 50% OSP", lt50: "< 50% OSP" };
+const fRp = (v: number | null) => (v === null ? "" : Math.round(v).toLocaleString("id-ID"));
+const jt = (v: number | null) => (v === null ? "" : `${(v / 1e6).toLocaleString("id-ID")} jt`);
+const jmlCtr = (t?: Tarif) => (!t ? "" : t.batas_max === null ? `> ${(t.batas_min ?? 1) - 1}` : t.batas_min === t.batas_max ? `${t.batas_min}` : `${t.batas_min}–${t.batas_max}`);
+const recov = (t?: Tarif) => (!t ? "" : t.batas_min === null ? `< ${jt(t.batas_max)}` : `≥ ${jt(t.batas_min)}`);
+
+/** Isian angka: rupiah tampil dengan pemisah ribuan; persen/hari polos. */
+function Isian({ v, onUbah, label, jenis = "rp", lebar }: { v: number | null; onUbah: (n: number | null) => void; label: string; jenis?: "rp" | "persen" | "hari" | "angka"; lebar?: number }) {
+  const [fokus, setFokus] = useState(false);
+  const tampil = v === null ? "" : jenis === "rp" && !fokus ? fRp(v) : String(v).replace(".", ",");
+  return (
+    <span className={"ts-isian " + jenis} style={lebar ? { width: lebar } : undefined}>
+      {jenis === "rp" && <em className="depan">Rp</em>}
+      <input inputMode="decimal" aria-label={label} value={tampil} placeholder="—"
+        onFocus={() => setFokus(true)} onBlur={() => setFokus(false)}
+        onChange={(e) => {
+          const t = e.target.value.trim();
+          if (t === "") return onUbah(null);
+          const x = jenis === "rp" ? Number(t.replace(/[^\d]/g, "")) : Number(t.replace(/\./g, "").replace(",", "."));
+          if (Number.isFinite(x)) onUbah(x);
+        }} />
+      {jenis === "persen" && <em>%</em>}{jenis === "hari" && <em>hari</em>}
+    </span>
+  );
+}
+
+/** Daftar nilai sebagai chip: tambah dengan Enter, hapus dengan ×. */
+function Chip({ nilai, onUbah, label, nada, saran }: { nilai: string[]; onUbah: (v: string[]) => void; label: string; nada: "netral" | "good" | "bad"; saran?: string }) {
+  const [teks, setTeks] = useState("");
+  const tambah = () => { const t = teks.trim(); if (t && !nilai.some((x) => x.toLowerCase() === t.toLowerCase())) onUbah([...nilai, t]); setTeks(""); };
+  return (
+    <div className={"ts-chip " + nada}>
+      {nilai.map((x) => (
+        <span key={x}>{x}<button type="button" aria-label={`Hapus ${x} dari ${label}`} onClick={() => onUbah(nilai.filter((y) => y !== x))}>×</button></span>
+      ))}
+      <input value={teks} placeholder={saran ?? "Tambah…"} aria-label={`Tambah ${label}`}
+        onChange={(e) => setTeks(e.target.value)} onBlur={tambah}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); tambah(); } else if (e.key === "Backspace" && !teks && nilai.length) onUbah(nilai.slice(0, -1)); }} />
+    </div>
+  );
+}
+
+function Baris({ judul, ket, children }: { judul: string; ket?: string; children: React.ReactNode }) {
+  return (
+    <div className="ts-baris">
+      <div className="ts-baris-teks"><b>{judul}</b>{ket && <small>{ket}</small>}</div>
+      <div className="ts-baris-kendali">{children}</div>
+    </div>
+  );
+}
 
 export default function PengaturanPanel() {
   const [asli, setAsli] = useState<{ setting: Setting; tarif: Tarif[]; faktor: Faktor[] } | null>(null);
@@ -39,6 +83,7 @@ export default function PengaturanPanel() {
   const faktorUbah = useMemo(() => faktor.filter((f) => { const a = asli?.faktor.find((x) => x.id === f.id); return a && (a.biaya_min !== f.biaya_min || a.biaya_max !== f.biaya_max || a.faktor !== f.faktor); }), [faktor, asli]);
   const stUbah = !!st && !!asli && JSON.stringify(st) !== JSON.stringify(asli.setting);
   const adaUbah = stUbah || tarifUbah.length > 0 || faktorUbah.length > 0;
+  const diubah = (id: number) => tarifUbah.some((x) => x.id === id);
 
   async function simpan() {
     setSibuk(true); setPesan(null);
@@ -50,99 +95,171 @@ export default function PengaturanPanel() {
     terap(j); setPesan({ t: "Tersimpan. Hitung ulang di tab Hasil insentif agar angka memakai pengaturan baru.", nada: "good" });
   }
 
-  if (!st) return <section className="card pn-hasil"><p className="muted">Memuat pengaturan…</p></section>;
-  const daftar = (k: keyof Setting) => (st[k] as string[]).join("\n");
-  const ubahDaftar = (k: keyof Setting, v: string) => setSt({ ...st, [k]: v.split(/\r?\n/).map((x) => x.trim()).filter(Boolean) });
-  const baris = tarif.filter((t) => t.skema === skema);
-  const kelompok = ["mobil", "motor"].map((kd) => ({ kd, xs: baris.filter((t) => t.kendaraan === kd) }));
+  if (!st) return <section className="card ts-kartu"><p className="muted">Memuat pengaturan…</p></section>;
+  const set = (p: Partial<Setting>) => setSt({ ...st, ...p });
+  const ubahT = (id: number, p: Partial<Tarif>) => setTarif(tarif.map((x) => (x.id === id ? { ...x, ...p } : x)));
+  const cari = (kat: string, kend: string, urut: number, angke: string | null = null) =>
+    tarif.find((t) => t.skema === skema && t.kategori === kat && t.kendaraan === kend && t.urutan === urut && (angke === null || t.angke === angke));
+
+  // Sel isian satu tarif (kosong bila kombinasinya tidak ada).
+  const SelLunas = ({ t }: { t?: Tarif }) => t ? (
+    <>
+      <td className={"r" + (diubah(t.id) ? " ubah" : "")}><Isian jenis="persen" v={t.persen} label={`Persen ${t.kendaraan}`} lebar={74} onUbah={(n) => ubahT(t.id, { persen: n })} /></td>
+      <td className={"r" + (diubah(t.id) ? " ubah" : "")}><Isian v={t.maks} label={`Maksimal ${t.kendaraan}`} lebar={128} onUbah={(n) => ubahT(t.id, { maks: n })} /></td>
+    </>
+  ) : <><td /><td /></>;
+  const SelTarik = ({ t }: { t?: Tarif }) => t ? (
+    <td className={"r" + (diubah(t.id) ? " ubah" : "")}><Isian v={t.nominal} label={`Nominal tarik ${t.kendaraan}`} lebar={128} onUbah={(n) => ubahT(t.id, { nominal: n })} /></td>
+  ) : <td />;
+
+  const faktorKend = (k: string) => faktor.filter((f) => f.kendaraan === k);
 
   return (
-    <>
-      <section className="card pn-hasil">
-        <header className="pn-nama-kepala"><div><h3>Ketentuan</h3><p className="muted">Berlaku untuk semua periode saat dihitung ulang. Setiap perubahan tercatat di audit.</p></div></header>
-        <div className="pn-form">
-          <label className="pn-isian"><span>Porsi karyawan di RAL internal bila RAL terakhir eksternal</span>
-            <Angka v={st.porsi_internal_eksternal} label="Porsi RAL internal" akhiran="%" onUbah={(n) => setSt({ ...st, porsi_internal_eksternal: n ?? 0 })} />
-            <small>Sementara 50% — menunggu konfirmasi management.</small></label>
-          <label className="pn-isian"><span>Tambahan Probability of Default (Collection Score)</span>
-            <div className="pn-sejajar">≥ <Angka v={st.pd_ambang} label="Ambang PD" akhiran="%" onUbah={(n) => setSt({ ...st, pd_ambang: n ?? 0 })} />
-              → + <Angka v={st.pd_tambahan} label="Tambahan PD" onUbah={(n) => setSt({ ...st, pd_tambahan: n ?? 0 })} /></div>
-            <small>Skema B dan C, per kontrak.</small></label>
-          <label className="pn-isian"><span>Faktor biaya berlaku mulai OVD awal bulan</span>
-            <Angka v={st.ovd_biaya_min} label="OVD minimal" akhiran="hari" onUbah={(n) => setSt({ ...st, ovd_biaya_min: n ?? 0 })} />
-            <small>121 UP sesuai SE; kontrak WO selalu kena faktor.</small></label>
-          <label className="pn-isian"><span>Biaya litigasi yang dihitung sebagai nominal biaya</span>
-            <select value={st.litigasi_sebagai_biaya} onChange={(e) => setSt({ ...st, litigasi_sebagai_biaya: e.target.value })}>
-              <option value="biaya">Tipe Biaya saja</option><option value="budget">Tipe Budget saja</option><option value="keduanya">Biaya + Budget</option><option value="tidak">Tidak dihitung</option>
-            </select></label>
-          <label className="pn-isian"><span>Reason biaya yang tetap dibayar (tidak dihitung sebagai biaya)</span>
-            <textarea rows={2} value={daftar("reason_tidak_dihitung")} onChange={(e) => ubahDaftar("reason_tidak_dihitung", e.target.value)} />
-            <small>Satu per baris. Mis. Mobilisasi.</small></label>
-          <label className="pn-isian"><span>Reason biaya pihak ketiga — insentif tidak dibayar (E.2k)</span>
-            <textarea rows={3} value={daftar("reason_gugur")} onChange={(e) => ubahDaftar("reason_gugur", e.target.value)} />
-            <small>Reason lain (mis. Cashback, Profcoll) dihitung sebagai nominal biaya.</small></label>
-          <label className="pn-isian"><span>Status kontrak untuk insentif pelunasan (E.2e)</span>
-            <textarea rows={2} value={daftar("status_lunas")} onChange={(e) => ubahDaftar("status_lunas", e.target.value)} /></label>
-          <label className="pn-isian"><span>Tipe pelunasan khusus — dipotong rasio Cash In ÷ OSP (E.2j)</span>
-            <textarea rows={2} value={daftar("tipe_lunas_khusus")} onChange={(e) => ubahDaftar("tipe_lunas_khusus", e.target.value)} /></label>
-        </div>
-      </section>
+    <div className="ts">
+      {/* ---------- Ketentuan ---------- */}
+      <div className="ts-dua">
+        <section className="card ts-kartu">
+          <h3>Penerima & tambahan</h3>
+          <div className="ts-grup">
+            <Baris judul="Porsi RAL internal" ket="Bila RAL terakhir eksternal · sementara, menunggu management">
+              <Isian jenis="persen" v={st.porsi_internal_eksternal} label="Porsi RAL internal" lebar={84} onUbah={(n) => set({ porsi_internal_eksternal: n ?? 0 })} />
+            </Baris>
+            <Baris judul="Tambahan PD" ket="Collection Score, skema B & C, per kontrak">
+              <span className="ts-sejajar">≥ <Isian jenis="persen" v={st.pd_ambang} label="Ambang PD" lebar={74} onUbah={(n) => set({ pd_ambang: n ?? 0 })} />
+                <Isian v={st.pd_tambahan} label="Tambahan PD" lebar={128} onUbah={(n) => set({ pd_tambahan: n ?? 0 })} /></span>
+            </Baris>
+            <Baris judul="Faktor biaya mulai OVD" ket="121 UP sesuai SE · WO selalu kena faktor">
+              <Isian jenis="hari" v={st.ovd_biaya_min} label="OVD minimal" lebar={96} onUbah={(n) => set({ ovd_biaya_min: n ?? 0 })} />
+            </Baris>
+            <Baris judul="Litigasi sebagai biaya" ket="Tipe yang ditambahkan ke nominal biaya">
+              <div className="wz-segmen ts-segmen" role="radiogroup" aria-label="Litigasi sebagai biaya">
+                {([["biaya", "Biaya"], ["budget", "Budget"], ["keduanya", "Keduanya"], ["tidak", "Tidak"]] as const).map(([v, l]) => (
+                  <button key={v} type="button" role="radio" aria-checked={st.litigasi_sebagai_biaya === v} className={st.litigasi_sebagai_biaya === v ? "on" : ""} onClick={() => set({ litigasi_sebagai_biaya: v })}>{l}</button>
+                ))}
+              </div>
+            </Baris>
+          </div>
+        </section>
 
-      <section className="card mt pn-hasil">
-        <header className="pn-nama-kepala">
-          <div><h3>Tarif insentif</h3><p className="muted">Angka dari SE KPI Rev 26. Lunas = persen × nilai pelunasan dengan batas maksimal; Tarik = nominal per unit.</p></div>
-          <div className="wz-segmen" role="tablist" aria-label="Skema">
-            {Object.keys(SKEMA).map((k) => <button key={k} type="button" role="tab" aria-selected={skema === k} className={skema === k ? "on" : ""} onClick={() => setSkema(k)}>Skema {k}</button>)}
+        <section className="card ts-kartu">
+          <h3>Syarat & pengecualian</h3>
+          <div className="ts-grup">
+            <Baris judul="Status kontrak pelunasan" ket="E.2e">
+              <Chip nilai={st.status_lunas} label="status pelunasan" nada="netral" onUbah={(v) => set({ status_lunas: v.map((x) => x.toUpperCase()) })} />
+            </Baris>
+            <Baris judul="Pelunasan khusus" ket="Dikali rasio Cash In ÷ OSP · E.2j">
+              <Chip nilai={st.tipe_lunas_khusus} label="tipe pelunasan khusus" nada="netral" onUbah={(v) => set({ tipe_lunas_khusus: v })} />
+            </Baris>
+            <Baris judul="Biaya tetap dibayar" ket="Reason tidak dihitung sebagai biaya">
+              <Chip nilai={st.reason_tidak_dihitung} label="reason tetap dibayar" nada="good" onUbah={(v) => set({ reason_tidak_dihitung: v })} />
+            </Baris>
+            <Baris judul="Biaya pihak ketiga" ket="Reason yang menggugurkan insentif · E.2k">
+              <Chip nilai={st.reason_gugur} label="reason pihak ketiga" nada="bad" onUbah={(v) => set({ reason_gugur: v })} />
+            </Baris>
+          </div>
+        </section>
+      </div>
+
+      {/* ---------- Tarif ---------- */}
+      <section className="card ts-kartu mt">
+        <header className="ts-kepala">
+          <div><h3>Tarif insentif</h3><p>{SKEMA[skema].ket}. Lunas = persen × nilai pelunasan, dibatasi maksimal; Tarik = nominal per unit.</p></div>
+          <div className="wz-segmen" role="tablist" aria-label="Skema tarif">
+            {Object.entries(SKEMA).map(([k, v]) => (
+              <button key={k} type="button" role="tab" aria-selected={skema === k} className={skema === k ? "on" : ""} onClick={() => setSkema(k)}>{v.judul}</button>
+            ))}
           </div>
         </header>
-        <p className="pn-skema">{SKEMA[skema]}</p>
-        <div className="pr-scroll">
-          <table className="pa-tabel pr-tbl pn-tarif">
-            <thead><tr><th>{skema === "D" ? "Amount recovery" : "Jml kontrak"}</th><th>Kategori</th>{skema !== "D" && <th>Angsuran ke</th>}{skema === "D" && <th>Pelunasan</th>}<th className="r">Persen</th><th className="r">Maksimal</th><th className="r">Nominal</th></tr></thead>
-            <tbody>
-              {kelompok.map(({ kd, xs }) => (
-                <Fragment key={kd}>
-                  <tr className="pr-grup"><td colSpan={6}>{kd === "mobil" ? "Mobil" : "Motor"}</td></tr>
-                  {xs.map((t) => (
-                    <tr key={t.id} className={tarifUbah.some((x) => x.id === t.id) ? "pn-ubah" : undefined}>
-                      <td className="num">{batas(t)}</td>
-                      <td><span className={"pn-kat " + t.kategori}>{t.kategori === "tarik" ? "Tarik" : t.kategori === "lunas" ? "Lunas" : "Partial"}</span></td>
-                      {skema !== "D" ? <td>{t.angke === "ge7" ? "≥ 7" : "1–6"}</td> : <td>{t.rasio ? RASIO[t.rasio] : "—"}</td>}
-                      <td className="r">{t.kategori !== "tarik" ? <Angka v={t.persen} label="Persen" akhiran="%" onUbah={(n) => setTarif(tarif.map((x) => x.id === t.id ? { ...x, persen: n } : x))} /> : <span className="muted">—</span>}</td>
-                      <td className="r">{t.kategori !== "tarik" ? <Angka v={t.maks} label="Maksimal" onUbah={(n) => setTarif(tarif.map((x) => x.id === t.id ? { ...x, maks: n } : x))} /> : <span className="muted">—</span>}</td>
-                      <td className="r">{t.kategori === "tarik" ? <Angka v={t.nominal} label="Nominal" onUbah={(n) => setTarif(tarif.map((x) => x.id === t.id ? { ...x, nominal: n } : x))} /> : <span className="muted">—</span>}</td>
-                    </tr>
-                  ))}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
+
+        <div className="ts-matriks-bungkus">
+          {skema !== "D" ? (
+            <table className="ts-matriks">
+              <thead>
+                <tr className="atas"><th rowSpan={2} className="kiri">Jml kontrak</th><th colSpan={3} className="mobil">Mobil</th><th rowSpan={2} className="kiri sela">Jml kontrak</th><th colSpan={3} className="motor">Motor</th></tr>
+                <tr><th className="r">Lunas %</th><th className="r">Maksimal</th><th className="r">Tarik</th><th className="r">Lunas %</th><th className="r">Maksimal</th><th className="r">Tarik</th></tr>
+              </thead>
+              <tbody>
+                {(["ge7", "1_6"] as const).map((ak) => (
+                  <Fragment key={ak}>
+                    <tr className="grup"><td colSpan={8}>Angsuran ke {ak === "ge7" ? "≥ 7" : "1–6"}</td></tr>
+                    {[0, 1, 2].map((i) => {
+                      const ml = cari("lunas", "mobil", i, ak), mt = cari("tarik", "mobil", i, ak);
+                      const ol = cari("lunas", "motor", i, ak), ot = cari("tarik", "motor", i, ak);
+                      return (
+                        <tr key={i}>
+                          <td className="kiri num">{jmlCtr(ml)}</td><SelLunas t={ml} /><SelTarik t={mt} />
+                          <td className="kiri num sela">{jmlCtr(ol)}</td><SelLunas t={ol} /><SelTarik t={ot} />
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <table className="ts-matriks">
+              <thead>
+                <tr className="atas"><th colSpan={3} className="mobil">Mobil</th><th colSpan={3} className="motor sela">Motor</th></tr>
+                <tr><th className="kiri">Amount recovery</th><th className="r">Persen</th><th className="r">Maks / nominal</th><th className="kiri sela">Amount recovery</th><th className="r">Persen</th><th className="r">Maks / nominal</th></tr>
+              </thead>
+              <tbody>
+                {([["tarik", "Tarik", 2], ["lunas", "Lunas", 6], ["partial", "Partial payment", 2]] as const).map(([kat, lbl, jml]) => (
+                  <Fragment key={kat}>
+                    <tr className="grup"><td colSpan={6}>{lbl}{kat === "partial" ? " · batas = OSP sebelum bayar" : ""}</td></tr>
+                    {Array.from({ length: jml }, (_, i) => {
+                      const m = cari(kat, "mobil", i), o = cari(kat, "motor", i);
+                      const sisi = (t?: Tarif, sela = false) => (
+                        <>
+                          <td className={"kiri num" + (sela ? " sela" : "")}>{recov(t)}{t?.rasio && <small className="ts-rasio">{RASIO[t.rasio]}</small>}</td>
+                          {kat === "tarik" ? <><td className="r muted">—</td><SelTarik t={t} /></>
+                            : t ? <SelLunas t={t} /> : <><td /><td /></>}
+                        </>
+                      );
+                      return <tr key={i}>{sisi(m)}{sisi(o, true)}</tr>;
+                    })}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </section>
 
-      <section className="card mt pn-hasil">
-        <header className="pn-nama-kepala"><div><h3>Faktor biaya (E.2d)</h3><p className="muted">Kontrak 121 UP & WO yang mengeluarkan biaya selain mobilisasi: insentif dikali faktor ini menurut total biaya.</p></div></header>
-        <table className="pa-tabel pr-tbl pn-tarif">
-          <thead><tr><th>Kendaraan</th><th className="r">Biaya lebih dari</th><th className="r">s.d.</th><th className="r">Insentif dibayar</th></tr></thead>
-          <tbody>
-            {faktor.map((f) => (
-              <tr key={f.id} className={faktorUbah.some((x) => x.id === f.id) ? "pn-ubah" : undefined}>
-                <td>{f.kendaraan === "mobil" ? "Mobil/HET" : "Motor"}</td>
-                <td className="r"><Angka v={f.biaya_min} label="Biaya dari" onUbah={(n) => setFaktor(faktor.map((x) => x.id === f.id ? { ...x, biaya_min: n } : x))} /></td>
-                <td className="r"><Angka v={f.biaya_max} label="Biaya sampai" onUbah={(n) => setFaktor(faktor.map((x) => x.id === f.id ? { ...x, biaya_max: n } : x))} /></td>
-                <td className="r"><Angka v={f.faktor} label="Faktor" akhiran="%" onUbah={(n) => setFaktor(faktor.map((x) => x.id === f.id ? { ...x, faktor: n ?? 0 } : x))} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {/* ---------- Faktor biaya ---------- */}
+      <section className="card ts-kartu mt">
+        <header className="ts-kepala"><div><h3>Faktor biaya</h3><p>Kontrak 121 UP & WO yang mengeluarkan biaya selain mobilisasi: insentif dikali persentase menurut total biaya · E.2d.</p></div></header>
+        <div className="ts-dua rapat">
+          {(["mobil", "motor"] as const).map((k) => (
+            <table key={k} className="ts-matriks kecil">
+              <thead><tr className="atas"><th colSpan={3} className={k}>{k === "mobil" ? "Mobil / HET" : "Motor"}</th></tr>
+                <tr><th className="r">Biaya lebih dari</th><th className="r">s.d.</th><th className="r">Dibayar</th></tr></thead>
+              <tbody>
+                {faktorKend(k).map((f) => {
+                  const ub = faktorUbah.some((x) => x.id === f.id) ? " ubah" : "";
+                  const ubahF = (p: Partial<Faktor>) => setFaktor(faktor.map((x) => (x.id === f.id ? { ...x, ...p } : x)));
+                  return (
+                    <tr key={f.id}>
+                      <td className={"r" + ub}><Isian v={f.biaya_min} label="Biaya dari" lebar={128} onUbah={(n) => ubahF({ biaya_min: n })} /></td>
+                      <td className={"r" + ub}><Isian v={f.biaya_max} label="Biaya sampai" lebar={128} onUbah={(n) => ubahF({ biaya_max: n })} /></td>
+                      <td className={"r" + ub}><Isian jenis="persen" v={f.faktor} label="Persen dibayar" lebar={74} onUbah={(n) => ubahF({ faktor: n ?? 0 })} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ))}
+        </div>
       </section>
 
-      <div className="pn-simpan" aria-live="polite">
-        {pesan && <span className={"pn-simpan-pesan " + pesan.nada}>{pesan.t}</span>}
-        {adaUbah && <span className="muted">{[stUbah && "ketentuan", tarifUbah.length && `${tarifUbah.length} tarif`, faktorUbah.length && `${faktorUbah.length} faktor`].filter(Boolean).join(", ")} diubah</span>}
-        {adaUbah && <button type="button" className="btn ghost" disabled={sibuk} onClick={() => terap(asli)}>Batalkan</button>}
-        <button type="button" className="btn" disabled={!adaUbah || sibuk} onClick={simpan}><Ikon nama="check" ukuran={14} /> {sibuk ? "Menyimpan…" : "Simpan perubahan"}</button>
-      </div>
-    </>
+      {(adaUbah || pesan) && (
+        <div className="ts-simpan" role="region" aria-label="Simpan perubahan" aria-live="polite">
+          {pesan && <span className={"ts-pesan " + pesan.nada}><Ikon nama={pesan.nada === "good" ? "check" : "alert"} ukuran={14} /> {pesan.t}</span>}
+          {adaUbah && !pesan && <span className="ts-pesan">{[stUbah && "Ketentuan", tarifUbah.length && `${tarifUbah.length} tarif`, faktorUbah.length && `${faktorUbah.length} faktor biaya`].filter(Boolean).join(" · ")} belum disimpan</span>}
+          {adaUbah && <button type="button" className="btn ghost" disabled={sibuk} onClick={() => { terap(asli); setPesan(null); }}>Batalkan</button>}
+          {adaUbah && <button type="button" className="btn" disabled={sibuk} onClick={simpan}>{sibuk ? "Menyimpan…" : "Simpan perubahan"}</button>}
+          {!adaUbah && pesan && <button type="button" className="btn ghost sm" onClick={() => setPesan(null)}>Tutup</button>}
+        </div>
+      )}
+    </div>
   );
 }
