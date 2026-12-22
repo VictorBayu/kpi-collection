@@ -1,12 +1,14 @@
 import { q } from "./db";
 
-/** Tiga API yang penariknya khusus; hanya alamatnya yang bisa diubah dari layar. */
-export type KodeBawaan = "loc" | "wo" | "lkh";
+/** API yang penariknya khusus; hanya alamatnya yang bisa diubah dari layar. */
+export type KodeBawaan = "loc" | "wo" | "lkh" | "karyawan" | "cg";
 const DASAR = "https://api2-collar.smartfinance.co.id/api/v1";
 export const API_BAWAAN: { kode: KodeBawaan; nama: string; url: string; cron: string; tabel: string }[] = [
   { kode: "loc", nama: "LOC", url: `${DASAR}/getsaldoawalloc`, cron: "/api/cron/tarik", tabel: "data_mentah" },
   { kode: "wo", nama: "LOC WO", url: `${DASAR}/getsaldoawalloc?show_wo_only=true`, cron: "/api/cron/tarik-wo", tabel: "data_mentah_wo" },
   { kode: "lkh", nama: "LKH", url: `${DASAR}/getreportlkh`, cron: "/api/cron/tarik-lkh", tabel: "lkh_aktivitas" },
+  { kode: "karyawan", nama: "Karyawan", url: `${DASAR}/employee-assignments?limit=all`, cron: "/api/cron/tarik-karyawan", tabel: "karyawan_api" },
+  { kode: "cg", nama: "Collection Group", url: `${DASAR}/getAllListCollectionGroup`, cron: "/api/cron/tarik-karyawan", tabel: "karyawan_api" },
 ];
 
 /** Alamat yang berlaku: yang diatur admin, atau bawaan kode. */

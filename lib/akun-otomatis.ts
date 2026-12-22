@@ -70,6 +70,7 @@ export async function sinkronAkunDariApi() {
         WHERE sumber_akun = 'api' AND NOT hilang_dari_api
           AND EXISTS (SELECT 1 FROM ada WHERE nik IS NOT NULL)
           AND nik NOT IN (SELECT nik FROM ada WHERE nik IS NOT NULL)
+          AND nik NOT IN (SELECT nik FROM karyawan_api)
         RETURNING 1)
      SELECT count(*)::int AS n FROM u`);
 

@@ -228,6 +228,10 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 
 - **Fungsi menu:** Kelola akun login, penempatan jabatan, dan pantau seberapa sering tiap akun dipakai.
 - Unduh contoh berkasnya dulu supaya susunan kolomnya pasti cocok. Berkas hasil Ekspor Excel di atas juga bisa langsung diunggah ulang di sini -- kolomnya sudah cocok, jadi berguna untuk memperbarui banyak akun sekaligus (mis. ubah kolom AKTIF jadi "Tidak" untuk beberapa NIK, lalu unggah ulang berkas yang sama).
+- **Tarik dari API:** menggabungkan API Karyawan (`employee-assignments`) dengan Collection Group (`getAllListCollectionGroup`). NIK yang belum terdaftar ditambahkan dengan status “Belum ada login”; admin memilihnya lalu klik Aktifkan login. Akun yang sudah ada tidak diubah.
+- Jabatan panjang dari API diterjemahkan ke kode, mis. FIELD COLLECTION SA R2 → FC SA R2. Cabang dan area didapat dari `kode_cg` → BranchID → master cabang. `role_code` di API adalah kode kelompok BCH atasannya, bukan jabatan orangnya, jadi hanya disimpan.
+- NIK yang bukan 8 digit dilewati (akun penampung, mis. 472 UJUNGBATU RECOVERY). Bila satu NIK punya dua penugasan, dipakai yang terbaru. Data lengkapnya ada di tabel `karyawan_api`, tanpa employee_assignment_id dan employee_id.
+- Jadwal otomatis: `/api/cron/tarik-karyawan?token=CRON_SECRET`. Alamat kedua API bisa diubah di Source API.
 - Lengkapi formulir untuk membuat kredensial akun dan hak akses.
 - Menentukan KPI siapa saja yang bisa dilihat
 - Ketentuan akses: peran menentukan menu yang tampil. Yang menentukan KPI siapa saja yang bisa dilihat adalah jabatan — diatur lewat rantai hierarki di menu Master Hierarki.
@@ -283,7 +287,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Tarikan bersifat semua-atau-tidak: bila satu cabang gagal atau API mengembalikan data kosong, data lama dipertahankan.
 - Field yang dilepas berhenti ditarik, tetapi kolomnya tetap ada. Jenis kolom yang sudah dibuat diubah di CRUD Kolom API.
 - Kolomnya langsung bisa dipakai di Create Indicator. Angka KPI-nya baru berubah pada hitung ulang berikutnya (tarikan LOC terjadwal).
-- **API bawaan (LOC, LOC WO, LKH):** hanya alamatnya yang bisa diubah, karena susunan kolomnya dipakai langsung oleh perhitungan. Jadwalnya memakai CRON_SECRET.
+- **API bawaan (LOC, LOC WO, LKH, Karyawan, Collection Group):** hanya alamatnya yang bisa diubah, karena susunan kolomnya dipakai langsung oleh perhitungan. Jadwalnya memakai CRON_SECRET.
 - Nilai header rahasia tidak pernah ditampilkan lagi setelah disimpan.
 
 ## Sumber Data

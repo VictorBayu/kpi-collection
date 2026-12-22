@@ -47,6 +47,7 @@ export default function PenggunaClient() {
   const [galat, setGalat] = useState<string | null>(null);
   const [kabar, setKabar] = useState<string | null>(null);
   const [sibuk, setSibuk] = useState(false);
+  const [menarik, setMenarik] = useState(false);
   const [lihatPw, setLihatPw] = useState(false);
 
   // Pilihan untuk tindakan massal. Disimpan sebagai himpunan id supaya
@@ -148,6 +149,21 @@ export default function PenggunaClient() {
     setSibuk(false);
     if (!res.ok) { setGalat(d.error); return; }
     muat();
+  }
+
+  /** Karyawan dari API yang belum terdaftar masuk sebagai "Belum ada login". */
+  async function tarikApi() {
+    setSibuk(true); setMenarik(true); setGalat(null); setKabar(null);
+    try {
+      const res = await fetch("/api/admin/pengguna/tarik", { method: "POST" });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { setGalat(d.error ?? `Tarikan gagal (HTTP ${res.status}).`); return; }
+      setKabar(`${d.baru} karyawan baru ditambahkan, ${d.sudahAda} sudah terdaftar.` +
+        (d.tinjau ? ` ${d.tinjau} perlu ditinjau jabatan atau cabangnya.` : "") +
+        (d.dilewati?.length ? ` Dilewati karena NIK bukan 8 digit: ${d.dilewati.join(", ")}.` : ""));
+      if (d.baru && status !== "belum_login") setStatus("belum_login"); else await muat();
+    } catch { setGalat("Gagal terhubung ke server."); }
+    finally { setSibuk(false); setMenarik(false); }
   }
 
   async function aktifkanLogin(u: User) {
@@ -320,6 +336,9 @@ export default function PenggunaClient() {
                title="Unduh daftar yang sedang tersaring di layar ini sebagai berkas Excel">
               <Ikon nama="download" ukuran={16} /> Ekspor Excel
             </a>
+            <button className="btn ghost" onClick={tarikApi} disabled={sibuk}>
+              <Ikon nama="refresh" ukuran={16} /> {menarik ? "Menarik…" : "Tarik dari API"}
+            </button>
             <button className={"btn " + (impor ? "tint" : "ghost")} onClick={() => setImpor(!impor)} disabled={sibuk}>
               <Ikon nama={impor ? "chevronDown" : "upload"} ukuran={16} /> {impor ? "Tutup impor" : "Impor Excel (.xlsx)"}
             </button>
@@ -571,7 +590,7 @@ export default function PenggunaClient() {
                       <div className="pa-jab">
                         {u.jabatan ?? <span className="faint">tanpa jabatan</span>}
                         {u.perlu_ditinjau && (
-                          <span className="tag-warn" title="Jabatan dari API tidak dikenali di pendaftaran indikator">perlu ditinjau</span>
+                          <span className="tag-warn" title="Jabatan atau cabang dari API belum dikenali">perlu ditinjau</span>
                         )}
                         {u.hilang_dari_api && (
                           <span className="tag-warn" title="NIK tidak muncul lagi di data API">hilang dari API</span>
