@@ -123,7 +123,9 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 ### Range tanggal pembayaran
 
 - Pembayaran tengah bulan diatur di tab Tarif & pengaturan, per periode. Satu bulan bisa punya beberapa range yang tidak bertumpuk, mis. 1–20 lalu 21–25. Tanpa range, semuanya diajukan di akhir bulan.
-- Tanggal yang dipakai: Tarik = Tanggal Tarik, Lunas = Tanggal Value Terakhir Bulan Ini. Kontrak di luar range tidak ikut diajukan dan ditampilkan sebagai info di pengajuan PIC dan HO.
+- Tanggal yang dipakai: Tarik = Tanggal Tarik, Lunas = Tanggal Value Terakhir Bulan Ini. Kontrak di luar range tidak ikut diajukan dan ditampilkan sebagai info di layar HO.
+- **PIC memilih kontrak** yang diajukan. Tiap tahap hanya memuat kontrak yang tanggalnya di dalam range; kontrak lain ada di tab Akhir bulan. Awalnya semua tercentang.
+- Kontrak yang tidak dipilih di tengah bulan pindah ke akhir bulan. Kontrak yang tidak dipilih di akhir bulan tidak dibayarkan untuk periode itu, kecuali HO mengembalikan pengajuannya. HO melihat daftar yang tidak dipilih.
 - Tahap tengah bulan memakai tarif dasar (pita terendah). Progresif dihitung setelah data EOM terbit, dari seluruh kontrak sebulan.
 - **Akhir bulan** otomatis: kontrak yang belum diajukan dibayar penuh, kontrak yang sudah disetujui di tengah bulan dibayar kekurangannya saja. Kontrak yang ditolak HO di tengah bulan tetap ditolak, kecuali HO membatalkannya di pengajuan akhir bulan.
 - Pengajuan satu tahap terbuka setelah tanggal akhirnya lewat dan Hitung ulang dijalankan, lalu ditutup saat data EOM terbit. Tahap yang tidak sempat diajukan ikut akhir bulan.

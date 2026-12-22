@@ -28,7 +28,10 @@ export const SQL_SIAP = `CASE WHEN h.tahap = 0 THEN
 const log = (cte: string, aksi: string) => `INSERT INTO penyelesaian_pengajuan_log (periode, nik, tahap, aksi, alasan, total, oleh)
   SELECT periode, nik, tahap, '${aksi}', $4::text, $3::numeric, $5::text FROM ${cte} RETURNING 1`;
 
-export async function ajukan(periode: string, nik: string, tahap: number, total: number) {
+/** `kontrak` = yang dipilih PIC. Sisanya di tahap tengah bulan ikut pengajuan akhir bulan. */
+export async function ajukan(periode: string, nik: string, tahap: number, kontrak: string[], total: number) {
+  const pilih = [...new Set(kontrak)];
+  if (!pilih.length) throw new HttpError(400, "Pilih minimal satu kontrak.");
   const [h] = await q<any>(
     `SELECT COALESCE(sum(h.bayar), 0) AS total, ${SQL_SIAP} AS siap,
             (SELECT status FROM penyelesaian_pengajuan g WHERE g.periode = $1::date AND g.nik = $2 AND g.tahap = $3) AS status
@@ -42,11 +45,14 @@ export async function ajukan(periode: string, nik: string, tahap: number, total:
     `WITH u AS (
        INSERT INTO penyelesaian_pengajuan (periode, nik, tahap, status, total_diajukan, diajukan_pada)
        SELECT $1::date, $2::text, $6::smallint, 'diajukan', $3::numeric, now()
-        WHERE (SELECT sum(bayar) FROM v_penyelesaian WHERE periode = $1::date AND nik = $2::text AND tahap = $6::smallint) = $3::numeric
+        WHERE (SELECT sum(bayar) = $3::numeric AND count(*) = $7::int FROM v_penyelesaian
+                WHERE periode = $1::date AND nik = $2::text AND tahap = $6::smallint AND bayar > 0 AND agreement_no = ANY($8::text[]))
        ON CONFLICT (periode, nik, tahap) DO UPDATE SET status = 'diajukan', total_diajukan = EXCLUDED.total_diajukan, diajukan_pada = now(), alasan_kembali = NULL
         WHERE penyelesaian_pengajuan.status = 'estimasi'
-       RETURNING periode, nik, tahap)
-     ${log("u", "diajukan")}`, [periode, nik, total, null, nik, tahap]);
+       RETURNING periode, nik, tahap),
+     -- Kontrak tanpa sisa nominal bukan pilihan PIC, jadi tidak ditandai dilepas.
+     p AS (UPDATE penyelesaian_hasil h SET dipilih = h.agreement_no = ANY($8::text[]) OR NOT EXISTS (SELECT 1 FROM v_penyelesaian v WHERE v.id = h.id AND v.bayar > 0) FROM u WHERE h.periode = u.periode AND h.nik = u.nik AND h.tahap = u.tahap)
+     ${log("u", "diajukan")}`, [periode, nik, total, null, nik, tahap, pilih.length, pilih]);
   if (!r.length) throw new HttpError(409, "Nominalnya baru saja berubah. Muat ulang halaman, lalu periksa lagi.");
 }
 
@@ -68,7 +74,7 @@ export async function setujui(periode: string, nik: string, tahap: number, total
        INSERT INTO penyelesaian_validasi (periode, agreement_no, tahap, keputusan, nik, nominal, oleh)
        SELECT h.periode, h.agreement_no, h.tahap, 'valid', h.nik, h.insentif_akhir, $5::text
          FROM v_penyelesaian h JOIN u ON u.periode = h.periode AND u.nik = h.nik AND u.tahap = h.tahap
-        WHERE h.sah AND h.insentif_akhir > 0
+        WHERE h.sah AND h.dipilih AND h.insentif_akhir > 0
        ON CONFLICT (periode, agreement_no, tahap) DO UPDATE SET keputusan = 'valid', alasan = NULL, nik = EXCLUDED.nik, nominal = EXCLUDED.nominal, oleh = EXCLUDED.oleh, pada = now())
      ${log("u", "disetujui")}`, [periode, nik, total, null, oleh, tahap]);
   if (!r.length) throw new HttpError(409, "Status atau nominalnya baru saja berubah. Muat ulang halaman.");
@@ -93,7 +99,8 @@ export async function kembalikan(periode: string, nik: string, tahap: number, al
                    -- Pengajuan akhir bulan sudah memotong nominal tahap ini.
                    AND NOT (tahap > 0 AND EXISTS (SELECT 1 FROM penyelesaian_pengajuan z WHERE z.periode = $1::date AND z.nik = $2::text AND z.tahap = 0 AND z.status <> 'estimasi'))
                  RETURNING periode, nik, tahap),
-     d AS (DELETE FROM penyelesaian_validasi v USING u WHERE v.periode = u.periode AND v.nik = u.nik AND v.tahap = u.tahap AND v.keputusan = 'valid')
+     d AS (DELETE FROM penyelesaian_validasi v USING u WHERE v.periode = u.periode AND v.nik = u.nik AND v.tahap = u.tahap AND v.keputusan = 'valid'),
+     p AS (UPDATE penyelesaian_hasil h SET dipilih = true FROM u WHERE h.periode = u.periode AND h.nik = u.nik AND h.tahap = u.tahap AND NOT h.dipilih)
      ${log("u", "dikembalikan")}`, [periode, nik, null, alasan, oleh, tahap]);
   if (!r.length) throw new HttpError(409, tahap ? "Tidak bisa dikembalikan: statusnya sudah berubah, atau pengajuan akhir bulannya sudah dikirim." : "Statusnya baru saja berubah. Muat ulang halaman.");
 }
@@ -111,7 +118,7 @@ export async function putuskanKontrak(periode: string, nik: string, tahap: numbe
   const r = tolak
     ? await q(`INSERT INTO penyelesaian_validasi (periode, agreement_no, tahap, keputusan, alasan, nik, nominal, oleh)
                SELECT h.periode, h.agreement_no, h.tahap, 'tolak', $4::text, h.nik, h.insentif_akhir, $5::text FROM penyelesaian_hasil h
-                WHERE h.periode = $1::date AND h.nik = $2::text AND h.agreement_no = $3::text AND h.tahap = $6::smallint AND h.berhak AND h.insentif_akhir > 0 AND ${syarat}
+                WHERE h.periode = $1::date AND h.nik = $2::text AND h.agreement_no = $3::text AND h.tahap = $6::smallint AND h.dipilih AND h.berhak AND h.insentif_akhir > 0 AND ${syarat}
                ON CONFLICT (periode, agreement_no, tahap) DO UPDATE SET keputusan = 'tolak', alasan = EXCLUDED.alasan, nik = EXCLUDED.nik, nominal = EXCLUDED.nominal, oleh = EXCLUDED.oleh, pada = now()
                RETURNING 1`, [periode, nik, agreement, alasan, oleh, tahap])
     : await q(`DELETE FROM penyelesaian_validasi WHERE periode = $1::date AND nik = $2::text AND agreement_no = $3::text AND keputusan = 'tolak'${tahap ? ` AND tahap = ${Math.trunc(tahap)}` : ""} AND ${syarat} RETURNING 1`, [periode, nik, agreement]);

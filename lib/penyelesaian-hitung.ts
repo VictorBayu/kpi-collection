@@ -392,9 +392,13 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
   const kol = ["agreement_no", "nik", "nama_collector", "peran_penerima", "kategori", "skema", "angke", "kendaraan", "produk", "ovd_awal", "angke_awal",
     "cash_in", "osp", "collection_score", "jml_progresif", "band", "tarif_dipakai", "dasar", "persen", "maks", "insentif_awal", "rasio_khusus",
     "tambahan_pd", "nominal_biaya", "faktor_biaya", "porsi", "insentif_akhir", "berhak", "alasan",
-    "tgl_tarik", "od_movement", "status_kontrak", "ral_no", "ral_status", "ral_tanggal", "tgl_klaim", "funding_kontrak", "funding_tgl", "tahap", "tanggal"];
-  const tipe: Record<string, string> = { ovd_awal: "int", angke_awal: "int", jml_progresif: "int", berhak: "boolean", tgl_tarik: "date", ral_tanggal: "date", tahap: "smallint", tanggal: "date" };
+    "tgl_tarik", "od_movement", "status_kontrak", "ral_no", "ral_status", "ral_tanggal", "tgl_klaim", "funding_kontrak", "funding_tgl", "tahap", "tanggal", "dipilih"];
+  const tipe: Record<string, string> = { ovd_awal: "int", angke_awal: "int", jml_progresif: "int", berhak: "boolean", tgl_tarik: "date", ral_tanggal: "date", tahap: "smallint", tanggal: "date", dipilih: "boolean" };
   const angka = new Set(["cash_in", "osp", "dasar", "persen", "maks", "insentif_awal", "rasio_khusus", "tambahan_pd", "nominal_biaya", "faktor_biaya", "porsi", "insentif_akhir"]);
+  // Penolakan HO menghitung ulang pengajuan akhir bulan; pilihan kontrak PIC-nya dipertahankan.
+  const lepas = new Set(bukaNik ? (await q<any>(`SELECT agreement_no FROM penyelesaian_hasil WHERE periode = $1::date AND tahap = 0 AND nik = $2 AND NOT dipilih`, [periode, bukaNik])).map((r: any) => r.agreement_no) : []);
+  for (const b of baris) b.dipilih = !lepas.has(b.agreement_no);
+  for (const b of tengah) b.dipilih = true;
   const data = [...baris, ...tengah].map((b) => Object.fromEntries(kol.map((k) => [k, k === "alasan" ? (b.alasan.length ? b.alasan.join("; ") : null) : b[k] ?? null])));
   const [{ n: terkunci }] = await q<any>(`SELECT count(*)::int AS n FROM penyelesaian_pengajuan WHERE periode = $1::date AND status <> 'estimasi' AND NOT (tahap = 0 AND nik IS NOT DISTINCT FROM $2::text)`, [periode, bukaNik]);
   if (terkunci) catatan.push(`${terkunci} pengajuan yang sudah dikirim tidak diubah.`);
@@ -411,7 +415,7 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
             AND NOT EXISTS (SELECT 1 FROM penyelesaian_hasil a WHERE a.periode = $1::date AND a.agreement_no = x.agreement_no AND a.tahap = x.tahap)
             -- Tanggal bisa bergeser antar-tarikan; kontrak yang sudah diajukan di satu tahap tidak masuk tahap lain.
             AND NOT (x.tahap > 0 AND EXISTS (SELECT 1 FROM penyelesaian_hasil a JOIN penyelesaian_pengajuan g ON g.periode = a.periode AND g.nik = a.nik AND g.tahap = a.tahap AND g.status <> 'estimasi'
-                                              WHERE a.periode = $1::date AND a.agreement_no = x.agreement_no AND a.tahap > 0 AND a.tahap <> x.tahap))`,
+                                              WHERE a.periode = $1::date AND a.agreement_no = x.agreement_no AND a.dipilih AND a.tahap > 0 AND a.tahap <> x.tahap))`,
         [periode, JSON.stringify(data), bukaNik]),
   ]);
   // Sudah disetujui di tengah bulan, tetapi gugur, mengecil, atau hilang di data EOM.
@@ -421,7 +425,7 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
          FROM penyelesaian_hasil m
          JOIN penyelesaian_pengajuan g ON g.periode = m.periode AND g.nik = m.nik AND g.tahap = m.tahap AND g.status IN ('disetujui', 'dibayar')
          LEFT JOIN v_penyelesaian h ON h.periode = m.periode AND h.agreement_no = m.agreement_no AND h.tahap = 0
-        WHERE m.periode = $1::date AND m.tahap > 0 AND m.berhak AND m.insentif_akhir > 0 AND (h.id IS NULL OR h.lebih > 0)
+        WHERE m.periode = $1::date AND m.tahap > 0 AND m.berhak AND m.dipilih AND m.insentif_akhir > 0 AND (h.id IS NULL OR h.lebih > 0)
           AND NOT EXISTS (SELECT 1 FROM penyelesaian_validasi t WHERE t.periode = m.periode AND t.agreement_no = m.agreement_no AND t.tahap = m.tahap AND t.keputusan = 'tolak')`, [periode]);
     if (x?.n) catatan.push(`${x.n} kontrak kelebihan bayar Rp${Number(x.rp).toLocaleString("id-ID")} dari tahap tengah bulan; tidak dipotong otomatis.`);
   }

@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Ikon from "@/components/Ikon";
 import KotakCari from "@/components/KotakCari";
-import { STATUS_PERIODE, STATUS_VALIDASI } from "@/components/PenyelesaianPic";
+import { STATUS_PERIODE, STATUS_VALIDASI } from "@/components/PenyelesaianRincian";
 
 const rp = (v: any) => "Rp" + Math.round(Number(v) || 0).toLocaleString("id-ID");
 const rpRingkas = (v: any) => { const x = Number(v) || 0; return x >= 1e9 ? `Rp${(x / 1e9).toLocaleString("id-ID", { maximumFractionDigits: 2 })} M` : x >= 1e6 ? `Rp${(x / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 1 })} jt` : rp(x); };

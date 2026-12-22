@@ -5885,11 +5885,6 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .ts-tahap input[type=date]:disabled{background:#f8fafc;color:#64748b}
 .ts-tahap .btn.sm{min-width:36px;height:36px}
 .ts-tahap-kaki{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
-.ps-tahapan{border-top:1px solid var(--line,#e2e8f0);border-bottom:1px solid var(--line,#e2e8f0)}
-.ps-tahap{padding:12px 20px}.ps-tahap+.ps-tahap{border-top:1px solid #eef2f7}
-.ps-tahap-atas{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
-.ps-tahap-atas .ps-utama{flex:1 1 180px}
-.ps-tahap-atas .ps-ajukan{flex:0 1 auto}
 .ps-luar{margin-top:8px;font-size:12.5px;color:#92400e}
 .ps-kartu>.ps-luar{margin:0;padding:10px 20px;border-bottom:1px solid var(--line,#e2e8f0)}
 .ps-luar summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;min-height:28px}
@@ -5897,6 +5892,33 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .ps-luar[open] .rk-nol-panah{transform:rotate(90deg)}
 .ps-luar ul{list-style:none;margin:6px 0 0 20px;padding:0;display:grid;gap:4px;color:#334155}
 .ps-luar li{display:flex;flex-wrap:wrap;gap:4px 12px}
+/* Pengajuan PIC (.pp-*): tahap sebagai tab, kontrak dipilih dengan centang */
+.pp-tab{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;padding:16px 20px 0}
+.pp-tab button{display:grid;gap:2px;min-height:64px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-size:13px;color:var(--ink-soft);text-align:left;cursor:pointer}
+.pp-tab button:hover{background:#F8FAFC}
+.pp-tab button[aria-selected=true]{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.pp-tab button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pp-tab span{font-weight:600;color:var(--ink)}
+.pp-tab b{font-size:16px;font-weight:600;color:var(--ink);letter-spacing:-.01em}
+.pp-tab small{font-size:12px}
+.pp-kepala{display:flex;align-items:center;gap:12px;min-height:44px;margin-top:12px;padding:0 20px;border-bottom:1px solid var(--line);font-size:13px;color:var(--ink-soft)}
+.pp-kepala label{display:inline-flex;align-items:center;gap:12px;min-height:44px;font-weight:600;color:var(--ink);cursor:pointer}
+.pp-kepala .pa-status{margin-left:auto}
+.pp-baris{display:grid;grid-template-columns:auto minmax(0,1fr)}
+.pp-baris+.pp-baris{border-top:1px solid var(--line-soft)}
+.pp-centang{display:flex;justify-content:center;width:52px;padding:18px 0 0 8px;cursor:pointer}
+.pp-centang input,.pp-kepala input{width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
+.pp-baris .ps-kontrak summary{padding-left:4px}
+.pp-baris .ps-langkah{padding-left:30px}
+.pp-baris.lepas .ps-kontrak summary{opacity:.75}
+.pp-baris.polos{grid-template-columns:minmax(0,1fr)}.pp-baris.polos .ps-kontrak summary{padding-left:20px}.pp-baris.polos .ps-langkah{padding-left:46px}
+.pp-kurang{display:flex;justify-content:space-between;gap:12px;padding:14px 20px;border-top:1px solid var(--line-soft);font-size:13px;color:var(--ink-soft)}
+.pp-kurang b{color:var(--ink)}
+.pp-kaki{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 16px;padding:12px 20px;border-top:1px solid var(--line);border-radius:0 0 16px 16px;background:#fff;font-size:13px;color:var(--ink-soft)}
+.pp-kaki strong{display:block;font-size:17px;font-weight:600;color:var(--ink);letter-spacing:-.02em}
+.pp-kaki .btn{min-height:44px}
+.pp-kaki .ps-galat{flex-basis:100%}
+@media (max-width:560px){.pp-tab{grid-template-columns:1fr;padding:14px 16px 0}.pp-tab button{grid-template-columns:1fr auto;min-height:52px;align-items:center}.pp-tab small{grid-column:1/-1}.pp-kepala{padding:0 16px}.pp-kaki .btn{width:100%}.pp-centang{width:44px;padding-left:4px}}
 @media (max-width:560px){.ts-baris{flex-direction:column;align-items:stretch;gap:8px}.ts-baris-kendali{max-width:none;justify-content:flex-start}.ts-chip{justify-content:flex-start}}
 .an-pos .an-turunan li.estimasi b{color:#64748b;font-weight:500}
 .an-pos .an-turunan li.estimasi em{font-style:normal;font-size:10px;font-weight:600;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:999px;padding:0 6px;margin-left:4px}
@@ -5904,6 +5926,7 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 /* Insentif penyelesaian per PIC (.ps-*) dan validasi (.pv-*) */
 .ps-tumpuk{display:flex;flex-direction:column;gap:20px}
 .ps-ringkas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:0;padding:16px 20px;border-bottom:1px solid var(--line)}
+.ps-ringkas.empat{grid-template-columns:repeat(4,minmax(0,1fr))}
 .ps-ringkas div+div{border-left:1px solid var(--line);padding-left:16px}
 .ps-ringkas dt{font-size:12px;color:var(--ink-soft)}
 .ps-ringkas dd{margin:2px 0 0;font-size:18px;font-weight:600;color:var(--ink);letter-spacing:-.02em}
@@ -5961,7 +5984,7 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .pv-dialog textarea{border:1px solid var(--line-strong);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;color:var(--ink);resize:vertical}
 .pv-dialog-aksi{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 @media (max-width:760px){
-  .ps-ringkas{grid-template-columns:1fr;gap:10px}
+  .ps-ringkas,.ps-ringkas.empat{grid-template-columns:1fr;gap:10px}
   .ps-ringkas div+div{border-left:0;padding-left:0}
   .ps-kontrak summary{flex-wrap:wrap;gap:6px 10px;padding:10px 16px}
   .ps-utama{flex:1 1 calc(100% - 40px)}

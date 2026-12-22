@@ -5,7 +5,8 @@ import Ikon from "@/components/Ikon";
 import JudulHalaman from "@/components/JudulHalaman";
 import KotakCari from "@/components/KotakCari";
 import DialogAlasan from "@/components/DialogAlasan";
-import PenyelesaianPic, { STATUS_PERIODE } from "@/components/PenyelesaianPic";
+import PenyelesaianPic from "@/components/PenyelesaianPic";
+import { STATUS_PERIODE } from "@/components/PenyelesaianRincian";
 import { namaTahap, rentangTgl, rp } from "@/lib/format";
 import type { PenyelesaianPic as DataPic } from "@/lib/penyelesaian-pic";
 

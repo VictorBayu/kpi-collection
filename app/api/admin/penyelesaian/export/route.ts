@@ -2,7 +2,7 @@ import * as XLSX from "xlsx";
 import { requireMenu, handler } from "@/lib/auth";
 import { periodeSah } from "@/lib/periode-indikator";
 import { periodeBerjalan } from "@/lib/hitung-indikator";
-import { STATUS_PERIODE } from "@/components/PenyelesaianPic";
+import { STATUS_PERIODE } from "@/components/PenyelesaianRincian";
 import { muatHasil } from "@/lib/penyelesaian-hitung";
 
 export const runtime = "nodejs";

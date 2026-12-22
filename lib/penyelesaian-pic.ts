@@ -18,7 +18,7 @@ export type KontrakPic = {
   faktor_biaya: string | null; porsi: string; insentif_akhir: string; berhak: boolean; alasan: string | null;
   nama_collector: string | null; peran_penerima: string | null; ral_no: string | null; ral_status: string | null; ral_tanggal: string | null;
   tgl_klaim: string | null; funding_kontrak: string | null; funding_tgl: string | null;
-  tahap: number; tanggal: string | null; dibayar_awal: string; bayar: string; lebih: string;
+  tahap: number; tanggal: string | null; dipilih: boolean; dibayar_awal: string; bayar: string; lebih: string;
   validasi: "valid" | "menunggu" | "cek_ulang" | "ditolak" | "tidak_berhak"; alasan_validasi: string | null; validasi_oleh: string | null;
 };
 export type RalPic = { agreement_no: string; ral_no: string | null; tanggal: string | null; hari: number; asset: string | null; produk: string | null; od_movement: string | null; ovd: number | null; osp: string | null };
@@ -31,7 +31,7 @@ export type TahapPic = {
   kontrak: KontrakPic[];
   /** Kontrak sebulan yang tanggalnya di luar range tahap ini. */ luar: KontrakPic[];
 };
-export type PenyelesaianPic = TahapPic & { periode: string; dihitungPada: string | null; ral: RalPic[]; tahapan: TahapPic[] };
+export type PenyelesaianPic = TahapPic & { periode: string; dihitungPada: string | null; ral: RalPic[]; tahapan: TahapPic[]; /** Data EOM periode ini sudah terbit. */ eom: boolean };
 
 const iso = (d: any) => (d ? new Date(d).toISOString() : null);
 
@@ -115,7 +115,7 @@ export async function penyelesaianPic(nik: string, periode: string, tahap = 0): 
   const semua = st.map(bentuk);
   const ini = semua.find((t) => t.tahap === tahap) ?? semua[0];
   return {
-    ...ini, periode, dihitungPada: iso(st[0]?.dihitung), tahapan: semua.filter((t) => t.tahap > 0),
+    ...ini, periode, eom: !!st[0]?.eom, dihitungPada: iso(st[0]?.dihitung), tahapan: semua.filter((t) => t.tahap > 0),
     ral: ral.map((r: any) => { const d = kini.get(r.agreement_no); return { ...r, produk: d?.product ?? null, od_movement: d?.od_movement ?? null, ovd: d?.ovd_awal_bulan ?? null, osp: d?.outstanding_principal ?? null }; }),
   };
 }
