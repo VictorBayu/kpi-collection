@@ -5880,6 +5880,23 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 @media (prefers-reduced-transparency:reduce){.ts-simpan{background:#fff;backdrop-filter:none}}
 .ts-matriks th{text-transform:none;letter-spacing:0}
 .ts-dua.rapat{align-items:start}
+.ts-tahap{display:inline-flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;color:#64748b}
+.ts-tahap input[type=date]{height:36px;width:150px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font:inherit;font-size:13px;padding:0 10px;color:#0f172a}
+.ts-tahap input[type=date]:disabled{background:#f8fafc;color:#64748b}
+.ts-tahap .btn.sm{min-width:36px;height:36px}
+.ts-tahap-kaki{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
+.ps-tahapan{border-top:1px solid var(--line,#e2e8f0);border-bottom:1px solid var(--line,#e2e8f0)}
+.ps-tahap{padding:12px 20px}.ps-tahap+.ps-tahap{border-top:1px solid #eef2f7}
+.ps-tahap-atas{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.ps-tahap-atas .ps-utama{flex:1 1 180px}
+.ps-tahap-atas .ps-ajukan{flex:0 1 auto}
+.ps-luar{margin-top:8px;font-size:12.5px;color:#92400e}
+.ps-kartu>.ps-luar{margin:0;padding:10px 20px;border-bottom:1px solid var(--line,#e2e8f0)}
+.ps-luar summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;min-height:28px}
+.ps-luar summary::-webkit-details-marker{display:none}
+.ps-luar[open] .rk-nol-panah{transform:rotate(90deg)}
+.ps-luar ul{list-style:none;margin:6px 0 0 20px;padding:0;display:grid;gap:4px;color:#334155}
+.ps-luar li{display:flex;flex-wrap:wrap;gap:4px 12px}
 @media (max-width:560px){.ts-baris{flex-direction:column;align-items:stretch;gap:8px}.ts-baris-kendali{max-width:none;justify-content:flex-start}.ts-chip{justify-content:flex-start}}
 .an-pos .an-turunan li.estimasi b{color:#64748b;font-weight:500}
 .an-pos .an-turunan li.estimasi em{font-style:normal;font-size:10px;font-weight:600;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:999px;padding:0 6px;margin-left:4px}

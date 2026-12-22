@@ -98,3 +98,12 @@ export function satuanBaris(d: { indikator: string; pencapaian: number | null;
   if (s === "rupiah" || s === "unit") return s;
   return tebakSatuan(d.indikator, d.pencapaian);
 }
+
+const BLN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+/** "2026-12-01", "2026-12-20" → "1–20 Des" */
+export const rentangTgl = (dari: string, sampai: string) => {
+  const [, m1, d1] = dari.split("-").map(Number), [, m2, d2] = sampai.split("-").map(Number);
+  return m1 === m2 ? (d1 === d2 ? `${d1} ${BLN[m1 - 1]}` : `${d1}–${d2} ${BLN[m1 - 1]}`) : `${d1} ${BLN[m1 - 1]} – ${d2} ${BLN[m2 - 1]}`;
+};
+/** Nama tahap pembayaran insentif penyelesaian; 0 = akhir bulan. */
+export const namaTahap = (t: number) => (t === 0 ? "Akhir bulan" : `Tahap ${t}`);

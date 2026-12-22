@@ -2,7 +2,7 @@ import { q } from "./db";
 import { sumberUntukPeriode } from "./arsip-mentah";
 import { periodeBerjalan } from "./hitung-indikator";
 import { jendelaRal } from "./penyelesaian";
-import { SQL_VALIDASI } from "./penyelesaian-hitung";
+import { JOIN_VALIDASI, SQL_VALIDASI } from "./penyelesaian-hitung";
 import { SQL_SIAP } from "./penyelesaian-validasi";
 
 /**
@@ -18,27 +18,43 @@ export type KontrakPic = {
   faktor_biaya: string | null; porsi: string; insentif_akhir: string; berhak: boolean; alasan: string | null;
   nama_collector: string | null; peran_penerima: string | null; ral_no: string | null; ral_status: string | null; ral_tanggal: string | null;
   tgl_klaim: string | null; funding_kontrak: string | null; funding_tgl: string | null;
+  tahap: number; tanggal: string | null; dibayar_awal: string; bayar: string; lebih: string;
   validasi: "valid" | "menunggu" | "cek_ulang" | "ditolak" | "tidak_berhak"; alasan_validasi: string | null; validasi_oleh: string | null;
 };
 export type RalPic = { agreement_no: string; ral_no: string | null; tanggal: string | null; hari: number; asset: string | null; produk: string | null; od_movement: string | null; ovd: number | null; osp: string | null };
-export type PenyelesaianPic = { periode: string; status: "estimasi" | "diajukan" | "disetujui" | "dibayar"; dihitungPada: string | null; siap: boolean; alasanKembali: string | null; diajukanPada: string | null; disetujuiNama: string | null; disetujuiPada: string | null; dibayarNama: string | null; dibayarPada: string | null; kontrak: KontrakPic[]; ral: RalPic[] };
+/** Satu tahap pembayaran milik PIC. tahap 0 = akhir bulan. */
+export type TahapPic = {
+  tahap: number; dari: string | null; sampai: string | null; status: "estimasi" | "diajukan" | "disetujui" | "dibayar"; siap: boolean;
+  /** Tidak bisa diajukan lagi di tahap ini karena data EOM sudah terbit. */ tutup: boolean;
+  /** Nominal yang diajukan di tahap ini. */ total: number;
+  alasanKembali: string | null; diajukanPada: string | null; disetujuiNama: string | null; disetujuiPada: string | null; dibayarNama: string | null; dibayarPada: string | null;
+  kontrak: KontrakPic[];
+  /** Kontrak sebulan yang tanggalnya di luar range tahap ini. */ luar: KontrakPic[];
+};
+export type PenyelesaianPic = TahapPic & { periode: string; dihitungPada: string | null; ral: RalPic[]; tahapan: TahapPic[] };
 
 const iso = (d: any) => (d ? new Date(d).toISOString() : null);
 
-export async function penyelesaianPic(nik: string, periode: string): Promise<PenyelesaianPic | null> {
+export async function penyelesaianPic(nik: string, periode: string, tahap = 0): Promise<PenyelesaianPic | null> {
   if (!periode) return null;
   const { dari, sampai } = jendelaRal(periode);
-  const [kontrak, [st], ral] = await Promise.all([
-    q<any>(`SELECT h.*, to_char(h.tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik, to_char(h.ral_tanggal, 'YYYY-MM-DD') AS ral_tanggal,
+  const [baris, st, ral] = await Promise.all([
+    q<any>(`SELECT h.*, to_char(h.tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik, to_char(h.ral_tanggal, 'YYYY-MM-DD') AS ral_tanggal, to_char(h.tanggal, 'YYYY-MM-DD') AS tanggal,
                    ${SQL_VALIDASI} AS validasi, v.alasan AS alasan_validasi, CASE WHEN v.oleh IS NULL THEN NULL ELSE v.oleh || COALESCE(' - ' || p.nama, '') END AS validasi_oleh
-              FROM penyelesaian_hasil h
-              LEFT JOIN penyelesaian_validasi v ON v.periode = h.periode AND v.agreement_no = h.agreement_no
+              FROM v_penyelesaian h
+              ${JOIN_VALIDASI}
               LEFT JOIN app_user p ON p.nik = v.oleh
              WHERE h.periode = $1::date AND h.nik = $2 ORDER BY h.insentif_akhir DESC, h.agreement_no`, [periode, nik]),
-    q<any>(`SELECT g.*, CASE WHEN g.disetujui_oleh IS NULL THEN NULL ELSE g.disetujui_oleh || COALESCE(' - ' || p.nama, '') END AS disetujui_nama, CASE WHEN g.dibayar_oleh IS NULL THEN NULL ELSE g.dibayar_oleh || COALESCE(' - ' || b.nama, '') END AS dibayar_nama,
-                   COALESCE((SELECT ${SQL_SIAP} FROM penyelesaian_hasil h WHERE h.periode = $1::date AND h.nik = $2 GROUP BY h.periode, h.nik), false) AS siap,
-                   (SELECT max(dihitung_pada) FROM penyelesaian_hasil WHERE periode = $1::date) AS dihitung
-              FROM (SELECT 1) x LEFT JOIN penyelesaian_pengajuan g ON g.periode = $1::date AND g.nik = $2 LEFT JOIN app_user p ON p.nik = g.disetujui_oleh LEFT JOIN app_user b ON b.nik = g.dibayar_oleh`, [periode, nik]),
+    q<any>(`SELECT x.tahap::int AS tahap, x.dari, x.sampai, g.status, g.alasan_kembali, g.diajukan_pada, g.disetujui_pada, g.dibayar_pada,
+                   g.disetujui_oleh || COALESCE(' - ' || p.nama, '') AS disetujui_nama, g.dibayar_oleh || COALESCE(' - ' || b.nama, '') AS dibayar_nama,
+                   COALESCE((SELECT ${SQL_SIAP} FROM penyelesaian_hasil h WHERE h.periode = $1::date AND h.nik = $2 AND h.tahap = x.tahap GROUP BY h.periode, h.nik, h.tahap), false) AS siap,
+                   EXISTS (SELECT 1 FROM arsip_mentah_batch a WHERE a.periode = $1::date AND a.status = 'published') AS eom,
+                   (SELECT max(dihitung_pada) FROM penyelesaian_hasil WHERE periode = $1::date AND tahap = 0) AS dihitung
+              FROM (SELECT 0 AS tahap, NULL AS dari, NULL AS sampai
+                    UNION ALL SELECT tahap, to_char(dari, 'YYYY-MM-DD'), to_char(sampai, 'YYYY-MM-DD') FROM penyelesaian_tahap WHERE periode = $1::date) x
+              LEFT JOIN penyelesaian_pengajuan g ON g.periode = $1::date AND g.nik = $2 AND g.tahap = x.tahap
+              LEFT JOIN app_user p ON p.nik = g.disetujui_oleh LEFT JOIN app_user b ON b.nik = g.dibayar_oleh
+             ORDER BY x.dari NULLS FIRST`, [periode, nik]),
     // Nama milik NIK ini: pemetaan manual menang; nama karyawan hanya dipakai
     // bila tidak ada orang lain bernama sama dan tidak dipetakan ke NIK lain.
     q<any>(`WITH nm AS (
@@ -65,7 +81,7 @@ export async function penyelesaianPic(nik: string, periode: string): Promise<Pen
                AND NOT EXISTS (SELECT 1 FROM penyelesaian_hasil h WHERE h.periode = $2::date AND h.agreement_no = a.agreement_no)
              ORDER BY a.start_date, a.agreement_no`, [nik, periode, dari, sampai]),
   ]);
-  if (!kontrak.length && !ral.length) return null;
+  if (!baris.length && !ral.length) return null;
 
   // Keadaan terkini kontrak ber-RAL. Dicari lewat nomor mentah (dengan nol di
   // depan) supaya memakai indeks agreement_no.
@@ -86,10 +102,20 @@ export async function penyelesaianPic(nik: string, periode: string): Promise<Pen
       for (const r of loc) kini.set(r.ag, r);
     }
   }
+  const bentuk = (g: any): TahapPic => {
+    const kontrak = baris.filter((k: any) => k.tahap === g.tahap) as KontrakPic[];
+    const isi = new Set(kontrak.map((k) => k.agreement_no));
+    return {
+      tahap: g.tahap, dari: g.dari, sampai: g.sampai, status: g.status ?? "estimasi", siap: !!g.siap, tutup: g.tahap > 0 && !!g.eom,
+      total: kontrak.reduce((a, k) => a + Number(k.bayar), 0), alasanKembali: (g.status ?? "estimasi") === "estimasi" ? g.alasan_kembali ?? null : null,
+      diajukanPada: iso(g.diajukan_pada), disetujuiNama: g.disetujui_nama ?? null, disetujuiPada: iso(g.disetujui_pada), dibayarNama: g.dibayar_nama ?? null, dibayarPada: iso(g.dibayar_pada),
+      kontrak, luar: g.tahap ? (baris as KontrakPic[]).filter((k) => k.tahap === 0 && k.berhak && !isi.has(k.agreement_no) && (!k.tanggal || k.tanggal < g.dari || k.tanggal > g.sampai)) : [],
+    };
+  };
+  const semua = st.map(bentuk);
+  const ini = semua.find((t) => t.tahap === tahap) ?? semua[0];
   return {
-    periode, status: st?.status ?? "estimasi", dihitungPada: st?.dihitung ? new Date(st.dihitung).toISOString() : null, kontrak,
-    siap: !!st?.siap, alasanKembali: st?.status === "estimasi" ? st.alasan_kembali ?? null : null, diajukanPada: iso(st?.diajukan_pada),
-    disetujuiNama: st?.disetujui_nama ?? null, disetujuiPada: iso(st?.disetujui_pada), dibayarPada: iso(st?.dibayar_pada), dibayarNama: st?.dibayar_nama ?? null,
+    ...ini, periode, dihitungPada: iso(st[0]?.dihitung), tahapan: semua.filter((t) => t.tahap > 0),
     ral: ral.map((r: any) => { const d = kini.get(r.agreement_no); return { ...r, produk: d?.product ?? null, od_movement: d?.od_movement ?? null, ovd: d?.ovd_awal_bulan ?? null, osp: d?.outstanding_principal ?? null }; }),
   };
 }

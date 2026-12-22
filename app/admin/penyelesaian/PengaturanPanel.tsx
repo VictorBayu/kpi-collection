@@ -6,7 +6,7 @@ import Ikon from "@/components/Ikon";
 type Setting = {
   porsi_internal_eksternal: number; pd_ambang: number; pd_tambahan: number;
   reason_tidak_dihitung: string[]; reason_gugur: string[]; litigasi_sebagai_biaya: string;
-  ovd_biaya_min: number; status_lunas: string[]; tipe_lunas_khusus: string[];
+  ovd_biaya_min: number; status_lunas: string[]; tipe_lunas_khusus: string[]; lunas_mulai: string;
 };
 type Opsi = { nilai: string; jumlah: number };
 type PilihanData = { status: Opsi[]; tipeLunas: Opsi[]; reason: Opsi[] };
@@ -151,6 +151,9 @@ export default function PengaturanPanel() {
           <div className="ts-grup">
             <Baris judul="Status kontrak pelunasan">
               <Chip nilai={st.status_lunas} label="status pelunasan" nada="netral" opsi={opsi.status} satuan="kontrak" onUbah={(v) => set({ status_lunas: v })} />
+            </Baris>
+            <Baris judul="Pelunasan dihitung mulai">
+              <span className="ts-tahap"><input type="date" aria-label="Pelunasan dihitung mulai tanggal" value={st.lunas_mulai} onChange={(e) => set({ lunas_mulai: e.target.value })} /></span>
             </Baris>
             <Baris judul="Pelunasan khusus">
               <Chip nilai={st.tipe_lunas_khusus} label="tipe pelunasan khusus" nada="netral" opsi={opsi.tipeLunas} satuan="kontrak" onUbah={(v) => set({ tipe_lunas_khusus: v })} />

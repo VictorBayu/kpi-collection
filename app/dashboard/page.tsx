@@ -7,7 +7,6 @@ import RincianIndikator from "./RincianIndikator";
 import TabelInsentif from "./TabelInsentif";
 import DasborUnit from "./DasborUnit";
 import PenyelesaianPic from "@/components/PenyelesaianPic";
-import AjukanPenyelesaian from "@/components/AjukanPenyelesaian";
 import SiapDiajukan from "@/components/SiapDiajukan";
 import { penyelesaianPic } from "@/lib/penyelesaian-pic";
 import JudulHalaman from "@/components/JudulHalaman";
@@ -116,7 +115,7 @@ async function IsiDasbor({
     }
   }
 
-  const kartuPenyelesaian = penyelesaian && <div className="ps-tumpuk mt"><PenyelesaianPic data={penyelesaian} aksi={<AjukanPenyelesaian data={penyelesaian} />} /></div>;
+  const kartuPenyelesaian = penyelesaian && <div className="ps-tumpuk mt"><PenyelesaianPic data={penyelesaian} ajukan /></div>;
   if (!ind.length) return <><KosongPeriode periode={periode} />{kartuPenyelesaian}</>;
 
   const lv = tingkat(ring.skor, 3, 4, 5);

@@ -13,7 +13,13 @@ export const maxDuration = 120;
 /** Admin (superadmin) dan peran yang diberi menu ini boleh memutuskan. */
 const bolehPutus = (s: Session) => s.peran === "admin" || menuSesi(s.peran, s.menu).includes("admin_persetujuan");
 
-/** GET ?periode= → daftar PIC; &nik= → rincian satu PIC. */
+const bacaTahap = (v: unknown) => {
+  const t = Number(v ?? 0);
+  if (!Number.isInteger(t) || t < 0 || t > 99) throw new HttpError(400, "Tahap tidak sah.");
+  return t;
+};
+
+/** GET ?periode= → daftar pengajuan; &nik=&tahap= → rincian satu pengajuan. */
 export const GET = handler(async (req: Request) => {
   const s = await requireMenu("admin_persetujuan");
   const u = new URL(req.url);
@@ -21,16 +27,17 @@ export const GET = handler(async (req: Request) => {
   if (!periode) throw new HttpError(400, "Periode tidak sah.");
   const nik = u.searchParams.get("nik");
   if (nik) {
-    const [pic, riwayat] = await Promise.all([penyelesaianPic(nik, periode), riwayatPengajuan(periode, nik)]);
+    const tahap = bacaTahap(u.searchParams.get("tahap"));
+    const [pic, riwayat] = await Promise.all([penyelesaianPic(nik, periode, tahap), riwayatPengajuan(periode, nik, tahap)]);
     return Response.json({ pic, riwayat });
   }
   return Response.json({ daftar: await daftarPengajuan(periode), bolehPutus: bolehPutus(s), sayaNik: s.nik });
 });
 
 /**
- * POST { periode, aksi: "setujui" | "bayar", pic: [{ nik, total }] }
- * POST { periode, aksi: "kembalikan", nik, alasan }
- * POST { periode, aksi: "tolak" | "batal_tolak", nik, agreement_no, alasan? }
+ * POST { periode, aksi: "setujui" | "bayar", pic: [{ nik, tahap, total }] }
+ * POST { periode, aksi: "kembalikan", nik, tahap, alasan }
+ * POST { periode, aksi: "tolak" | "batal_tolak", nik, tahap, agreement_no, alasan? }
  */
 export const POST = handler(async (req: Request) => {
   const s = await requireMenu("admin_persetujuan");
@@ -40,21 +47,22 @@ export const POST = handler(async (req: Request) => {
   if (!periode) throw new HttpError(400, "Periode tidak sah.");
   const alasan = String(b.alasan ?? "").trim().slice(0, 300) || null;
   const nik = String(b.nik ?? "");
+  const tahap = bacaTahap(b.tahap);
   const gagal: { nik: string; pesan: string }[] = [];
   let berhasil = 0;
   try {
     if (b.aksi === "setujui" || b.aksi === "bayar") {
       for (const p of (Array.isArray(b.pic) ? b.pic : []).slice(0, 500)) {
-        try { await (b.aksi === "setujui" ? setujui : bayar)(periode, String(p?.nik ?? ""), Number(p?.total) || 0, s.nik); berhasil++; }
+        try { await (b.aksi === "setujui" ? setujui : bayar)(periode, String(p?.nik ?? ""), bacaTahap(p?.tahap), Number(p?.total) || 0, s.nik); berhasil++; }
         catch (e) { if (!(e instanceof HttpError)) throw e; gagal.push({ nik: String(p?.nik), pesan: e.message }); }
       }
-    } else if (b.aksi === "kembalikan") { await kembalikan(periode, nik, alasan, s.nik); berhasil = 1; }
-    else if (b.aksi === "tolak" || b.aksi === "batal_tolak") { await putuskanKontrak(periode, nik, String(b.agreement_no ?? ""), b.aksi === "tolak", alasan, s.nik); berhasil = 1; }
+    } else if (b.aksi === "kembalikan") { await kembalikan(periode, nik, tahap, alasan, s.nik); berhasil = 1; }
+    else if (b.aksi === "tolak" || b.aksi === "batal_tolak") { await putuskanKontrak(periode, nik, tahap, String(b.agreement_no ?? ""), b.aksi === "tolak", alasan, s.nik); berhasil = 1; }
     else throw new HttpError(400, "Aksi tidak dikenal.");
   } catch (e) {
     if (e instanceof TidakBisaDihitung) throw new HttpError(409, e.message);
     throw e;
   }
-  await auditLog(s.sub, `penyelesaian.${b.aksi}`, periode, { nik: nik || undefined, pic: b.pic, agreement_no: b.agreement_no, alasan, berhasil, gagal });
+  await auditLog(s.sub, `penyelesaian.${b.aksi}`, periode, { nik: nik || undefined, tahap, pic: b.pic, agreement_no: b.agreement_no, alasan, berhasil, gagal });
   return Response.json({ ok: true, berhasil, gagal, daftar: await daftarPengajuan(periode) });
 });

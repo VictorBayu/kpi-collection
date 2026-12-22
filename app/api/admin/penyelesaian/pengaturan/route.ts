@@ -57,7 +57,9 @@ export const PUT = handler(async (req: Request) => {
       ovd_biaya_min: angka(x.ovd_biaya_min, "OVD minimal faktor biaya", 0, 10000),
       status_lunas: daftar(x.status_lunas).map((v) => v.toUpperCase()),
       tipe_lunas_khusus: daftar(x.tipe_lunas_khusus),
+      lunas_mulai: String(x.lunas_mulai ?? ""),
     };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nilai.lunas_mulai) || Number.isNaN(Date.parse(nilai.lunas_mulai))) throw new HttpError(400, "Tanggal mulai pelunasan belum diisi.");
     if (!nilai.status_lunas.length) throw new HttpError(400, "Status kontrak pelunasan minimal satu.");
     // Nilai baru harus ada di data; yang sudah tersimpan boleh tetap walau bulan ini tidak muncul.
     const [lama, opsi] = await Promise.all([muatSetting(), muatOpsi()]);

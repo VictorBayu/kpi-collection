@@ -2,6 +2,8 @@ import { q, sql } from "./db";
 import { sumberUntukPeriode } from "./arsip-mentah";
 import { periodeBerjalan } from "./hitung-indikator";
 import { jendelaRal } from "./penyelesaian";
+import { daftarTahap } from "./penyelesaian-tahap";
+import { namaTahap, rentangTgl } from "./format";
 
 /**
  * Mesin Insentif Penyelesaian (Tarik & Lunas) — SE KPI Rev 26 bagian B/C/D/E.
@@ -27,6 +29,11 @@ import { jendelaRal } from "./penyelesaian";
  *  8. OVD ≥ 121 atau WO dengan biaya (selain Reason yang dikecualikan, mis.
  *     Mobilisasi) → faktor 75/50/40/30% menurut nominal biaya (E.2d).
  *  9. Porsi penerima (100% atau porsi RAL internal) dikenakan terakhir.
+ *
+ * Hasilnya disimpan per tahap pembayaran. Tahap tengah bulan hanya memuat
+ * kontrak yang tanggalnya (Tarik: Tanggal Tarik, Lunas: Tanggal Value Terakhir
+ * Bulan Ini) di dalam range dan memakai pita terendah, karena progresif baru
+ * dihitung setelah EOM. Tahap 0 (akhir bulan) memuat seluruh kontrak.
  */
 
 export type Setting = {
@@ -34,7 +41,10 @@ export type Setting = {
   reason_tidak_dihitung: string[]; reason_gugur: string[];
   litigasi_sebagai_biaya: "biaya" | "budget" | "keduanya" | "tidak";
   ovd_biaya_min: number; status_lunas: string[]; tipe_lunas_khusus: string[];
+  /** Pelunasan bertanggal sebelum ini tidak dihitung. */ lunas_mulai: string;
 };
+/** Insentif penyelesaian mulai dihitung sistem sejak 1 Desember 2026. */
+const LUNAS_MULAI = "2026-12-01";
 type Tarif = { skema: string; kategori: string; angke: string | null; kendaraan: string; batas_min: number | null; batas_max: number | null;
   rasio: string | null; persen: number | null; maks: number | null; nominal: number | null };
 type Faktor = { kendaraan: string; biaya_min: number | null; biaya_max: number | null; faktor: number };
@@ -44,7 +54,7 @@ const up = (s: any) => String(s ?? "").trim().toUpperCase();
 
 export async function muatSetting(): Promise<Setting> {
   const [r] = await q<any>(`SELECT nilai FROM penyelesaian_setting WHERE id = 1`);
-  return r.nilai;
+  return { ...r.nilai, lunas_mulai: r.nilai.lunas_mulai ?? LUNAS_MULAI };
 }
 export async function muatTarif() {
   const [tarif, faktor] = await Promise.all([
@@ -81,7 +91,7 @@ const SQL_POPULASI = (awal: string, akhir: string) => `(od_movement = 'Lunas' OR
  */
 const KOLOM_UNIT = `d.customers_id::text AS cust, to_jsonb(d)->>'norangka' AS rangka, to_jsonb(d)->>'nomesin' AS mesin,
             to_char(d.tgl_cair, 'YYYY-MM-DD') AS tgl_cair`;
-const KOLOM_KLAIM = `to_jsonb(d)->>'claimdate' AS klaim`;
+const KOLOM_KLAIM = `to_jsonb(d)->>'claimdate' AS klaim, left(to_jsonb(d)->>'tgl_value_akhir_ini', 10) AS tgl_value`;
 
 const nomorUnit = (s: any) => up(s).replace(/[^A-Z0-9]/g, "");
 /** Tanggal klaim yang benar-benar terisi; "-" dan tanggal kosong bawaan sistem diabaikan. */
@@ -133,10 +143,10 @@ export type HasilHitung = { kontrak: number; berhak: number; total: number; pic:
 /**
  * PIC yang sudah mengajukan terkunci: angkanya sedang atau sudah diputuskan HO,
  * jadi hitung ulang melewati mereka. `bukaNik` membuka satu PIC, dipakai saat
- * HO menolak salah satu kontraknya.
+ * HO menolak salah satu kontrak pengajuan akhir bulan.
  */
-const SQL_TERKUNCI = (nik: string, buka: string) => `EXISTS (SELECT 1 FROM penyelesaian_pengajuan g
-  WHERE g.periode = $1::date AND g.nik = ${nik} AND g.status <> 'estimasi' AND g.nik IS DISTINCT FROM ${buka}::text)`;
+const SQL_TERKUNCI = (b: string, buka: string) => `EXISTS (SELECT 1 FROM penyelesaian_pengajuan g
+  WHERE g.periode = $1::date AND g.nik = ${b}.nik AND g.tahap = ${b}.tahap AND g.status <> 'estimasi' AND NOT (g.tahap = 0 AND g.nik IS NOT DISTINCT FROM ${buka}::text))`;
 
 export async function hitungPenyelesaian(periode: string, bukaNik: string | null = null): Promise<HasilHitung> {
   const [st, { tarif, faktor }] = await Promise.all([muatSetting(), muatTarif()]);
@@ -190,8 +200,8 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
       `SELECT agreement_no AS ag, produk AS product, od_movement, status_kontrak AS contract_status_hari,
               ovd_awal AS ovd_awal_bulan, angke_awal AS angke_awal_bulan, cash_in, osp AS outstanding_principal,
               collection_score AS collectionscore, NULL AS tipe_lunas, 'WO' AS status_wo_awal, to_char(tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik,
-              tgl_klaim AS klaim, funding_kontrak, funding_tgl
-         FROM penyelesaian_hasil WHERE periode = $1::date AND skema = 'D' AND od_movement IS NOT NULL`, [periode]);
+              tgl_klaim AS klaim, funding_kontrak, funding_tgl, to_char(tanggal, 'YYYY-MM-DD') AS tgl_value
+         FROM penyelesaian_hasil WHERE periode = $1::date AND tahap = 0 AND skema = 'D' AND od_movement IS NOT NULL`, [periode]);
     const sudah = new Set(loc.map((d: any) => d.ag));
     const tambah = wo.filter((w: any) => !sudah.has(w.ag));
     loc.push(...tambah);
@@ -254,11 +264,14 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
       collection_score: d.collectionscore, kendaraan: ["R4", "HE", "HET"].includes(up(d.product)) ? "mobil" : "motor",
       berhak: true, alasan: [] as string[], porsi: 100, tipe_lunas: d.tipe_lunas,
     };
+    b.tahap = 0; b.tanggal = b.kategori === "tarik" ? d.tgl_tarik : d.tgl_value;
     b.skema = d.status_wo_awal ? "D" : (b.ovd_awal ?? 0) <= 30 ? "B" : "C";
     b.angke = (b.angke_awal ?? 0) >= 7 ? "ge7" : "1_6";
     const tolak = (t: string) => { b.berhak = false; b.alasan.push(t); };
 
     if (b.kategori === "lunas" && !statusLunas.has(up(d.contract_status_hari))) tolak(`status kontrak ${d.contract_status_hari ?? "kosong"} bukan ${st.status_lunas.join("/")}`);
+
+    if (b.kategori === "lunas" && b.tanggal && b.tanggal < st.lunas_mulai) tolak(`pelunasan sebelum ${st.lunas_mulai.split("-").reverse().join("/")} tidak dihitung`);
 
     b.tgl_klaim = tglKlaim(d.klaim);
     if (b.tgl_klaim) tolak("klaim asuransi (E.2h)");
@@ -288,8 +301,6 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
       }
     }
 
-    if (mTolak.has(b.agreement_no)) tolak(`ditolak saat validasi: ${mTolak.get(b.agreement_no) ?? "tanpa keterangan"}`);
-
     // Biaya & litigasi.
     let nominalBiaya = 0;
     for (const x of biayaPer.get(b.agreement_no) ?? []) {
@@ -306,6 +317,14 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
     return b;
   });
 
+  // Tahap tengah bulan disalin sebelum tarif dihitung. Penolakan HO di tahap itu
+  // dibaca dari penyelesaian_validasi, tidak mengubah tarif kontrak lain. Setelah
+  // EOM terbit, tahap yang belum diajukan dilebur ke akhir bulan.
+  const tahapan = sumber.arsip ? [] : await daftarTahap(periode);
+  const tengah = tahapan.flatMap((t) => baris.filter((b) => b.tanggal && b.tanggal >= t.dari && b.tanggal <= t.sampai)
+    .map((b): Baris => ({ ...b, tahap: t.tahap, alasan: [...b.alasan] })));
+  for (const b of baris) if (mTolak.has(b.agreement_no)) { b.berhak = false; b.alasan.push(`ditolak saat validasi: ${mTolak.get(b.agreement_no) ?? "tanpa keterangan"}`); }
+
   // 5. Progresif per NIK × kendaraan (hanya kontrak yang lolos syarat).
   const kunci = (b: Baris, a?: string) => `${b.nik}|${b.kendaraan}${a ? "|" + a : ""}`;
   const jml = new Map<string, number>();
@@ -318,9 +337,9 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
   const label = (t: Tarif | undefined) => (t ? `${t.batas_min ?? 0}${t.batas_max === null ? "+" : t.batas_max === t.batas_min ? "" : "–" + t.batas_max}` : "—");
 
   // 6–9. Tarif dan nominal.
-  for (const b of baris) {
+  for (const b of [...baris, ...tengah]) {
     if (!b.berhak || !b.nik) { b.insentif_akhir = 0; continue; }
-    b.jml_progresif = jml.get(kunci(b)) ?? 0;
+    b.jml_progresif = b.tahap ? null : jml.get(kunci(b)) ?? 0;
     let t: Tarif | undefined;
     if (b.skema === "D") {
       const rec = b.cash_in ?? 0;
@@ -332,9 +351,9 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
       }
       b.band = t ? `recovery ${t.batas_min === null ? "<" : "≥"} ${((t.batas_min ?? t.batas_max)! / 1e6).toLocaleString("id-ID")} jt${t.rasio ? " · " + t.rasio : ""}` : "—";
     } else {
-      const n = b.jml_progresif;
+      const n = b.tahap ? 1 : b.jml_progresif;
       const pitaTotal = cariBC(b.skema, "ge7", b.kendaraan, b.kategori, n);
-      const nSendiri = jml.get(kunci(b, b.skema + b.angke)) ?? 0;
+      const nSendiri = b.tahap ? 1 : jml.get(kunci(b, b.skema + b.angke)) ?? 0;
       const pitaSendiri = cariBC(b.skema, b.angke, b.kendaraan, b.kategori, nSendiri);
       // E.2a: pita dari total; Angke 1–6 hanya dipakai bila kategorinya sendiri mencapai pita yang sama.
       if (b.angke === "1_6" && pitaSendiri && pitaTotal && label(pitaSendiri) === label(pitaTotal)) { t = pitaSendiri; b.tarif_dipakai = `${b.skema} Angke 1–6`; }
@@ -373,21 +392,39 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
   const kol = ["agreement_no", "nik", "nama_collector", "peran_penerima", "kategori", "skema", "angke", "kendaraan", "produk", "ovd_awal", "angke_awal",
     "cash_in", "osp", "collection_score", "jml_progresif", "band", "tarif_dipakai", "dasar", "persen", "maks", "insentif_awal", "rasio_khusus",
     "tambahan_pd", "nominal_biaya", "faktor_biaya", "porsi", "insentif_akhir", "berhak", "alasan",
-    "tgl_tarik", "od_movement", "status_kontrak", "ral_no", "ral_status", "ral_tanggal", "tgl_klaim", "funding_kontrak", "funding_tgl"];
-  const tipe: Record<string, string> = { ovd_awal: "int", angke_awal: "int", jml_progresif: "int", berhak: "boolean", tgl_tarik: "date", ral_tanggal: "date" };
+    "tgl_tarik", "od_movement", "status_kontrak", "ral_no", "ral_status", "ral_tanggal", "tgl_klaim", "funding_kontrak", "funding_tgl", "tahap", "tanggal"];
+  const tipe: Record<string, string> = { ovd_awal: "int", angke_awal: "int", jml_progresif: "int", berhak: "boolean", tgl_tarik: "date", ral_tanggal: "date", tahap: "smallint", tanggal: "date" };
   const angka = new Set(["cash_in", "osp", "dasar", "persen", "maks", "insentif_awal", "rasio_khusus", "tambahan_pd", "nominal_biaya", "faktor_biaya", "porsi", "insentif_akhir"]);
-  const data = baris.map((b) => Object.fromEntries(kol.map((k) => [k, k === "alasan" ? (b.alasan.length ? b.alasan.join("; ") : null) : b[k] ?? null])));
-  const [{ n: terkunci }] = await q<any>(`SELECT count(*)::int AS n FROM penyelesaian_pengajuan WHERE periode = $1::date AND status <> 'estimasi' AND nik IS DISTINCT FROM $2::text`, [periode, bukaNik]);
-  if (terkunci) catatan.push(`${terkunci} PIC yang sudah mengajukan tidak diubah.`);
+  const data = [...baris, ...tengah].map((b) => Object.fromEntries(kol.map((k) => [k, k === "alasan" ? (b.alasan.length ? b.alasan.join("; ") : null) : b[k] ?? null])));
+  const [{ n: terkunci }] = await q<any>(`SELECT count(*)::int AS n FROM penyelesaian_pengajuan WHERE periode = $1::date AND status <> 'estimasi' AND NOT (tahap = 0 AND nik IS NOT DISTINCT FROM $2::text)`, [periode, bukaNik]);
+  if (terkunci) catatan.push(`${terkunci} pengajuan yang sudah dikirim tidak diubah.`);
+  for (const t of tahapan) {
+    const isi = tengah.filter((b) => b.tahap === t.tahap && b.berhak && b.insentif_akhir > 0);
+    catatan.push(`${namaTahap(t.tahap)} (${rentangTgl(t.dari, t.sampai)}): ${isi.length} kontrak, Rp${isi.reduce((a, b) => a + b.insentif_akhir, 0).toLocaleString("id-ID")}.`);
+  }
   await sql.transaction([
-    sql(`DELETE FROM penyelesaian_hasil h WHERE h.periode = $1::date AND NOT ${SQL_TERKUNCI("h.nik", "$2")}`, [periode, bukaNik]),
+    sql(`DELETE FROM penyelesaian_hasil h WHERE h.periode = $1::date AND NOT ${SQL_TERKUNCI("h", "$2")}`, [periode, bukaNik]),
     sql(`INSERT INTO penyelesaian_hasil (periode, ${kol.join(", ")})
          SELECT $1::date, ${kol.map((k) => "x." + k).join(", ")}
            FROM jsonb_to_recordset($2::jsonb) AS x(${kol.map((k) => `${k} ${tipe[k] ?? (angka.has(k) ? "numeric" : "text")}`).join(", ")})
-          WHERE NOT ${SQL_TERKUNCI("x.nik", "$3")}
-            AND NOT EXISTS (SELECT 1 FROM penyelesaian_hasil a WHERE a.periode = $1::date AND a.agreement_no = x.agreement_no)`,
+          WHERE NOT ${SQL_TERKUNCI("x", "$3")}
+            AND NOT EXISTS (SELECT 1 FROM penyelesaian_hasil a WHERE a.periode = $1::date AND a.agreement_no = x.agreement_no AND a.tahap = x.tahap)
+            -- Tanggal bisa bergeser antar-tarikan; kontrak yang sudah diajukan di satu tahap tidak masuk tahap lain.
+            AND NOT (x.tahap > 0 AND EXISTS (SELECT 1 FROM penyelesaian_hasil a JOIN penyelesaian_pengajuan g ON g.periode = a.periode AND g.nik = a.nik AND g.tahap = a.tahap AND g.status <> 'estimasi'
+                                              WHERE a.periode = $1::date AND a.agreement_no = x.agreement_no AND a.tahap > 0 AND a.tahap <> x.tahap))`,
         [periode, JSON.stringify(data), bukaNik]),
   ]);
+  // Sudah disetujui di tengah bulan, tetapi gugur, mengecil, atau hilang di data EOM.
+  if (sumber.arsip) {
+    const [x] = await q<any>(
+      `SELECT count(*)::int AS n, COALESCE(sum(CASE WHEN h.id IS NULL THEN m.insentif_akhir ELSE h.lebih END), 0) AS rp
+         FROM penyelesaian_hasil m
+         JOIN penyelesaian_pengajuan g ON g.periode = m.periode AND g.nik = m.nik AND g.tahap = m.tahap AND g.status IN ('disetujui', 'dibayar')
+         LEFT JOIN v_penyelesaian h ON h.periode = m.periode AND h.agreement_no = m.agreement_no AND h.tahap = 0
+        WHERE m.periode = $1::date AND m.tahap > 0 AND m.berhak AND m.insentif_akhir > 0 AND (h.id IS NULL OR h.lebih > 0)
+          AND NOT EXISTS (SELECT 1 FROM penyelesaian_validasi t WHERE t.periode = m.periode AND t.agreement_no = m.agreement_no AND t.tahap = m.tahap AND t.keputusan = 'tolak')`, [periode]);
+    if (x?.n) catatan.push(`${x.n} kontrak kelebihan bayar Rp${Number(x.rp).toLocaleString("id-ID")} dari tahap tengah bulan; tidak dipotong otomatis.`);
+  }
   const berhak = baris.filter((b) => b.berhak && b.insentif_akhir > 0);
   return {
     kontrak: baris.length, berhak: berhak.length, total: berhak.reduce((a, b) => a + b.insentif_akhir, 0),
@@ -406,6 +443,10 @@ export const SQL_VALIDASI = `CASE
   WHEN v.nominal = h.insentif_akhir AND v.nik = h.nik THEN 'valid'
   ELSE 'cek_ulang' END`;
 
+/** Keputusan HO untuk satu baris hasil h. Penolakan di tahap tengah bulan ikut berlaku di akhir bulan. */
+export const JOIN_VALIDASI = `LEFT JOIN LATERAL (SELECT * FROM penyelesaian_validasi z WHERE z.periode = h.periode AND z.agreement_no = h.agreement_no
+  AND (z.tahap = h.tahap OR (h.tahap = 0 AND z.keputusan = 'tolak')) ORDER BY (z.keputusan = 'tolak') DESC, z.pada DESC LIMIT 1) v ON true`;
+
 /** Rekap & rincian hasil untuk layar/ekspor. */
 export async function muatHasil(periode: string) {
   const [rekap, rinci] = await Promise.all([
@@ -417,17 +458,20 @@ export async function muatHasil(periode: string) {
                    COALESCE(sum(h.insentif_akhir), 0) AS total
               FROM penyelesaian_hasil h
               LEFT JOIN app_user u ON u.nik = h.nik
-              LEFT JOIN penyelesaian_pengajuan g ON g.periode = h.periode AND g.nik = h.nik
-             WHERE h.periode = $1::date AND h.nik IS NOT NULL AND h.berhak
+              LEFT JOIN penyelesaian_pengajuan g ON g.periode = h.periode AND g.nik = h.nik AND g.tahap = 0
+             WHERE h.periode = $1::date AND h.tahap = 0 AND h.nik IS NOT NULL AND h.berhak
              GROUP BY h.nik HAVING sum(h.insentif_akhir) > 0 ORDER BY total DESC`, [periode]),
     q<any>(`SELECT h.*, to_char(h.tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik, to_char(h.ral_tanggal, 'YYYY-MM-DD') AS ral_tanggal,
+                   to_char(h.tanggal, 'YYYY-MM-DD') AS tanggal, m.tahap::int AS tahap_ke, m.insentif_akhir AS tahap_nominal, COALESCE(mg.status, 'estimasi') AS tahap_status,
                    u.nama AS nama_karyawan, ${SQL_VALIDASI} AS validasi, v.alasan AS alasan_validasi, v.pada AS validasi_pada,
                    v.nominal AS nominal_validasi, CASE WHEN v.oleh IS NULL THEN NULL ELSE v.oleh || COALESCE(' - ' || p.nama, '') END AS validasi_oleh
-              FROM penyelesaian_hasil h
+              FROM v_penyelesaian h
               LEFT JOIN app_user u ON u.nik = h.nik
-              LEFT JOIN penyelesaian_validasi v ON v.periode = h.periode AND v.agreement_no = h.agreement_no
+              LEFT JOIN penyelesaian_hasil m ON m.periode = h.periode AND m.agreement_no = h.agreement_no AND m.tahap > 0
+              LEFT JOIN penyelesaian_pengajuan mg ON mg.periode = m.periode AND mg.nik = m.nik AND mg.tahap = m.tahap
+              ${JOIN_VALIDASI}
               LEFT JOIN app_user p ON p.nik = v.oleh
-             WHERE h.periode = $1::date ORDER BY h.berhak DESC, h.insentif_akhir DESC, h.agreement_no`, [periode]),
+             WHERE h.periode = $1::date AND h.tahap = 0 ORDER BY h.berhak DESC, h.insentif_akhir DESC, h.agreement_no`, [periode]),
   ]);
   const [info] = await q<any>(`SELECT max(dihitung_pada) AS dihitung_pada FROM penyelesaian_hasil WHERE periode = $1::date`, [periode]);
   return { rekap, rinci, dihitungPada: info?.dihitung_pada ?? null };

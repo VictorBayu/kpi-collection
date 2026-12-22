@@ -30,10 +30,10 @@ export const GET = handler(async (req: Request) => {
     "CASH IN": nn(r.cash_in), OSP: nn(r.osp), "PERSEN": nn(r.persen), MAKS: nn(r.maks), "INSENTIF AWAL": nn(r.insentif_awal),
     "RASIO PELUNASAN KHUSUS": nn(r.rasio_khusus), "NOMINAL BIAYA": nn(r.nominal_biaya), "FAKTOR BIAYA (%)": nn(r.faktor_biaya),
     "TAMBAHAN PD": nn(r.tambahan_pd), "COLLECTION SCORE": r.collection_score ?? "", "PORSI (%)": nn(r.porsi),
-    "OD MOVEMENT": r.od_movement ?? "", "TANGGAL TARIK": r.tgl_tarik ?? "", "STATUS KONTRAK": r.status_kontrak ?? "", "NO RAL": r.ral_no ?? "", "STATUS RAL": r.ral_status ?? "",
+    "OD MOVEMENT": r.od_movement ?? "", "TANGGAL TARIK": r.tgl_tarik ?? "", "TANGGAL BAYAR TERAKHIR": r.kategori === "lunas" ? r.tanggal ?? "" : "", "STATUS KONTRAK": r.status_kontrak ?? "", "NO RAL": r.ral_no ?? "", "STATUS RAL": r.ral_status ?? "",
     "TGL KLAIM ASURANSI": r.tgl_klaim ?? "", "POTONG FUNDING - KONTRAK BARU": r.funding_kontrak ?? "", "POTONG FUNDING - TGL CAIR": r.funding_tgl ?? "",
     "KEPUTUSAN HO": LABEL_VALIDASI[r.validasi] ?? r.validasi, "DIPUTUSKAN OLEH": r.validasi_oleh ?? "", "ALASAN KEPUTUSAN": r.alasan_validasi ?? "",
-    "INSENTIF AKHIR": Number(r.insentif_akhir), BERHAK: r.berhak ? "Ya" : "Tidak", KETERANGAN: r.alasan ?? "",
+    "INSENTIF AKHIR": Number(r.insentif_akhir), "TAHAP TENGAH BULAN": r.tahap_ke ?? "", "NOMINAL TAHAP": nn(r.tahap_nominal), "STATUS TAHAP": r.tahap_ke ? STATUS_PERIODE[r.tahap_status as keyof typeof STATUS_PERIODE].label : "", "SISA AKHIR BULAN": nn(r.bayar), "KELEBIHAN BAYAR": nn(r.lebih), BERHAK: r.berhak ? "Ya" : "Tidak", KETERANGAN: r.alasan ?? "",
   }))), "Rincian per kontrak");
   const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
   return new Response(buf, { headers: {

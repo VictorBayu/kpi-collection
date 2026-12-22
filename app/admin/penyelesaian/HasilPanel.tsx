@@ -65,7 +65,7 @@ export default function HasilPanel({ periode, periodeLabel }: { periode: string;
 
   const rincian = (r: any) => (
     <>
-      <td><b className="num">{r.agreement_no}</b><small className="pn-sub">{r.produk} · OVD {r.ovd_awal ?? "—"} · Angke {r.angke_awal ?? "—"}</small></td>
+      <td><b className="num">{r.agreement_no}</b><small className="pn-sub">{r.produk} · {r.kategori === "tarik" ? "tarik" : "bayar"} {r.tanggal ? r.tanggal.split("-").reverse().join("/") : "—"} · OVD {r.ovd_awal ?? "—"} · Angke {r.angke_awal ?? "—"}</small></td>
       <td><span className={"pn-kat " + r.kategori}>{r.kategori === "tarik" ? "Tarik" : "Lunas"}</span><small className="pn-sub">{r.tarif_dipakai ?? `Skema ${r.skema}`}</small></td>
       <td>{r.nama_karyawan ?? r.nama_collector ?? "—"}<small className="pn-sub">{r.nik ?? "tanpa NIK"}{r.peran_penerima === "internal_porsi" ? ` · porsi ${Number(r.porsi)}%` : ""}</small></td>
       <td className="r num">{r.kategori === "lunas" && r.cash_in !== null ? rpRingkas(r.cash_in) : "—"}</td>
@@ -85,7 +85,7 @@ export default function HasilPanel({ periode, periodeLabel }: { periode: string;
             {r.funding_kontrak && <small className="pn-sub">Kontrak baru {r.funding_kontrak}, cair {r.funding_tgl}</small>}
           </>}
       </td>
-      <td className="r num"><b>{r.berhak ? rp(r.insentif_akhir) : "—"}</b></td>
+      <td className="r num"><b>{r.berhak ? rp(r.insentif_akhir) : "—"}</b>{r.tahap_ke && Number(r.tahap_nominal) > 0 && <small className="pn-sub">Tahap {r.tahap_ke}: {rp(r.tahap_nominal)}{r.tahap_status !== "estimasi" ? ` · ${STATUS_PERIODE[r.tahap_status as keyof typeof STATUS_PERIODE].label.toLowerCase()}` : ""}</small>}</td>
       <td className="pv-sel">
         {(r.validasi === "valid" || r.validasi === "ditolak") && <span className={"pa-status " + STATUS_VALIDASI[r.validasi as keyof typeof STATUS_VALIDASI].nada}
           title={r.validasi_oleh ? `${r.validasi_oleh}${r.alasan_validasi ? ` · ${r.alasan_validasi}` : ""}` : undefined}>{STATUS_VALIDASI[r.validasi as keyof typeof STATUS_VALIDASI].label}</span>}

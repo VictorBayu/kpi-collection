@@ -168,7 +168,7 @@ export async function rincianInsentif(periode: string) {
   // hitung per kontrak yang berhak. Penerima digabung tanpa menghitung dua kali.
   const [p] = await q<any>(
     `WITH ps AS (SELECT nik, SUM(insentif_akhir) AS n FROM penyelesaian_hasil
-                  WHERE periode = $1::date AND berhak AND insentif_akhir > 0 AND nik IS NOT NULL GROUP BY nik)
+                  WHERE periode = $1::date AND tahap = 0 AND berhak AND insentif_akhir > 0 AND nik IS NOT NULL GROUP BY nik)
      SELECT COALESCE((SELECT SUM(n) FROM ps), 0) AS penyelesaian,
             (SELECT COUNT(*) FROM ps)::int AS penerima_penyelesaian,
             (SELECT COUNT(*)::int FROM (SELECT nik FROM v_insentif_aktif WHERE periode = $1 AND nominal > 0

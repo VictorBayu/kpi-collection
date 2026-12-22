@@ -112,7 +112,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - RAL: Start Date 17 hari sebelum awal bulan s.d. akhir bulan, dipakai RAL terbaru per kontrak. Biaya: hanya status Finish dan Submit. Litigasi: Tipe Biaya dan Budget disimpan sebagai dua angka terpisah.
 - Penerima ditentukan dari collector di RAL. Nama dicocokkan ke Pengguna & Akses; pemetaan manual diingat untuk periode berikutnya. Bila satu kontrak punya RAL internal lalu RAL eksternal, karyawan di RAL internal yang diperhitungkan.
 - **Yang dihitung Tarik:** OD Movement Tarik, atau unit yang sudah Inventory (OD Movement, status kontrak INV, atau status asset Inventory), dengan syarat Tanggal Tarik jatuh di tanggal 1 s.d. akhir bulan periode.
-- **Yang dihitung Lunas:** OD Movement Lunas dengan status kontrak sesuai pengaturan (RRD/EXP).
+- **Yang dihitung Lunas:** OD Movement Lunas dengan status kontrak sesuai pengaturan (RRD/EXP). Pelunasan bertanggal bulan sebelumnya yang baru muncul di LOC bulan ini tetap dibayar, kecuali tanggalnya sebelum “Pelunasan dihitung mulai” (1 Desember 2026).
 - **Klaim asuransi (E.2h):** kontrak yang kolom Tgl Klaim Asuransi-nya terisi di LOC tidak berhak insentif.
 - **Potong funding (E.2i):** kontrak tidak berhak bila unit yang sama (Customer ID + Nomor Rangka + Nomor Mesin) muncul lagi sebagai kontrak lain yang Tanggal Cair-nya di periode perhitungan. Rangka dan mesin dicocokkan tanpa melihat urutan, karena API mengisi keduanya terbalik pada kontrak baru. Bila hanya salah satu nomor yang sama, kontrak tetap dihitung dan diberi catatan untuk dicek.
 - Hitung ulang setelah data atau pemetaan nama berubah. Bulan yang sudah lewat hanya bisa dihitung ulang setelah data EOM-nya diterbitkan di Arsip Data Mentah; kontrak WO-nya memakai data hitungan terakhir saat bulan itu masih berjalan.
@@ -120,10 +120,21 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - **Pengaturan:** porsi RAL internal berlaku bila RAL terakhir eksternal (sementara 50%, menunggu management). Tambahan PD dari Collection Score, skema B & C, per kontrak. Faktor biaya mulai OVD 121 sesuai SE dan selalu untuk WO: insentif dikali persentase menurut total biaya selain mobilisasi (E.2d). Pelunasan khusus dikali rasio Cash In ÷ OSP (E.2j). Biaya pihak ketiga menggugurkan insentif (E.2k). Status kontrak pelunasan (E.2e).
 - Pilihan di Syarat & pengecualian berasal dari data: status kontrak dan tipe pelunasan dari LOC dan LOC WO, jenis biaya dari kolom Reason unggahan Biaya yang aktif. Satu jenis biaya hanya bisa masuk salah satu: tetap dibayar atau pihak ketiga.
 
+### Range tanggal pembayaran
+
+- Pembayaran tengah bulan diatur di tab Tarif & pengaturan, per periode. Satu bulan bisa punya beberapa range yang tidak bertumpuk, mis. 1–20 lalu 21–25. Tanpa range, semuanya diajukan di akhir bulan.
+- Tanggal yang dipakai: Tarik = Tanggal Tarik, Lunas = Tanggal Value Terakhir Bulan Ini. Kontrak di luar range tidak ikut diajukan dan ditampilkan sebagai info di pengajuan PIC dan HO.
+- Tahap tengah bulan memakai tarif dasar (pita terendah). Progresif dihitung setelah data EOM terbit, dari seluruh kontrak sebulan.
+- **Akhir bulan** otomatis: kontrak yang belum diajukan dibayar penuh, kontrak yang sudah disetujui di tengah bulan dibayar kekurangannya saja. Kontrak yang ditolak HO di tengah bulan tetap ditolak, kecuali HO membatalkannya di pengajuan akhir bulan.
+- Pengajuan satu tahap terbuka setelah tanggal akhirnya lewat dan Hitung ulang dijalankan, lalu ditutup saat data EOM terbit. Tahap yang tidak sempat diajukan ikut akhir bulan.
+- Pengajuan akhir bulan baru bisa dikirim bila semua pengajuan tahap sebelumnya sudah diputuskan HO.
+- Range yang sudah ada pengajuannya terkunci.
+- Bila kontrak yang sudah disetujui ternyata gugur atau mengecil di akhir bulan, selisihnya ditandai sebagai kelebihan bayar dan tidak dipotong otomatis.
+
 ### Pengajuan dan persetujuan
 
-- Alur per PIC per periode: Estimasi → Diajukan (oleh PIC) → Disetujui (oleh Approval HO) → Dibayar (oleh Approval HO).
-- **PIC mengajukan** insentifnya sendiri dari Dasbor saya. Tombol Ajukan ke HO terbuka setelah data EOM periode itu diterbitkan di Rekon Data EOM dan admin menjalankan Hitung ulang sesudahnya. Pengingat muncul di Dasbor saya dan Progres harian.
+- Alur per PIC per tahap pembayaran: Estimasi → Diajukan (oleh PIC) → Disetujui (oleh Approval HO) → Dibayar (oleh Approval HO).
+- **PIC mengajukan** insentifnya sendiri dari Dasbor saya. Untuk akhir bulan, tombol Ajukan ke HO terbuka setelah data EOM periode itu diterbitkan di Rekon Data EOM dan admin menjalankan Hitung ulang sesudahnya. Pengingat muncul di Dasbor saya dan Progres harian.
 - Sejak diajukan, angka PIC itu terkunci. Hitung ulang tetap berjalan untuk PIC lain.
 - **Approval HO** memeriksa di menu Persetujuan Insentif. Kontrak yang bermasalah bisa ditolak satu per satu (wajib alasan); insentif PIC itu dihitung ulang karena jumlah progresifnya berubah. Menyetujui berarti semua kontrak yang tidak ditolak dianggap sah.
 - **Kembalikan** (wajib alasan) mengirim pengajuan ke PIC untuk diajukan lagi. Bisa dilakukan sampai sebelum Dibayar.

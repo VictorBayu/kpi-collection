@@ -5,6 +5,7 @@ import Ikon from "@/components/Ikon";
 import JudulHalaman from "@/components/JudulHalaman";
 import HasilPanel from "./HasilPanel";
 import PengaturanPanel from "./PengaturanPanel";
+import TahapPanel from "./TahapPanel";
 
 type Unggah = { nama_berkas: string; jumlah_baris: number; diunggah_pada: string; oleh: string | null } | null;
 type Ringkas = {
@@ -212,7 +213,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
       </div>
 
       {tab === "hasil" && <HasilPanel periode={periode} periodeLabel={periodeLabel} />}
-      {tab === "atur" && <PengaturanPanel />}
+      {tab === "atur" && <><TahapPanel periode={periode} periodeLabel={periodeLabel} /><PengaturanPanel /></>}
 
       {tab === "data" && <>
       {pesan && <div className={`alert ${pesan.nada === "warn" ? "warn" : pesan.nada} mb`} role="status">{pesan.t}</div>}
