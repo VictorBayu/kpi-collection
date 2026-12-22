@@ -116,11 +116,12 @@ export async function daftarPengajuan(periode: string) {
             count(*) FILTER (WHERE h.berhak AND h.insentif_akhir > 0)::int AS kontrak,
             COALESCE(sum(h.insentif_akhir) FILTER (WHERE h.berhak), 0) AS total,
             COALESCE(MAX(g.status), 'estimasi') AS status, MAX(g.total_diajukan) AS total_diajukan, MAX(g.diajukan_pada) AS diajukan_pada,
-            MAX(COALESCE(p.nama, g.disetujui_oleh)) AS disetujui_nama, MAX(g.disetujui_pada) AS disetujui_pada, MAX(g.dibayar_pada) AS dibayar_pada, MAX(g.alasan_kembali) AS alasan_kembali
+            MAX(CASE WHEN g.disetujui_oleh IS NULL THEN NULL ELSE g.disetujui_oleh || COALESCE(' - ' || p.nama, '') END) AS disetujui_oleh, MAX(CASE WHEN g.dibayar_oleh IS NULL THEN NULL ELSE g.dibayar_oleh || COALESCE(' - ' || b.nama, '') END) AS dibayar_oleh, MAX(g.disetujui_pada) AS disetujui_pada, MAX(g.dibayar_pada) AS dibayar_pada, MAX(g.alasan_kembali) AS alasan_kembali
        FROM penyelesaian_hasil h
        LEFT JOIN app_user u ON u.nik = h.nik
        LEFT JOIN penyelesaian_pengajuan g ON g.periode = h.periode AND g.nik = h.nik
        LEFT JOIN app_user p ON p.nik = g.disetujui_oleh
+       LEFT JOIN app_user b ON b.nik = g.dibayar_oleh
       WHERE h.periode = $1::date AND h.nik IS NOT NULL
       GROUP BY h.nik
      HAVING COALESCE(sum(h.insentif_akhir), 0) > 0 OR COALESCE(MAX(g.status), 'estimasi') <> 'estimasi'
@@ -128,7 +129,7 @@ export async function daftarPengajuan(periode: string) {
 }
 
 export const riwayatPengajuan = (periode: string, nik: string) => q<any>(
-  `SELECT l.aksi, l.alasan, l.total, l.pada, COALESCE(u.nama, l.oleh) AS nama FROM penyelesaian_pengajuan_log l
+  `SELECT l.aksi, l.alasan, l.total, l.pada, CASE WHEN l.oleh IS NULL THEN NULL ELSE l.oleh || COALESCE(' - ' || u.nama, '') END AS nama FROM penyelesaian_pengajuan_log l
      LEFT JOIN app_user u ON u.nik = l.oleh WHERE l.periode = $1::date AND l.nik = $2 ORDER BY l.pada DESC LIMIT 50`, [periode, nik]);
 
 /** Periode milik PIC yang sudah siap tetapi belum diajukan. */

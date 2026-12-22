@@ -363,7 +363,7 @@ export async function muatHasil(periode: string) {
              GROUP BY h.nik HAVING sum(h.insentif_akhir) > 0 ORDER BY total DESC`, [periode]),
     q<any>(`SELECT h.*, to_char(h.tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik, to_char(h.ral_tanggal, 'YYYY-MM-DD') AS ral_tanggal,
                    u.nama AS nama_karyawan, ${SQL_VALIDASI} AS validasi, v.alasan AS alasan_validasi, v.pada AS validasi_pada,
-                   v.nominal AS nominal_validasi, COALESCE(p.nama, v.oleh) AS validasi_oleh
+                   v.nominal AS nominal_validasi, CASE WHEN v.oleh IS NULL THEN NULL ELSE v.oleh || COALESCE(' - ' || p.nama, '') END AS validasi_oleh
               FROM penyelesaian_hasil h
               LEFT JOIN app_user u ON u.nik = h.nik
               LEFT JOIN penyelesaian_validasi v ON v.periode = h.periode AND v.agreement_no = h.agreement_no

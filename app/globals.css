@@ -5951,3 +5951,5 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
   .pj-tab{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (prefers-reduced-motion:reduce){.rk-nol-panah{transition:none}}
+.ps-jejak{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--ink)}
+.ps-jejak b{font-weight:600}

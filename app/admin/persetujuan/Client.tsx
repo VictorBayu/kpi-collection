@@ -11,7 +11,7 @@ import type { PenyelesaianPic as DataPic } from "@/lib/penyelesaian-pic";
 
 type Status = "estimasi" | "diajukan" | "disetujui" | "dibayar";
 type Baris = { nik: string; nama: string; jabatan: string | null; cabang: string | null; area: string | null; kontrak: number; total: string;
-  status: Status; total_diajukan: string | null; diajukan_pada: string | null; alasan_kembali: string | null };
+  status: Status; disetujui_oleh: string | null; disetujui_pada: string | null; dibayar_oleh: string | null; total_diajukan: string | null; diajukan_pada: string | null; alasan_kembali: string | null };
 type Riwayat = { aksi: string; alasan: string | null; total: string | null; pada: string; nama: string };
 const TAB: [Status, string][] = [["diajukan", "Perlu disetujui"], ["disetujui", "Siap dibayar"], ["dibayar", "Dibayar"], ["estimasi", "Belum diajukan"]];
 const waktu = (s: string | null) => (s ? new Date(s).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "—");
@@ -136,7 +136,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
             <table className="ps-tabel">
               <thead><tr>
                 {bisaPilih && <th><input type="checkbox" aria-label="Pilih semua PIC" checked={layak.length > 0 && terpilih.length === layak.length} onChange={(e) => setPilih(new Set(e.target.checked ? layak.map((r) => r.nik) : []))} /></th>}
-                <th>PIC</th><th>Jabatan · cabang</th><th className="r">Kontrak</th><th className="r">Insentif</th><th>Status</th><th>Diajukan</th><th aria-label="Rincian" /></tr></thead>
+                <th>PIC</th><th>Jabatan · cabang</th><th className="r">Kontrak</th><th className="r">Insentif</th><th>Status</th><th>Diajukan</th>{tab !== "diajukan" && tab !== "estimasi" && <th>{tab === "dibayar" ? "Disetujui · dibayar oleh" : "Disetujui oleh"}</th>}<th aria-label="Rincian" /></tr></thead>
               <tbody>
                 {tampil.map((r) => (
                   <tr key={r.nik}>
@@ -147,9 +147,10 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
                     <td className="r num">{r.kontrak}</td><td className="r num"><b>{rp(Number(r.total))}</b></td>
                     <td><span className={"pa-status " + STATUS_PERIODE[r.status].nada}>{r.status === "estimasi" && r.alasan_kembali ? "Dikembalikan" : STATUS_PERIODE[r.status].label}</span></td>
                     <td className="num">{r.status === "estimasi" ? "—" : waktu(r.diajukan_pada)}</td>
+                    {tab !== "diajukan" && tab !== "estimasi" && <td><span className="num">{r.disetujui_oleh ?? "—"}</span><small className="pn-sub">{tab === "dibayar" ? `dibayar oleh ${r.dibayar_oleh ?? "—"}` : waktu(r.disetujui_pada)}</small></td>}
                     <td className="r"><button type="button" className="btn ghost sm" onClick={() => muatRinci(r.nik)}>Periksa</button></td>
                   </tr>))}
-                {!tampil.length && <tr><td colSpan={8} className="empty">{daftar === null ? "Memuat…" : "Tidak ada pengajuan di status ini."}</td></tr>}
+                {!tampil.length && <tr><td colSpan={9} className="empty">{daftar === null ? "Memuat…" : "Tidak ada pengajuan di status ini."}</td></tr>}
               </tbody>
             </table>
           </div>

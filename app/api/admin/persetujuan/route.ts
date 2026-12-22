@@ -10,8 +10,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-/** Admin boleh melihat; keputusan hanya untuk peran lain yang diberi menu ini. */
-const bolehPutus = (s: Session) => s.peran !== "admin" && menuSesi(s.peran, s.menu).includes("admin_persetujuan");
+/** Admin (superadmin) dan peran yang diberi menu ini boleh memutuskan. */
+const bolehPutus = (s: Session) => s.peran === "admin" || menuSesi(s.peran, s.menu).includes("admin_persetujuan");
 
 /** GET ?periode= → daftar PIC; &nik= → rincian satu PIC. */
 export const GET = handler(async (req: Request) => {
@@ -34,7 +34,7 @@ export const GET = handler(async (req: Request) => {
  */
 export const POST = handler(async (req: Request) => {
   const s = await requireMenu("admin_persetujuan");
-  if (!bolehPutus(s)) throw new HttpError(403, "Keputusan hanya bisa dilakukan peran Approval HO.");
+  if (!bolehPutus(s)) throw new HttpError(403, "Peran Anda hanya bisa melihat pengajuan.");
   const b = await req.json().catch(() => ({}));
   const periode = periodeSah(b?.periode);
   if (!periode) throw new HttpError(400, "Periode tidak sah.");

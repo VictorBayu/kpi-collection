@@ -65,7 +65,7 @@ export function LangkahPenyelesaian({ k }: { k: KontrakPic }) {
       {k.validasi !== "tidak_berhak" && k.validasi !== "menunggu" && (
         <li><span className="ps-l">Keputusan HO</span>
           <span><span className={"pa-status " + STATUS_VALIDASI[k.validasi].nada}>{STATUS_VALIDASI[k.validasi].label}</span>
-            {k.validasi_oleh && <> · {k.validasi === "cek_ulang" ? "nominal berubah sejak divalidasi " : ""}{k.validasi_oleh}</>}{k.alasan_validasi && <> · {k.alasan_validasi}</>}</span></li>
+            {k.validasi_oleh && <> oleh <span className="num">{k.validasi_oleh}</span></>}{k.alasan_validasi && <> · {k.alasan_validasi}</>}</span></li>
       )}
     </ol>
   );
@@ -97,8 +97,10 @@ export default function PenyelesaianPic({ data, bentang = false, aksi, aksiKontr
   const berhak = data.kontrak.filter((k) => k.berhak && n(k.insentif_akhir) > 0 && k.validasi !== "ditolak");
   const tidak = data.kontrak.filter((k) => !berhak.includes(k));
   const total = berhak.reduce((a, k) => a + n(k.insentif_akhir), 0);
-  const jejak = [data.diajukanPada && data.status !== "estimasi" && `Diajukan ${jam(data.diajukanPada)}`,
-    data.disetujuiPada && `Disetujui ${data.disetujuiNama ?? ""} ${jam(data.disetujuiPada)}`, data.dibayarPada && `Dibayar ${jam(data.dibayarPada)}`].filter(Boolean);
+  const jejak: [string, string | null, string][] = [];
+  if (data.diajukanPada && data.status !== "estimasi") jejak.push(["Diajukan", null, jam(data.diajukanPada)]);
+  if (data.disetujuiPada) jejak.push(["Disetujui", data.disetujuiNama, jam(data.disetujuiPada)]);
+  if (data.dibayarPada) jejak.push(["Dibayar", data.dibayarNama, jam(data.dibayarPada)]);
   const st = STATUS_PERIODE[data.status];
   return (
     <>
@@ -117,7 +119,7 @@ export default function PenyelesaianPic({ data, bentang = false, aksi, aksiKontr
           <div><dt>Tarik · Lunas</dt><dd className="num">{berhak.filter((k) => k.kategori === "tarik").length} · {berhak.filter((k) => k.kategori === "lunas").length}</dd></div>
         </dl>
         {data.alasanKembali && <div className="alert-box warn ps-kabar"><span className="alert-ikon">!</span><span><b>Dikembalikan HO:</b> {data.alasanKembali}</span></div>}
-        {(jejak.length > 0 || aksi) && <div className="ps-aksi"><span className="muted small">{jejak.join(" · ")}</span>{aksi}</div>}
+        {(jejak.length > 0 || aksi) && <div className="ps-aksi"><ul className="ps-jejak">{jejak.map(([l, siapa, w]) => <li key={l}><b>{l}</b>{siapa && <> oleh <span className="num">{siapa}</span></>}<span className="muted"> · {w}</span></li>)}</ul>{aksi}</div>}
         {berhak.length > 0
           ? <div className="ps-daftar">{berhak.map((k) => <Kontrak key={k.agreement_no} k={k} buka={bentang} aksi={aksiKontrak} />)}</div>
           : <p className="ps-kosong muted">{data.dihitungPada ? "Belum ada penyelesaian yang berhasil di periode ini." : "Insentif penyelesaian periode ini belum dihitung."}</p>}

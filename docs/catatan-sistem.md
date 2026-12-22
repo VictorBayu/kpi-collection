@@ -125,7 +125,8 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - **Approval HO** memeriksa di menu Persetujuan Insentif. Kontrak yang bermasalah bisa ditolak satu per satu (wajib alasan); insentif PIC itu dihitung ulang karena jumlah progresifnya berubah. Menyetujui berarti semua kontrak yang tidak ditolak dianggap sah.
 - **Kembalikan** (wajib alasan) mengirim pengajuan ke PIC untuk diajukan lagi. Bisa dilakukan sampai sebelum Dibayar.
 - **Dibayar** final. Nominal masuk Dibayarkan di Dashboard sejak Disetujui.
-- Hak menyetujui mengikuti menu Persetujuan Insentif di Peran & Menu (role bawaan alur ini: Approval HO). Admin hanya bisa melihat, dan tidak ada yang bisa menyetujui insentifnya sendiri.
+- Hak menyetujui mengikuti menu Persetujuan Insentif di Peran & Menu (role bawaan alur ini: Approval HO). Admin (superadmin) juga bisa memutuskan. Tidak ada yang bisa menyetujui insentifnya sendiri.
+- Setiap keputusan mencatat penggunanya sebagai NIK - NAMA: tampil di kolom Disetujui oleh, kartu insentif PIC, keputusan per kontrak, dan Riwayat.
 
 ### Tampilan per PIC (Data KPI, KPI Harian, Dasbor saya, Tracing KPI)
 
