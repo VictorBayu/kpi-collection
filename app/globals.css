@@ -6008,3 +6008,44 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
   .mm-kanan li input{flex:1 1 calc(100% - 120px);height:44px}
   .mm-kanan li select{flex:1;height:44px;padding-left:8px}
 }
+
+/* Source API (.sa) — memakai kerangka dua kolom .mm */
+.mm.sa{grid-template-columns:240px minmax(0,1fr)}
+.sa .mm-kiri .mm-kepala{height:36px;min-height:0;border-bottom:0;padding-top:6px}
+.sa .mm-kiri ul{padding-top:0}
+.sa-isi{min-width:0}
+.sa-blok{padding:16px 20px;border-bottom:1px solid var(--line)}
+.sa-judul{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;margin-bottom:10px}
+.sa-judul h3{font-size:15px;font-weight:700}
+.sa-judul .ind-cek{margin:0}
+.mm.sa .sa-isi .field input,.mm.sa .sa-isi .field select,.mm.sa .sa-header input{flex:none;width:100%;height:36px;border:1px solid var(--line-strong);border-radius:8px;background-color:#fff;padding-left:10px}
+.mm.sa .sa-isi input[type=checkbox]{flex:none;min-width:0;width:18px;height:18px}
+.sa-nama{max-width:340px;margin-bottom:10px}
+.sa-alamat{display:flex;align-items:flex-end;gap:8px}
+.sa-alamat .field{margin:0}.sa-alamat .field:not(.sa-url){flex:0 0 92px}.sa-url{flex:1;min-width:0}
+.sa-alamat .btn{height:36px;flex:none}
+.sa-hasil{margin:10px 0 0;padding:9px 12px;border-radius:8px;font-size:13px}
+.sa-hasil.good{background:var(--good-soft);color:var(--good-ink)}.sa-hasil.warn{background:var(--warn-soft);color:var(--warn-ink)}.sa-hasil.bad{background:var(--bad-soft);color:var(--bad-ink);overflow-wrap:anywhere}
+.sa-lanjut{margin-top:12px}
+.sa-lanjut summary{display:inline-flex;align-items:center;gap:6px;min-height:28px;font-size:13px;font-weight:600;color:var(--ink-soft);cursor:pointer;list-style:none}
+.sa-lanjut summary::-webkit-details-marker{display:none}
+.sa-lanjut[open] .rk-nol-panah{transform:rotate(90deg)}
+.sa-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;margin:10px 0}
+.sa-grid .field,.sa-alat .field{margin:0}
+.sa-header{display:grid;grid-template-columns:200px minmax(0,1fr) auto;gap:8px;margin-bottom:8px}
+.sa-alat{display:flex;align-items:flex-end;gap:10px;margin-bottom:10px}
+.sa-alat .field{flex:0 1 220px}.sa-alat .btn{margin-left:auto}
+.sa-tabel{max-height:360px;border:1px solid var(--line);border-radius:10px}
+.sa-tabel .ps-tabel{min-width:560px}
+.sa-tabel .ps-tabel td{padding:5px 12px;vertical-align:middle;height:36px}
+.sa-tabel .ps-tabel td select{width:96px;padding-left:0}
+.sa-contoh{max-width:200px;overflow:hidden;text-overflow:ellipsis}
+.sa-cron{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:8px;background:#F8FAFC}
+.sa-cron code{flex:1;min-width:0;font-size:12.5px;overflow-wrap:anywhere}
+.sa-isi ul.sa-log{padding:0}
+.mm.sa .sa-log li{height:auto;min-height:36px;flex-wrap:wrap;padding:6px 0;border-radius:0;font-size:13px}
+.sa-log li+li{border-top:1px solid var(--line-soft)}
+.sa-log li b{margin-left:auto}.sa-log small{flex-basis:100%;font-size:12px;color:var(--ink-soft);overflow-wrap:anywhere}
+.sa-kaki{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 20px;background:#fff;border-top:1px solid var(--line)}
+@media (max-width:860px){.mm.sa{grid-template-columns:1fr}}
+@media (max-width:600px){.sa-alamat,.sa-alat{flex-wrap:wrap}.sa-url,.sa-alat .field{flex:1 1 100%!important}.sa-grid{grid-template-columns:1fr 1fr}.sa-header{grid-template-columns:1fr auto}.sa-header input:nth-child(2){grid-column:1;grid-row:2}}

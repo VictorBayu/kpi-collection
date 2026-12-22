@@ -5,9 +5,9 @@
  * dalam sebulan hanya memperbarui/menambah aktivitas.
  */
 import { q } from "./db";
+import { alamatBawaan, denganParam } from "./api-bawaan";
 import { tanggalHariIni } from "./tarik-api";
 
-const ASAL = "https://api2-collar.smartfinance.co.id/api/v1/getreportlkh";
 const SEKALIGUS = 4;
 const COBA_ULANG = 2;
 
@@ -40,8 +40,8 @@ const nikDari = (v: any) => {
   return m ? m[1] : null;
 };
 
-async function ambil(branchId: string, rym: string): Promise<any[]> {
-  const url = `${ASAL}?BranchID=${encodeURIComponent(branchId)}&RYM=${rym}`;
+async function ambil(asal: string, branchId: string, rym: string): Promise<any[]> {
+  const url = denganParam(asal, { BranchID: branchId, RYM: rym });
   let galat: unknown = null;
   for (let c = 0; c <= COBA_ULANG; c++) {
     if (c) await tidur(800 * c);
@@ -99,11 +99,12 @@ export async function tarikLkh(pemicu: string, rym?: string) {
   const cabang = (await q<{ branch_id: string }>(
     `SELECT DISTINCT branch_id FROM cabang_api WHERE aktif ORDER BY branch_id`)).map((c) => c.branch_id);
 
+  const asal = await alamatBawaan("lkh");
   let total = 0; const gagal: string[] = [];
   for (let i = 0; i < cabang.length; i += SEKALIGUS) {
     await Promise.all(cabang.slice(i, i + SEKALIGUS).map(async (b) => {
       try {
-        const data = await ambil(b, bulan);
+        const data = await ambil(asal, b, bulan);
         const baris = data.map((r) => ubah(r, bulan, b));
         await simpan(baris);
         total += baris.length;

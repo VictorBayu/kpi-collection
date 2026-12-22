@@ -273,6 +273,19 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 
 - **Fungsi menu:** Contoh baris dari tarikan terakhir, kolom terkurasi. Untuk memeriksa status dan riwayat penarikannya, lihat Data API.
 
+## Source API
+
+- **Fungsi menu:** Membuat dan mengubah sumber data API tanpa mengubah kode, lalu menjadwalkannya di cron-job.org dengan alamat yang disediakan.
+- **Membuat sumber baru:** isi alamat → Uji → pilih field nomor kontrak dan field yang diambil → Simpan → Tarik sekarang untuk memastikan → salin alamat cron ke cron-job.org (metode GET).
+- Uji membaca satu halaman dari satu cabang. Angka “cocok dengan LOC” menunjukkan apakah nomor kontraknya dikenali; bila 0, field kuncinya kemungkinan salah atau formatnya berbeda.
+- Tiap sumber punya token sendiri di alamat cron-nya. Ganti token membuat alamat lama tidak berlaku, jadi jadwal di cron-job.org harus diperbarui.
+- Satu baris per nomor kontrak. Bila API mengirim beberapa baris untuk kontrak yang sama, yang dipakai baris terakhir dan jumlahnya dicatat di riwayat.
+- Tarikan bersifat semua-atau-tidak: bila satu cabang gagal atau API mengembalikan data kosong, data lama dipertahankan.
+- Field yang dilepas berhenti ditarik, tetapi kolomnya tetap ada. Jenis kolom yang sudah dibuat diubah di CRUD Kolom API.
+- Kolomnya langsung bisa dipakai di Create Indicator. Angka KPI-nya baru berubah pada hitung ulang berikutnya (tarikan LOC terjadwal).
+- **API bawaan (LOC, LOC WO, LKH):** hanya alamatnya yang bisa diubah, karena susunan kolomnya dipakai langsung oleh perhitungan. Jadwalnya memakai CRON_SECRET.
+- Nilai header rahasia tidak pernah ditampilkan lagi setelah disimpan.
+
 ## Sumber Data
 
 - **Fungsi menu:** Daftar sumber yang boleh dipakai untuk kalkulasi indikator. Sumber tambahan otomatis digabung ke data utama melalui nomor kontrak — satu baris per kontrak.

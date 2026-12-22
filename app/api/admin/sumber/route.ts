@@ -3,14 +3,14 @@ import { q, auditLog } from "@/lib/db";
 import {
   daftarSumber, satuSumber, namaTabelSumber, POLA_NAMA,
 } from "@/lib/sumber";
-import { tarikSumber, ujiSumber } from "@/lib/tarik-sumber";
+import { tarikSumber } from "@/lib/tarik-sumber";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**
- * Registri sumber data — tambah, ubah, uji, tarik, hapus.
+ * Registri sumber data — tambah, ubah, tarik, hapus.
  *
  * Mendaftarkan sumber berarti membuat TABEL FISIK barunya. Nama tabel
  * ditempel ke DDL, jadi ia tidak pernah datang dari masukan bebas: ia
@@ -24,7 +24,8 @@ export const maxDuration = 300;
  * bentuk akhir API kedua tidak perlu diketahui saat mendaftarkannya.
  */
 
-const JENIS = ["api", "unggah"];
+// Sumber jenis API dibuat dan diubah lewat Source API.
+const JENIS = ["unggah"];
 
 /** Kolom yang boleh diubah lewat layar, beserta cara membacanya. */
 function bacaBadan(b: any) {
@@ -57,15 +58,6 @@ function periksa(d: ReturnType<typeof bacaBadan>) {
   if (!JENIS.includes(d.jenis)) throw new HttpError(400, "Jenis sumber tidak dikenal.");
   if (!POLA_NAMA.test(d.kunci_gabung)) {
     throw new HttpError(400, "Kunci gabung hanya boleh huruf kecil, angka, dan garis bawah.");
-  }
-  if (d.jenis === "api") {
-    if (!d.url) throw new HttpError(400, "Sumber jenis API wajib punya alamat.");
-    try {
-      const u = new URL(d.url);
-      if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("skema");
-    } catch {
-      throw new HttpError(400, "Alamat API tidak sah. Sertakan https:// di depannya.");
-    }
   }
 }
 
@@ -105,7 +97,7 @@ export const GET = handler(async () => {
 
   return Response.json({
     sumber: daftar.map((s) => ({
-      ...s,
+      ...s, header: {}, token_cron: undefined,
       jumlahKolom: petaKolom.get(s.kode) ?? 0,
       jumlahBaris: isi[s.kode] ?? 0,
     })),
@@ -192,6 +184,7 @@ export const PUT = handler(async (req) => {
     return Response.json({ ok: true });
   }
 
+  if (lama.jenis === "api") throw new HttpError(400, "Ubah sumber ini lewat menu Source API.");
   periksa(d);
   if (d.kunci_gabung !== lama.kunci_gabung) {
     throw new HttpError(400,
@@ -220,10 +213,6 @@ export const PATCH = handler(async (req) => {
   const b = await req.json();
   const kode = String(b.kode ?? "");
 
-  if (b.aksi === "uji") {
-    const hasil = await ujiSumber(kode);
-    return Response.json(hasil);
-  }
   if (b.aksi === "tarik") {
     const hasil = await tarikSumber(kode);
     await auditLog(admin.sub, "sumber.tarik", kode, { baris: hasil.baris });

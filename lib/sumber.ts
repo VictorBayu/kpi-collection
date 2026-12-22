@@ -39,6 +39,8 @@ export type Sumber = {
   per_cabang: boolean;
   param_cabang: string | null;
   param_tanggal: string | null;
+  format_tanggal: string;
+  token_cron: string | null;
   param_halaman: string | null;
   param_ukuran: string | null;
   ukuran_halaman: number;
@@ -59,7 +61,7 @@ export const POLA_NAMA = /^[a-z][a-z0-9_]{1,50}$/;
 export class SumberSalah extends Error {}
 
 const KOLOM_SUMBER = `kode, nama, jenis, tabel, kunci_gabung, field_kunci,
-  url, metode, header, badan, per_cabang, param_cabang, param_tanggal,
+  url, metode, header, badan, per_cabang, param_cabang, param_tanggal, format_tanggal, token_cron,
   param_halaman, param_ukuran, ukuran_halaman, jalur_data, jalur_total,
   aktif, urutan, keterangan, ditarik_pada, baris_terakhir, galat`;
 
@@ -72,6 +74,7 @@ function keSumber(r: any): Sumber {
     badan: r.badan ?? null,
     per_cabang: r.per_cabang !== false,
     param_cabang: r.param_cabang, param_tanggal: r.param_tanggal,
+    format_tanggal: r.format_tanggal ?? "YYYY-MM-DD", token_cron: r.token_cron ?? null,
     param_halaman: r.param_halaman, param_ukuran: r.param_ukuran,
     ukuran_halaman: Number(r.ukuran_halaman ?? 300),
     jalur_data: r.jalur_data, jalur_total: r.jalur_total,
@@ -113,7 +116,7 @@ export const SUMBER_UTAMA_BAWAAN: Sumber = {
   kode: "api", nama: "API Collection (utama)", jenis: "utama",
   tabel: "data_mentah", kunci_gabung: "agreement_no", field_kunci: null,
   url: null, metode: "GET", header: {}, badan: null,
-  per_cabang: true, param_cabang: "branch_id", param_tanggal: null,
+  per_cabang: true, param_cabang: "branch_id", param_tanggal: null, format_tanggal: "YYYY-MM-DD", token_cron: null,
   param_halaman: "page", param_ukuran: "limit", ukuran_halaman: 300,
   jalur_data: "data", jalur_total: null,
   aktif: true, urutan: 1, keterangan: null,

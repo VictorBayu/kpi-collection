@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import Pilih from "@/components/Pilih";
 import Ikon from "@/components/Ikon";
 import JudulHalaman, { KartuMetrik, TitikStatus } from "@/components/JudulHalaman";
 
@@ -29,7 +28,7 @@ type Form = {
 };
 
 const kosong = (): Form => ({
-  baru: true, kode: "", nama: "", jenis: "api",
+  baru: true, kode: "", nama: "", jenis: "unggah",
   kunci_gabung: "agreement_no", field_kunci: "", url: "", metode: "GET",
   header: "", per_cabang: true,
   param_cabang: "BranchID", param_tanggal: "", param_halaman: "page",
@@ -68,7 +67,6 @@ export default function Client() {
   const [form, setForm] = useState<Form | null>(null);
   const [sibuk, setSibuk] = useState(false);
   const [pesan, setPesan] = useState<string | null>(null);
-  const [uji, setUji] = useState<{ kode: string; field: string[]; jumlah: number; pesan: string | null } | null>(null);
 
   const segarkan = useCallback(async () => {
     const r = await fetch("/api/admin/sumber", { cache: "no-store" });
@@ -122,19 +120,6 @@ export default function Client() {
     }
   }
 
-  async function ujiKoneksi(kode: string) {
-    setSibuk(true); setPesan(null); setUji(null);
-    try {
-      const r = await fetch("/api/admin/sumber", {
-        method: "PATCH", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kode, aksi: "uji" }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) { setPesan(j.error ?? "Uji koneksi gagal."); return; }
-      setUji({ kode, field: j.field ?? [], jumlah: j.jumlah ?? 0, pesan: j.pesan });
-    } finally { setSibuk(false); }
-  }
-
   async function tarik(kode: string) {
     if (!confirm(`Tarik data dari sumber "${kode}" sekarang?`)) return;
     const j = await kirim("PATCH", { kode, aksi: "tarik" });
@@ -164,9 +149,10 @@ export default function Client() {
         meta={<><TitikStatus nada={aktifN ? "good" : "netral"} /> {aktifN} sumber aktif</>}
         judul="Sumber Data"
         aksi={
-          <button className="btn" onClick={() => { setForm(kosong()); setUji(null); }}>
-            <Ikon nama="plus" ukuran={16} tebal={2.2} /> Sumber
-          </button>
+          <>
+            <button className="btn ghost" onClick={() => setForm(kosong())}><Ikon nama="plus" ukuran={16} tebal={2.2} /> Sumber Excel</button>
+            <Link className="btn" href="/admin/source-api?kode=baru"><Ikon nama="plus" ukuran={16} tebal={2.2} /> Source API</Link>
+          </>
         }
       />
 
@@ -201,15 +187,6 @@ export default function Client() {
               <input value={form.nama} placeholder="mis. API Pembayaran"
                      onChange={(e) => ubah({ nama: e.target.value })} />
             </label>
-            <label className="field">
-              <span>Jenis</span>
-              <Pilih nilai={form.jenis} cari={false}
-                     onPilih={(v) => ubah({ jenis: v as Form["jenis"] })}
-                     opsi={[
-                       { nilai: "api", label: "API", ket: "ditarik berkala dari endpoint" },
-                       { nilai: "unggah", label: "Unggahan", ket: "diisi dari berkas Excel" },
-                     ]} />
-            </label>
             {form.baru && (
               <label className="field">
                 <span>Kunci gabung</span>
@@ -219,77 +196,6 @@ export default function Client() {
               </label>
             )}
           </div>
-
-          {form.jenis === "api" && (
-            <>
-              <div className="kolom-form mt">
-                <label className="field" style={{ gridColumn: "1 / -1" }}>
-                  <span>Alamat API</span>
-                  <input value={form.url} placeholder="https://contoh.co.id/api/v1/pembayaran"
-                         onChange={(e) => ubah({ url: e.target.value })} />
-                </label>
-                <label className="field">
-                  <span>Metode</span>
-                  <Pilih nilai={form.metode} cari={false} onPilih={(v) => ubah({ metode: v })}
-                         opsi={[{ nilai: "GET", label: "GET" }, { nilai: "POST", label: "POST" }]} />
-                </label>
-                <label className="field">
-                  <span>Field kunci di respons</span>
-                  <input value={form.field_kunci} placeholder="mis. AgreementNo"
-                         onChange={(e) => ubah({ field_kunci: e.target.value })} />
-                </label>
-                <label className="field">
-                  <span>Jalur data di respons</span>
-                  <input value={form.jalur_data} placeholder="data"
-                         onChange={(e) => ubah({ jalur_data: e.target.value })} />
-                </label>
-              </div>
-
-              <div className="kolom-form mt">
-                <label className="field">
-                  <span>Param halaman</span>
-                  <input value={form.param_halaman} placeholder="page"
-                         onChange={(e) => ubah({ param_halaman: e.target.value })} />
-                </label>
-                <label className="field">
-                  <span>Param ukuran</span>
-                  <input value={form.param_ukuran} placeholder="page_size"
-                         onChange={(e) => ubah({ param_ukuran: e.target.value })} />
-                </label>
-                <label className="field">
-                  <span>Baris per halaman</span>
-                  <input value={form.ukuran_halaman} inputMode="numeric"
-                         onChange={(e) => ubah({ ukuran_halaman: e.target.value })} />
-                </label>
-                <label className="field">
-                  <span>Param tanggal</span>
-                  <input value={form.param_tanggal} placeholder="kosongkan bila tidak perlu"
-                         onChange={(e) => ubah({ param_tanggal: e.target.value })} />
-                </label>
-              </div>
-
-              <label className="ind-cek mt">
-                <input type="checkbox" checked={form.per_cabang}
-                       onChange={(e) => ubah({ per_cabang: e.target.checked })} />
-                Diminta per cabang (mengulang permintaan untuk tiap kode cabang aktif)
-              </label>
-
-              {form.per_cabang && (
-                <label className="field mt" style={{ maxWidth: 320 }}>
-                  <span>Param cabang</span>
-                  <input value={form.param_cabang} placeholder="BranchID"
-                         onChange={(e) => ubah({ param_cabang: e.target.value })} />
-                </label>
-              )}
-
-              <label className="field mt">
-                <span>Header tambahan (JSON)</span>
-                <textarea rows={3} value={form.header}
-                          placeholder={'{\n  "Authorization": "Bearer xxxxx"\n}'}
-                          onChange={(e) => ubah({ header: e.target.value })} />
-              </label>
-            </>
-          )}
 
           <label className="field mt">
             <span>Keterangan</span>
@@ -362,14 +268,13 @@ export default function Client() {
                 {s.jenis === "api" && (
                   <>
                     <button className="btn tint sm" disabled={sibuk}
-                            onClick={() => ujiKoneksi(s.kode)}><Ikon nama="plug" ukuran={15} /> Uji</button>
-                    <button className="btn tint sm" disabled={sibuk}
                             onClick={() => tarik(s.kode)}><Ikon nama="refresh" ukuran={15} /> Tarik</button>
                   </>
                 )}
-                <button className="btn tint sm"
-                        onClick={() => { setForm(dariSumber(s)); setUji(null); }}><Ikon nama="pencil" ukuran={15} /> Ubah</button>
-                {s.jenis !== "utama" && (
+                {s.jenis === "unggah"
+                  ? <button className="btn tint sm" onClick={() => setForm(dariSumber(s))}><Ikon nama="pencil" ukuran={15} /> Ubah</button>
+                  : <Link className="btn tint sm" href={`/admin/source-api?kode=${s.jenis === "utama" ? "loc" : s.kode}`}><Ikon nama="pencil" ukuran={15} /> Ubah</Link>}
+                {s.jenis === "unggah" && (
                   <button className="btn tint-bad sm" disabled={sibuk}
                           onClick={async () => {
                             if (!confirm(`Hapus sumber "${s.kode}" dari daftar? Tabel datanya tidak ikut dihapus.`)) return;
@@ -390,27 +295,6 @@ export default function Client() {
               </div>
             )}
 
-            {uji?.kode === s.kode && (
-              <div className="sd-uji">
-                <div className="sd-uji-kepala">
-                  <Ikon nama="plug" ukuran={16} /> <b>Hasil uji koneksi</b>
-                  <span className="muted small">
-                    {uji.pesan ?? `${uji.jumlah} baris terbaca pada halaman pertama.`}
-                  </span>
-                </div>
-                {uji.field.length > 0 && (
-                  <>
-                    <p className="faint small">
-                      Nama field yang tersedia — pakai persis seperti ini pada isian
-                      &quot;Field API&quot; tiap kolom di CRUD Kolom API:
-                    </p>
-                    <div className="chiprow">
-                      {uji.field.map((f) => <code className="uji-field" key={f}>{f}</code>)}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
           </article>
         ))}
         {!daftar.length && (

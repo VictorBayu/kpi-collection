@@ -1,4 +1,5 @@
 import { q, sql } from "./db";
+import { alamatBawaan, denganParam } from "./api-bawaan";
 
 /**
  * Penarikan data mentah dari API collection.
@@ -21,8 +22,6 @@ import { q, sql } from "./db";
  *    menyisakan jendela waktu berisi tabel kosong; kalau ada yang membuka
  *    dasbor tepat saat itu, dia melihat nol.
  */
-
-const ASAL = "https://api2-collar.smartfinance.co.id/api/v1/getsaldoawalloc";
 
 /** Batas dari sisi API. Lebih besar dari ini ditolak atau diabaikan. */
 const UKURAN_HALAMAN = 300;
@@ -58,14 +57,14 @@ type Baris = Record<string, any>;
 
 /**
  * Tujuan penarikan. LOC biasa dan LOC khusus WO memakai API yang sama
- * (WO cukup menambah show_wo_only=true) dan mapping kolom yang sama, tapi
+ * (WO cukup menambah show_wo_only=true; alamatnya di Source API) dan mapping kolom yang sama, tapi
  * ditulis ke tabel terpisah supaya kontrak WO tidak tercampur ke perhitungan
  * KPI kontrak aktif.
  */
 export type Tujuan = "loc" | "wo";
-const TABEL: Record<Tujuan, { utama: string; staging: string; status: string; param: string }> = {
-  loc: { utama: "data_mentah", staging: "data_mentah_staging", status: "tarik_status", param: "" },
-  wo: { utama: "data_mentah_wo", staging: "data_mentah_wo_staging", status: "tarik_status_wo", param: "&show_wo_only=true" },
+const TABEL: Record<Tujuan, { utama: string; staging: string; status: string }> = {
+  loc: { utama: "data_mentah", staging: "data_mentah_staging", status: "tarik_status" },
+  wo: { utama: "data_mentah_wo", staging: "data_mentah_wo_staging", status: "tarik_status_wo" },
 };
 
 /**
@@ -127,9 +126,8 @@ const tanggal = (v: any): string | null => {
  * membatalkan seluruh tarikan 57 cabang. Karena itu tiap permintaan diberi
  * kesempatan beberapa kali sebelum menyerah.
  */
-async function ambilHalaman(branchId: string, tanggalLoc: string, page: number, tujuan: Tujuan = "loc") {
-  const url = `${ASAL}?page=${page}&page_size=${UKURAN_HALAMAN}` +
-    `&TanggalLoc=${encodeURIComponent(tanggalLoc)}&BranchID=${encodeURIComponent(branchId)}${TABEL[tujuan].param}`;
+async function ambilHalaman(branchId: string, tanggalLoc: string, page: number, asal: string) {
+  const url = denganParam(asal, { page, page_size: UKURAN_HALAMAN, TanggalLoc: tanggalLoc, BranchID: branchId });
 
   let galatTerakhir: unknown = null;
   for (let coba = 0; coba <= COBA_ULANG; coba++) {
@@ -226,13 +224,13 @@ function bacaRespons(j: any): {
  * daripada penarikan yang batal terang-terangan — angkanya tetap tampil di
  * dasbor, hanya saja salah, dan tidak ada yang curiga.
  */
-async function ambilCabang(branchId: string, tanggalLoc: string, tujuan: Tujuan = "loc"): Promise<Baris[]> {
-  const pertama = await ambilHalaman(branchId, tanggalLoc, 1, tujuan);
+async function ambilCabang(branchId: string, tanggalLoc: string, asal: string): Promise<Baris[]> {
+  const pertama = await ambilHalaman(branchId, tanggalLoc, 1, asal);
   const { baris, totalHalaman, totalBaris } = bacaRespons(pertama);
   const semua = [...baris];
 
   for (let p = 2; p <= totalHalaman; p++) {
-    const j = await ambilHalaman(branchId, tanggalLoc, p, tujuan);
+    const j = await ambilHalaman(branchId, tanggalLoc, p, asal);
     const isi = bacaRespons(j).baris;
     semua.push(...isi);
 
@@ -537,6 +535,7 @@ export async function tarikSemua(
   const mulai = Date.now();
   const tanggalLoc = tanggalHariIni();
   const T = TABEL[tujuan];
+  const asal = await alamatBawaan(tujuan);
   if (tujuan === "wo") await sinkronKolomWo();
 
   const cabang = await q<{ branch_id: string }>(
@@ -607,7 +606,7 @@ export async function tarikSemua(
       // harus dibatalkan, jadi tidak ada gunanya menunggu sisanya.
       const hasil = await Promise.all(
         grup.map(async (bid) => {
-          const baris = await ambilCabang(bid, tanggalLoc, tujuan);
+          const baris = await ambilCabang(bid, tanggalLoc, asal);
           return sisipkan(baris, bid, kustom, indeksInti, T.staging);
         }),
       );
