@@ -8,6 +8,8 @@ type Setting = {
   reason_tidak_dihitung: string[]; reason_gugur: string[]; litigasi_sebagai_biaya: string;
   ovd_biaya_min: number; status_lunas: string[]; tipe_lunas_khusus: string[];
 };
+type Opsi = { nilai: string; jumlah: number };
+type PilihanData = { status: Opsi[]; tipeLunas: Opsi[]; reason: Opsi[] };
 type Tarif = { id: number; skema: string; kategori: string; angke: string | null; kendaraan: string; batas_min: number | null; batas_max: number | null; rasio: string | null; persen: number | null; maks: number | null; nominal: number | null; urutan: number };
 type Faktor = { id: number; kendaraan: string; biaya_min: number | null; biaya_max: number | null; faktor: number; urutan: number };
 
@@ -42,18 +44,20 @@ function Isian({ v, onUbah, label, jenis = "rp", lebar }: { v: number | null; on
   );
 }
 
-/** Daftar nilai sebagai chip: tambah dengan Enter, hapus dengan ×. */
-function Chip({ nilai, onUbah, label, nada, saran }: { nilai: string[]; onUbah: (v: string[]) => void; label: string; nada: "netral" | "good" | "bad"; saran?: string }) {
-  const [teks, setTeks] = useState("");
-  const tambah = () => { const t = teks.trim(); if (t && !nilai.some((x) => x.toLowerCase() === t.toLowerCase())) onUbah([...nilai, t]); setTeks(""); };
+/** Daftar nilai sebagai chip: ditambah dari dropdown berisi nilai yang ada di data, dihapus dengan ×. */
+function Chip({ nilai, onUbah, label, nada, opsi, satuan, kecuali = [] }: { nilai: string[]; onUbah: (v: string[]) => void; label: string; nada: "netral" | "good" | "bad"; opsi: Opsi[]; satuan: string; kecuali?: string[] }) {
+  const dipakai = new Set([...nilai, ...kecuali].map((x) => x.toUpperCase()));
+  const sisa = opsi.filter((o) => !dipakai.has(o.nilai.toUpperCase()));
   return (
     <div className={"ts-chip " + nada}>
       {nilai.map((x) => (
         <span key={x}>{x}<button type="button" aria-label={`Hapus ${x} dari ${label}`} onClick={() => onUbah(nilai.filter((y) => y !== x))}>×</button></span>
       ))}
-      <input value={teks} placeholder={saran ?? "Tambah…"} aria-label={`Tambah ${label}`}
-        onChange={(e) => setTeks(e.target.value)} onBlur={tambah}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); tambah(); } else if (e.key === "Backspace" && !teks && nilai.length) onUbah(nilai.slice(0, -1)); }} />
+      <select value="" disabled={!sisa.length} aria-label={`Tambah ${label}`} title={sisa.length ? undefined : "Semua nilai di data sudah dipakai"}
+        onChange={(e) => { if (e.target.value) onUbah([...nilai, e.target.value]); }}>
+        <option value="">Tambah…</option>
+        {sisa.map((o) => <option key={o.nilai} value={o.nilai}>{o.nilai} ({o.jumlah.toLocaleString("id-ID")} {satuan})</option>)}
+      </select>
     </div>
   );
 }
@@ -72,11 +76,12 @@ export default function PengaturanPanel() {
   const [st, setSt] = useState<Setting | null>(null);
   const [tarif, setTarif] = useState<Tarif[]>([]);
   const [faktor, setFaktor] = useState<Faktor[]>([]);
+  const [opsi, setOpsi] = useState<PilihanData>({ status: [], tipeLunas: [], reason: [] });
   const [skema, setSkema] = useState("B");
   const [sibuk, setSibuk] = useState(false);
   const [pesan, setPesan] = useState<{ t: string; nada: string } | null>(null);
 
-  const terap = (j: any) => { setAsli(j); setSt(j.setting); setTarif(j.tarif.map((x: Tarif) => ({ ...x }))); setFaktor(j.faktor.map((x: Faktor) => ({ ...x }))); };
+  const terap = (j: any) => { setAsli(j); if (j.opsi) setOpsi(j.opsi); setSt(j.setting); setTarif(j.tarif.map((x: Tarif) => ({ ...x }))); setFaktor(j.faktor.map((x: Faktor) => ({ ...x }))); };
   useEffect(() => { fetch("/api/admin/penyelesaian/pengaturan", { cache: "no-store" }).then((r) => r.json()).then(terap); }, []);
 
   const tarifUbah = useMemo(() => tarif.filter((t) => { const a = asli?.tarif.find((x) => x.id === t.id); return a && (a.persen !== t.persen || a.maks !== t.maks || a.nominal !== t.nominal); }), [tarif, asli]);
@@ -145,16 +150,16 @@ export default function PengaturanPanel() {
           <h3>Syarat & pengecualian</h3>
           <div className="ts-grup">
             <Baris judul="Status kontrak pelunasan">
-              <Chip nilai={st.status_lunas} label="status pelunasan" nada="netral" onUbah={(v) => set({ status_lunas: v.map((x) => x.toUpperCase()) })} />
+              <Chip nilai={st.status_lunas} label="status pelunasan" nada="netral" opsi={opsi.status} satuan="kontrak" onUbah={(v) => set({ status_lunas: v })} />
             </Baris>
             <Baris judul="Pelunasan khusus">
-              <Chip nilai={st.tipe_lunas_khusus} label="tipe pelunasan khusus" nada="netral" onUbah={(v) => set({ tipe_lunas_khusus: v })} />
+              <Chip nilai={st.tipe_lunas_khusus} label="tipe pelunasan khusus" nada="netral" opsi={opsi.tipeLunas} satuan="kontrak" onUbah={(v) => set({ tipe_lunas_khusus: v })} />
             </Baris>
             <Baris judul="Biaya tetap dibayar">
-              <Chip nilai={st.reason_tidak_dihitung} label="reason tetap dibayar" nada="good" onUbah={(v) => set({ reason_tidak_dihitung: v })} />
+              <Chip nilai={st.reason_tidak_dihitung} label="reason tetap dibayar" nada="good" opsi={opsi.reason} satuan="biaya" kecuali={st.reason_gugur} onUbah={(v) => set({ reason_tidak_dihitung: v })} />
             </Baris>
             <Baris judul="Biaya pihak ketiga">
-              <Chip nilai={st.reason_gugur} label="reason pihak ketiga" nada="bad" onUbah={(v) => set({ reason_gugur: v })} />
+              <Chip nilai={st.reason_gugur} label="reason pihak ketiga" nada="bad" opsi={opsi.reason} satuan="biaya" kecuali={st.reason_tidak_dihitung} onUbah={(v) => set({ reason_gugur: v })} />
             </Baris>
           </div>
         </section>

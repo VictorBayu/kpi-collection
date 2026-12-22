@@ -118,6 +118,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Hitung ulang setelah data atau pemetaan nama berubah. Bulan yang sudah lewat hanya bisa dihitung ulang setelah data EOM-nya diterbitkan di Arsip Data Mentah; kontrak WO-nya memakai data hitungan terakhir saat bulan itu masih berjalan.
 - **Tarif:** Lunas = persen × nilai pelunasan (Cash In), dibatasi maksimal. Tarik = nominal per unit.
 - **Pengaturan:** porsi RAL internal berlaku bila RAL terakhir eksternal (sementara 50%, menunggu management). Tambahan PD dari Collection Score, skema B & C, per kontrak. Faktor biaya mulai OVD 121 sesuai SE dan selalu untuk WO: insentif dikali persentase menurut total biaya selain mobilisasi (E.2d). Pelunasan khusus dikali rasio Cash In ÷ OSP (E.2j). Biaya pihak ketiga menggugurkan insentif (E.2k). Status kontrak pelunasan (E.2e).
+- Pilihan di Syarat & pengecualian berasal dari data: status kontrak dan tipe pelunasan dari LOC dan LOC WO, jenis biaya dari kolom Reason unggahan Biaya yang aktif. Satu jenis biaya hanya bisa masuk salah satu: tetap dibayar atau pihak ketiga.
 
 ### Pengajuan dan persetujuan
 

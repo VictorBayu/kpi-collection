@@ -5,10 +5,27 @@ import { muatSetting, muatTarif } from "@/lib/penyelesaian-hitung";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/** Isi dropdown syarat & pengecualian: nilai yang benar-benar muncul di LOC, LOC WO, dan unggahan Biaya. */
+async function muatOpsi() {
+  const loc = (kolom: "contract_status_hari" | "tipe_lunas") => q<{ nilai: string; jumlah: number }>(
+    `SELECT upper(btrim(v)) AS kunci, min(btrim(v)) AS nilai, sum(n)::int AS jumlah FROM (
+       SELECT ${kolom} AS v, count(*) AS n FROM data_mentah GROUP BY 1
+       UNION ALL SELECT ${kolom}, count(*) FROM data_mentah_wo GROUP BY 1) x
+      WHERE btrim(COALESCE(v, '')) NOT IN ('', '-') GROUP BY 1 ORDER BY 3 DESC, 2`);
+  const [status, tipeLunas, reason] = await Promise.all([
+    loc("contract_status_hari"), loc("tipe_lunas"),
+    q<{ nilai: string; jumlah: number }>(
+      `SELECT upper(btrim(b.reason)) AS kunci, min(btrim(b.reason)) AS nilai, count(*)::int AS jumlah
+         FROM penyelesaian_biaya b JOIN penyelesaian_unggah u ON u.id = b.unggah_id AND u.aktif
+        WHERE btrim(COALESCE(b.reason, '')) NOT IN ('', '-') GROUP BY 1 ORDER BY 3 DESC, 2`),
+  ]);
+  return { status, tipeLunas, reason };
+}
+
 export const GET = handler(async () => {
   await requireMenu("admin_penyelesaian");
-  const [setting, t] = await Promise.all([muatSetting(), muatTarif()]);
-  return Response.json({ setting, ...t });
+  const [setting, t, opsi] = await Promise.all([muatSetting(), muatTarif(), muatOpsi()]);
+  return Response.json({ setting, ...t, opsi });
 });
 
 const daftar = (v: any) => (Array.isArray(v) ? v : String(v ?? "").split(/[\n,]/)).map((x: any) => String(x).trim()).filter(Boolean);
@@ -42,6 +59,20 @@ export const PUT = handler(async (req: Request) => {
       tipe_lunas_khusus: daftar(x.tipe_lunas_khusus),
     };
     if (!nilai.status_lunas.length) throw new HttpError(400, "Status kontrak pelunasan minimal satu.");
+    // Nilai baru harus ada di data; yang sudah tersimpan boleh tetap walau bulan ini tidak muncul.
+    const [lama, opsi] = await Promise.all([muatSetting(), muatOpsi()]);
+    const periksa = (isi: string[], tersimpan: string[], ada: { nilai: string }[], nama: string) => {
+      const sah = new Set([...tersimpan, ...ada.map((o) => o.nilai)].map((v) => v.toUpperCase()));
+      const asing = isi.find((v) => !sah.has(v.toUpperCase()));
+      if (asing) throw new HttpError(400, `${nama} "${asing}" tidak ditemukan di data.`);
+    };
+    const reasonLama = [...lama.reason_tidak_dihitung, ...lama.reason_gugur];
+    periksa(nilai.status_lunas, lama.status_lunas, opsi.status, "Status kontrak");
+    periksa(nilai.tipe_lunas_khusus, lama.tipe_lunas_khusus, opsi.tipeLunas, "Tipe pelunasan");
+    periksa([...nilai.reason_tidak_dihitung, ...nilai.reason_gugur], reasonLama, opsi.reason, "Jenis biaya");
+    const gugur = new Set(nilai.reason_gugur.map((v) => v.toUpperCase()));
+    const ganda = nilai.reason_tidak_dihitung.find((v) => gugur.has(v.toUpperCase()));
+    if (ganda) throw new HttpError(400, `"${ganda}" tidak bisa sekaligus Biaya tetap dibayar dan Biaya pihak ketiga.`);
     perintah.push(sql(`UPDATE penyelesaian_setting SET nilai = $1::jsonb, diubah_oleh = $2, diubah_pada = now() WHERE id = 1`, [JSON.stringify(nilai), s.nik ?? s.sub]));
   }
   for (const t of Array.isArray(b?.tarif) ? b.tarif : []) {
