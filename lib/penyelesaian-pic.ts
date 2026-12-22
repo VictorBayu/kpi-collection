@@ -17,6 +17,7 @@ export type KontrakPic = {
   persen: string | null; maks: string | null; insentif_awal: string | null; rasio_khusus: string | null; tambahan_pd: string | null; nominal_biaya: string | null;
   faktor_biaya: string | null; porsi: string; insentif_akhir: string; berhak: boolean; alasan: string | null;
   nama_collector: string | null; peran_penerima: string | null; ral_no: string | null; ral_status: string | null; ral_tanggal: string | null;
+  tgl_klaim: string | null; funding_kontrak: string | null; funding_tgl: string | null;
   validasi: "valid" | "menunggu" | "cek_ulang" | "ditolak" | "tidak_berhak"; alasan_validasi: string | null; validasi_oleh: string | null;
 };
 export type RalPic = { agreement_no: string; ral_no: string | null; tanggal: string | null; hari: number; asset: string | null; produk: string | null; od_movement: string | null; ovd: number | null; osp: string | null };

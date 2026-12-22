@@ -30,7 +30,8 @@ export function LangkahPenyelesaian({ k }: { k: KontrakPic }) {
   if (k.faktor_biaya !== null) ubah.push({ label: "Faktor biaya", ket: `total biaya ${rp(n(k.nominal_biaya))}`, nilai: `× ${n(k.faktor_biaya)}%` });
   if (n(k.tambahan_pd) > 0) ubah.push({ label: "Tambahan PD", ket: `Collection Score ${k.collection_score ?? "—"}`, nilai: `+ ${rp(n(k.tambahan_pd))}` });
   if (n(k.porsi) !== 100) ubah.push({ label: "Porsi RAL internal", ket: "RAL terakhir eksternal", nilai: `× ${n(k.porsi)}%` });
-  const catatan = (k.alasan ?? "").split("; ").filter(Boolean);
+  // Klaim asuransi dan potong funding sudah punya barisnya sendiri.
+  const catatan = (k.alasan ?? "").split("; ").filter((c) => c && !/^(klaim asuransi|potong funding) \(E/.test(c));
   return (
     <ol className="ps-langkah">
       <li>
@@ -38,6 +39,8 @@ export function LangkahPenyelesaian({ k }: { k: KontrakPic }) {
         <span>OD Movement <b>{k.od_movement ?? "—"}</b>
           {k.kategori === "tarik" ? <> · Tanggal Tarik <b>{tgl(k.tgl_tarik)}</b></> : null} · status kontrak <b>{k.status_kontrak ?? "—"}</b></span>
       </li>
+      {k.tgl_klaim && <li className="gagal"><span className="ps-l">Klaim asuransi</span><span>Tanggal klaim <b>{tgl(k.tgl_klaim)}</b></span></li>}
+      {k.funding_kontrak && <li className="gagal"><span className="ps-l">Potong funding</span><span>Unit yang sama dibiayai lagi di kontrak <b className="num">{k.funding_kontrak}</b> · cair <b>{tgl(k.funding_tgl)}</b></span></li>}
       <li>
         <span className="ps-l">Penerima</span>
         <span>{k.nama_collector ? <>{k.nama_collector} · RAL <b className="num">{k.ral_no ?? "—"}</b> · {k.ral_status ?? "—"} · {tgl(k.ral_tanggal)}</> : "Tidak ditemukan di RAL"}</span>
@@ -80,6 +83,8 @@ function Kontrak({ k, buka, aksi }: { k: KontrakPic; buka?: boolean; aksi?: (k: 
         <span className="ps-utama"><b className="num">{k.agreement_no}</b>
           <small>{[k.produk, k.kategori === "tarik" ? `ditarik ${tgl(k.tgl_tarik)}` : `Cash In ${rp(n(k.cash_in))}`].filter(Boolean).join(" · ")}</small></span>
         <span className={"pn-kat " + k.kategori}>{k.kategori === "tarik" ? "Tarik" : "Lunas"}</span>
+        {k.tgl_klaim && <span className="pn-kat khusus">Klaim asuransi</span>}
+        {k.funding_kontrak && <span className="pn-kat khusus">Potong funding</span>}
         {(k.validasi === "valid" || k.validasi === "ditolak" || !k.berhak) && <span className={"pa-status " + st.nada}>{st.label}</span>}
         <b className="num ps-n">{k.berhak ? rp(n(k.insentif_akhir)) : "—"}</b>
       </summary>

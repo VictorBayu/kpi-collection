@@ -31,6 +31,7 @@ export const GET = handler(async (req: Request) => {
     "RASIO PELUNASAN KHUSUS": nn(r.rasio_khusus), "NOMINAL BIAYA": nn(r.nominal_biaya), "FAKTOR BIAYA (%)": nn(r.faktor_biaya),
     "TAMBAHAN PD": nn(r.tambahan_pd), "COLLECTION SCORE": r.collection_score ?? "", "PORSI (%)": nn(r.porsi),
     "OD MOVEMENT": r.od_movement ?? "", "TANGGAL TARIK": r.tgl_tarik ?? "", "STATUS KONTRAK": r.status_kontrak ?? "", "NO RAL": r.ral_no ?? "", "STATUS RAL": r.ral_status ?? "",
+    "TGL KLAIM ASURANSI": r.tgl_klaim ?? "", "POTONG FUNDING - KONTRAK BARU": r.funding_kontrak ?? "", "POTONG FUNDING - TGL CAIR": r.funding_tgl ?? "",
     "KEPUTUSAN HO": LABEL_VALIDASI[r.validasi] ?? r.validasi, "DIPUTUSKAN OLEH": r.validasi_oleh ?? "", "ALASAN KEPUTUSAN": r.alasan_validasi ?? "",
     "INSENTIF AKHIR": Number(r.insentif_akhir), BERHAK: r.berhak ? "Ya" : "Tidak", KETERANGAN: r.alasan ?? "",
   }))), "Rincian per kontrak");

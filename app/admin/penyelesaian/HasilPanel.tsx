@@ -16,7 +16,7 @@ export default function HasilPanel({ periode, periodeLabel }: { periode: string;
   const [pesan, setPesan] = useState<{ t: string; nada: string } | null>(null);
   const [tampil, setTampil] = useState<"pic" | "kontrak">("pic");
   const [cari, setCari] = useState("");
-  const [status, setStatus] = useState<"berhak" | "tidak" | "valid" | "ditolak" | "">("berhak");
+  const [status, setStatus] = useState<"berhak" | "tidak" | "valid" | "ditolak" | "klaim" | "funding" | "">("berhak");
   const [buka, setBuka] = useState<string | null>(null);
   const [hal, setHal] = useState(0);
 
@@ -58,8 +58,8 @@ export default function HasilPanel({ periode, periodeLabel }: { periode: string;
   const k = cari.trim().toLowerCase();
   const rekap = (data?.rekap ?? []).filter((r) => !k || `${r.nik} ${r.nama} ${r.cabang ?? ""} ${r.jabatan ?? ""}`.toLowerCase().includes(k));
   const rinci = (data?.rinci ?? []).filter((r) =>
-    (!status || (status === "berhak" ? r.berhak : status === "tidak" ? !r.berhak : r.validasi === status)) &&
-    (!k || `${r.agreement_no} ${r.nik ?? ""} ${r.nama_karyawan ?? ""} ${r.nama_collector ?? ""} ${r.alasan ?? ""}`.toLowerCase().includes(k)));
+    (!status || (status === "berhak" ? r.berhak : status === "tidak" ? !r.berhak : status === "klaim" ? r.tgl_klaim : status === "funding" ? r.funding_kontrak : r.validasi === status)) &&
+    (!k || `${r.agreement_no} ${r.nik ?? ""} ${r.nama_karyawan ?? ""} ${r.nama_collector ?? ""} ${r.funding_kontrak ?? ""} ${r.alasan ?? ""}`.toLowerCase().includes(k)));
   const totalHal = Math.max(1, Math.ceil(rinci.length / PER));
   const perNik = useMemo(() => { const m = new Map<string, any[]>(); for (const r of data?.rinci ?? []) if (r.nik && r.berhak) { if (!m.has(r.nik)) m.set(r.nik, []); m.get(r.nik)!.push(r); } return m; }, [data]);
 
@@ -77,9 +77,13 @@ export default function HasilPanel({ periode, periodeLabel }: { periode: string;
             {r.faktor_biaya !== null && <> · × faktor biaya {Number(r.faktor_biaya)}% ({rpRingkas(r.nominal_biaya)})</>}
             {Number(r.tambahan_pd) > 0 && <> · + PD {rpRingkas(r.tambahan_pd)}</>}
             {Number(r.porsi) !== 100 && <> · × porsi {Number(r.porsi)}%</>}
-            <small className="pn-sub">pita {r.band} (progresif {r.jml_progresif} kontrak {r.kendaraan})</small>
+            <small className="pn-sub">pita {r.band} (progresif {r.jml_progresif} kontrak {r.kendaraan})</small>{String(r.alasan ?? "").includes("cek potong funding") && <small className="pn-sub pn-cek">{String(r.alasan).split("; ").find((x) => x.includes("cek potong funding"))!.replace(/^catatan: c/, "C")}</small>}
           </>
-        ) : <span className="pn-alasan">{r.alasan}</span>}
+        ) : <>
+            <span className="pn-alasan">{r.alasan}</span>
+            {r.tgl_klaim && <small className="pn-sub">Tanggal klaim {r.tgl_klaim}</small>}
+            {r.funding_kontrak && <small className="pn-sub">Kontrak baru {r.funding_kontrak}, cair {r.funding_tgl}</small>}
+          </>}
       </td>
       <td className="r num"><b>{r.berhak ? rp(r.insentif_akhir) : "—"}</b></td>
       <td className="pv-sel">
@@ -125,7 +129,7 @@ export default function HasilPanel({ periode, periodeLabel }: { periode: string;
             <KotakCari nilai={cari} onUbah={(v) => { setCari(v); setHal(0); }} placeholder={tampil === "pic" ? "Cari NIK, nama, cabang" : "Cari kontrak, NIK, alasan"} lebar={260} />
             {tampil === "kontrak" && (
               <select value={status} onChange={(e) => { setStatus(e.target.value as any); setHal(0); }} aria-label="Saring status">
-                <option value="berhak">Berhak</option><option value="valid">Disetujui HO</option><option value="ditolak">Ditolak HO</option><option value="tidak">Tidak berhak</option><option value="">Semua</option>
+                <option value="berhak">Berhak</option><option value="valid">Disetujui HO</option><option value="ditolak">Ditolak HO</option><option value="tidak">Tidak berhak</option><option value="klaim">Klaim asuransi</option><option value="funding">Potong funding</option><option value="">Semua</option>
               </select>
             )}
           </div>

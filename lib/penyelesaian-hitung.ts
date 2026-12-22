@@ -16,7 +16,8 @@ import { jendelaRal } from "./penyelesaian";
  *     RAL terbaru eksternal → karyawan di RAL internal sebelumnya, porsi sesuai
  *     pengaturan (sementara 50%). Nama → NIK lewat pemetaan / nama unik.
  *  4. Syarat: Lunas wajib status kontrak di daftar (RRD/EXP); biaya Reason
- *     pihak ketiga (mis. Pendampingan) → tidak berhak (E.2k).
+ *     pihak ketiga (mis. Pendampingan) → tidak berhak (E.2k). Klaim asuransi
+ *     (E.2h) dan potong funding (E.2i) juga tidak berhak.
  *  5. Jumlah kontrak progresif per PIC × kendaraan (B, C, D ikut dihitung).
  *     Pita = dari total; bila jumlah kategori Angke-nya sendiri belum mencapai
  *     pita itu, tarif Angke ≥7 yang dipakai (E.2a).
@@ -74,6 +75,46 @@ const SQL_POPULASI = (awal: string, akhir: string) => `(od_movement = 'Lunas' OR
   (od_movement = 'Tarik' OR od_movement ILIKE 'invent%' OR contract_status_hari = 'INV' OR status_asset_harian ILIKE 'invent%')
   AND tgl_tarik BETWEEN ${awal}::date AND ${akhir}::date))`;
 
+/**
+ * Kolom kustom dibaca lewat jsonb: belum tentu ada di LOC WO (disalin saat
+ * tarikan WO berikutnya) maupun di arsip EOM lama.
+ */
+const KOLOM_UNIT = `d.customers_id::text AS cust, to_jsonb(d)->>'norangka' AS rangka, to_jsonb(d)->>'nomesin' AS mesin,
+            to_char(d.tgl_cair, 'YYYY-MM-DD') AS tgl_cair`;
+const KOLOM_KLAIM = `to_jsonb(d)->>'claimdate' AS klaim`;
+
+const nomorUnit = (s: any) => up(s).replace(/[^A-Z0-9]/g, "");
+/** Tanggal klaim yang benar-benar terisi; "-" dan tanggal kosong bawaan sistem diabaikan. */
+export const tglKlaim = (s: any): string | null => { const t = String(s ?? "").trim(); return !/\d/.test(t) || /^(0001|1900)-/.test(t) ? null : t.slice(0, 10); };
+
+export type Unit = { ag: string; cust: string | null; rangka: string | null; mesin: string | null; tgl_cair: string | null };
+/**
+ * Potong funding: unit yang sama (customer + nomor rangka + nomor mesin) muncul
+ * lagi sebagai kontrak lain yang cair di periode ini. Urutan rangka/mesin
+ * diabaikan karena API mengisi keduanya terbalik pada kontrak baru. Bila hanya
+ * salah satu nomor yang sama, hasilnya "mirip": diperiksa orang, tidak digugurkan.
+ */
+export function pencariFunding(cair: Unit[]) {
+  const per = new Map<string, (Unit & { r: string; m: string })[]>();
+  for (const c of cair) {
+    const r = nomorUnit(c.rangka), m = nomorUnit(c.mesin);
+    if (!c.cust || !r || !m) continue;
+    if (!per.has(c.cust)) per.set(c.cust, []);
+    per.get(c.cust)!.push({ ...c, r, m });
+  }
+  return (k: Unit): { jenis: "sama" | "mirip"; kontrak: string; tgl: string } | null => {
+    const r = nomorUnit(k.rangka), m = nomorUnit(k.mesin);
+    if (!k.cust || !r || !m) return null;
+    let mirip: Unit | null = null;
+    for (const c of per.get(k.cust) ?? []) {
+      if (c.ag === k.ag || (k.tgl_cair && c.tgl_cair! < k.tgl_cair)) continue;
+      if ((c.r === r && c.m === m) || (c.r === m && c.m === r)) return { jenis: "sama", kontrak: c.ag, tgl: c.tgl_cair! };
+      if ([r, m].includes(c.r) || [r, m].includes(c.m)) mirip = c;
+    }
+    return mirip ? { jenis: "mirip", kontrak: mirip.ag, tgl: mirip.tgl_cair! } : null;
+  };
+}
+
 /** Perhitungan ditolak karena keadaan periode, bukan gangguan server. */
 export class TidakBisaDihitung extends Error {}
 
@@ -113,10 +154,21 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
   const loc: any[] = await q<any>(
     `SELECT norm_agreement(agreement_no::text) AS ag, product, od_movement, contract_status_hari,
             ovd_awal_bulan, angke_awal_bulan, NULLIF(cash_in::text, '')::numeric AS cash_in,
-            outstanding_principal, collectionscore, tipe_lunas, status_wo_awal, to_char(tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik
+            outstanding_principal, collectionscore, tipe_lunas, status_wo_awal, to_char(tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik,
+            ${KOLOM_UNIT}, ${KOLOM_KLAIM}
        FROM ${dariSql} d
       WHERE ${SQL_POPULASI(pAwal, pAkhir)}`, params);
   if (!loc.length) catatan.push("Tidak ada kontrak Tarik/Lunas di data LOC periode ini.");
+
+  // Kontrak yang cair di periode ini, pembanding potong funding (E.2i).
+  const pCair: unknown[] = [];
+  const cairSql = sumber.ekspresiDari(pCair);
+  const cAwal = `$${pCair.push(periode)}`, cAkhir = `$${pCair.push(eom)}`;
+  const cair = await q<Unit>(
+    `SELECT norm_agreement(d.agreement_no::text) AS ag, ${KOLOM_UNIT} FROM ${cairSql} d
+      WHERE d.tgl_cair BETWEEN ${cAwal}::date AND ${cAkhir}::date`, pCair);
+  if (!cair.some((c) => nomorUnit(c.rangka) && nomorUnit(c.mesin))) catatan.push("Tidak ada kontrak cair periode ini yang memuat Nomor Rangka dan Nomor Mesin — potong funding belum terperiksa.");
+  const funding = pencariFunding(cair);
 
   // Kontrak WO dari LOC khusus WO (tab WO di Data API) → skema D. Arsip EOM
   // belum memuat WO, jadi untuk bulan yang sudah diarsipkan dipakai kontrak WO
@@ -126,8 +178,8 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
       `SELECT norm_agreement(agreement_no::text) AS ag, product, od_movement, contract_status_hari,
               ovd_awal_bulan, angke_awal_bulan, NULLIF(cash_in::text, '')::numeric AS cash_in,
               outstanding_principal, collectionscore, tipe_lunas, COALESCE(status_wo_awal, 'WO') AS status_wo_awal,
-              to_char(tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik
-         FROM data_mentah_wo WHERE ${SQL_POPULASI("$1", "$2")}`, [periode, eom]);
+              to_char(tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik, ${KOLOM_UNIT}, ${KOLOM_KLAIM}
+         FROM data_mentah_wo d WHERE ${SQL_POPULASI("$1", "$2")}`, [periode, eom]);
     const [{ ada }] = await q<any>(`SELECT EXISTS (SELECT 1 FROM data_mentah_wo) AS ada`);
     if (!ada) catatan.push("Data LOC WO belum ditarik (Data API › WO) — skema D belum terhitung.");
     else if (!wo.length) catatan.push("LOC WO tidak memuat penyelesaian (Tarik/Inventory di periode ini, atau Lunas).");
@@ -137,7 +189,8 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
     const wo = await q<any>(
       `SELECT agreement_no AS ag, produk AS product, od_movement, status_kontrak AS contract_status_hari,
               ovd_awal AS ovd_awal_bulan, angke_awal AS angke_awal_bulan, cash_in, osp AS outstanding_principal,
-              collection_score AS collectionscore, NULL AS tipe_lunas, 'WO' AS status_wo_awal, to_char(tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik
+              collection_score AS collectionscore, NULL AS tipe_lunas, 'WO' AS status_wo_awal, to_char(tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik,
+              tgl_klaim AS klaim, funding_kontrak, funding_tgl
          FROM penyelesaian_hasil WHERE periode = $1::date AND skema = 'D' AND od_movement IS NOT NULL`, [periode]);
     const sudah = new Set(loc.map((d: any) => d.ag));
     const tambah = wo.filter((w: any) => !sudah.has(w.ag));
@@ -206,6 +259,12 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
     const tolak = (t: string) => { b.berhak = false; b.alasan.push(t); };
 
     if (b.kategori === "lunas" && !statusLunas.has(up(d.contract_status_hari))) tolak(`status kontrak ${d.contract_status_hari ?? "kosong"} bukan ${st.status_lunas.join("/")}`);
+
+    b.tgl_klaim = tglKlaim(d.klaim);
+    if (b.tgl_klaim) tolak("klaim asuransi (E.2h)");
+    const f = d.funding_kontrak ? { jenis: "sama", kontrak: d.funding_kontrak, tgl: d.funding_tgl } : funding(d);
+    if (f?.jenis === "sama") { b.funding_kontrak = f.kontrak; b.funding_tgl = f.tgl; tolak("potong funding (E.2i)"); }
+    else if (f) b.alasan.push(`catatan: cek potong funding, nomor rangka/mesin mirip kontrak baru ${f.kontrak}`);
 
     // Penerima dari RAL.
     const rs = ralPer.get(b.agreement_no) ?? [];
@@ -314,7 +373,7 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
   const kol = ["agreement_no", "nik", "nama_collector", "peran_penerima", "kategori", "skema", "angke", "kendaraan", "produk", "ovd_awal", "angke_awal",
     "cash_in", "osp", "collection_score", "jml_progresif", "band", "tarif_dipakai", "dasar", "persen", "maks", "insentif_awal", "rasio_khusus",
     "tambahan_pd", "nominal_biaya", "faktor_biaya", "porsi", "insentif_akhir", "berhak", "alasan",
-    "tgl_tarik", "od_movement", "status_kontrak", "ral_no", "ral_status", "ral_tanggal"];
+    "tgl_tarik", "od_movement", "status_kontrak", "ral_no", "ral_status", "ral_tanggal", "tgl_klaim", "funding_kontrak", "funding_tgl"];
   const tipe: Record<string, string> = { ovd_awal: "int", angke_awal: "int", jml_progresif: "int", berhak: "boolean", tgl_tarik: "date", ral_tanggal: "date" };
   const angka = new Set(["cash_in", "osp", "dasar", "persen", "maks", "insentif_awal", "rasio_khusus", "tambahan_pd", "nominal_biaya", "faktor_biaya", "porsi", "insentif_akhir"]);
   const data = baris.map((b) => Object.fromEntries(kol.map((k) => [k, k === "alasan" ? (b.alasan.length ? b.alasan.join("; ") : null) : b[k] ?? null])));

@@ -5789,7 +5789,7 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .pn-alat{padding:0 0 12px;border:0}
 .pn-sub{display:block;color:#64748b;font-size:11px;margin-top:2px;font-weight:400}
 .pn-kat{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600}
-.pn-kat.tarik{background:#eef2ff;color:#3730a3}.pn-kat.lunas{background:#ecfdf5;color:#047857}.pn-kat.partial{background:#fff7ed;color:#c2410c}
+.pn-kat.tarik{background:#eef2ff;color:#3730a3}.pn-kat.lunas{background:#ecfdf5;color:#047857}.pn-kat.partial{background:#fff7ed;color:#c2410c}.pn-kat.khusus{background:#f1f5f9;color:#334155}.pn-sub.pn-cek{color:#b45309}
 .pn-rumus{font-size:12.5px;color:#334155;line-height:1.5}
 .pn-alasan{color:#b91c1c;font-size:12.5px}
 .pn-dalam>td{background:#f8fafc;padding:8px 12px}
