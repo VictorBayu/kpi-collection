@@ -21,9 +21,9 @@ function Sakelar({ on, label, kunci, onUbah }: { on: boolean; label: string; kun
 
 function Geser({ nama, awal, akhir, onGeser }: { nama: string; awal: boolean; akhir: boolean; onGeser: (d: -1 | 1) => void }) {
   return (
-    <span className="mm-geser">
-      <button type="button" disabled={awal} aria-label={`Naikkan ${nama}`} onClick={() => onGeser(-1)}><Ikon nama="chevronRight" ukuran={14} className="mm-naik" /></button>
-      <button type="button" disabled={akhir} aria-label={`Turunkan ${nama}`} onClick={() => onGeser(1)}><Ikon nama="chevronRight" ukuran={14} className="mm-turun" /></button>
+    <span className="mm-geser" role="group" aria-label={`Urutan ${nama}`}>
+      <button type="button" disabled={awal} aria-label={`Naikkan ${nama}`} onClick={() => onGeser(-1)}><Ikon nama="chevronRight" ukuran={13} className="mm-naik" /></button>
+      <button type="button" disabled={akhir} aria-label={`Turunkan ${nama}`} onClick={() => onGeser(1)}><Ikon nama="chevronRight" ukuran={13} className="mm-turun" /></button>
     </span>
   );
 }
@@ -35,11 +35,16 @@ export default function Client({ awal }: { awal: Data }) {
   const [susunan, setSusunan] = useState(awal.susunan);
   const [sibuk, setSibuk] = useState(false);
   const [pesan, setPesan] = useState<{ t: string; nada: string } | null>(null);
+  const [pilih, setPilih] = useState(() => awal.susunan.find((e) => e.jenis === "grup")?.kode ?? awal.susunan[0].kode);
   const fokus = useRef<string | null>(null);
+  const panel = useRef<HTMLElement>(null);
 
   const berubah = useMemo(() => JSON.stringify(susunan) !== JSON.stringify(data.susunan), [susunan, data]);
   const salah = berubah ? periksaSusunan(susunan) : null;
   const grup = susunan.filter((e) => e.jenis === "grup");
+  // Pilihan bisa hilang (dibatalkan, dihapus): jatuh ke entri pertama.
+  const letakPilih = Math.max(0, susunan.findIndex((e) => e.kode === pilih));
+  const kini = susunan[letakPilih];
 
   useEffect(() => {
     if (!berubah) return;
@@ -59,6 +64,8 @@ export default function Client({ awal }: { awal: Data }) {
     ubah((s) => s.map((e) => (e.jenis === "grup" && e.kode === g ? { ...e, isi: e.isi.map((x) => (x.kode === kode ? { ...x, ...p } : x)) } : e)));
 
   function pindah(item: ItemSusunan, tujuan: string) {
+    // Entri yang sedang dibuka ikut ke tujuannya, supaya tidak hilang dari pandangan.
+    if (item.kode === kini.kode) setPilih(tujuan === ATAS ? item.kode : tujuan);
     const x: ItemSusunan = { kode: item.kode, label: item.label, aktif: item.aktif };
     ubah((s) => {
       const tanpa = s.filter((e) => !(e.jenis === "menu" && e.kode === x.kode)).map((e) => (e.jenis === "grup" ? { ...e, isi: e.isi.filter((y) => y.kode !== x.kode) } : e));
@@ -69,7 +76,7 @@ export default function Client({ awal }: { awal: Data }) {
   function tambah() {
     const kode = "g_" + Math.random().toString(36).slice(2, 10).padEnd(8, "0");
     let n = 1; while (grup.some((g) => g.label === (n === 1 ? "Menu baru" : `Menu baru ${n}`))) n++;
-    fokus.current = kode;
+    fokus.current = kode; setPilih(kode);
     ubah((s) => [...s, { jenis: "grup", kode, label: n === 1 ? "Menu baru" : `Menu baru ${n}`, aktif: true, isi: [] }]);
   }
   async function simpan(isi: EntriSusunan[] | null) {
@@ -84,65 +91,78 @@ export default function Client({ awal }: { awal: Data }) {
     } catch { setPesan({ t: "Gagal terhubung ke server.", nada: "bad" }); } finally { setSibuk(false); }
   }
 
-  const baris = (x: ItemSusunan, letak: string, geser: React.ReactNode, onUbah: (p: Partial<ItemSusunan>) => void, matiGrup = false) => {
-    const m = PETA_MENU.get(x.kode)!;
-    return (
-      <div className={"mm-baris" + (x.aktif && !matiGrup ? "" : " mati")} key={x.kode}>
-        {geser}
-        <span className="mm-ikon"><Ikon nama={m.ikon ?? "file"} ukuran={16} /></span>
-        <span className="mm-nama">
-          <input value={x.label} maxLength={40} aria-label={`Nama menu ${m.label}`} onChange={(e) => onUbah({ label: e.target.value })} />
-          {x.label !== m.label
-            ? <small>Nama asli: {m.label} <button type="button" onClick={() => onUbah({ label: m.label })}>Kembalikan</button></small>
-            : <small className="num">{m.href}</small>}
-        </span>
-        <select value={letak} aria-label={`Letak ${x.label}`} onChange={(e) => pindah(x, e.target.value)}>
-          <option value={ATAS}>Bilah atas</option>
-          {grup.map((g) => <option key={g.kode} value={g.kode}>{g.label || "(tanpa nama)"}</option>)}
-        </select>
-        <Sakelar on={x.aktif} kunci={x.kode === MENU_WAJIB} label={`Aktifkan ${x.label}`} onUbah={(v) => onUbah({ aktif: v })} />
-      </div>
-    );
-  };
+  function buka(kode: string) {
+    setPilih(kode);
+    // Di layar sempit panel rincian ada di bawah daftar.
+    if (window.matchMedia("(max-width:860px)").matches) requestAnimationFrame(() => panel.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  }
+
+  const letak = (x: ItemSusunan, nilai: string) => (
+    <select value={nilai} aria-label={`Letak ${x.label}`} onChange={(e) => pindah(x, e.target.value)}>
+      <option value={ATAS}>Bilah atas</option>
+      {grup.map((g) => <option key={g.kode} value={g.kode}>{g.label || "(tanpa nama)"}</option>)}
+    </select>
+  );
+  const pulihkan = (x: ItemSusunan, asli: string, onUbah: (p: Partial<ItemSusunan>) => void) => x.label !== asli && (
+    <button type="button" className="mm-asli" title={`Kembalikan ke nama asli: ${asli}`} onClick={() => onUbah({ label: asli })}><Ikon nama="refresh" ukuran={12} /> {asli}</button>
+  );
 
   return (
     <>
       <JudulHalaman judul="Master Menu"
         meta={data.diubahPada ? <span className="muted">Diubah {data.oleh} · {new Date(data.diubahPada).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</span> : undefined}
-        aksi={<>
-          <button type="button" className="btn ghost" disabled={sibuk || data.versi === 0} onClick={() => { if (confirm("Kembalikan semua nama, letak, dan status menu ke bawaan? Menu buatan sendiri akan dihapus.")) void simpan(null); }}>Kembali ke bawaan</button>
-          <button type="button" className="btn" disabled={sibuk} onClick={tambah}><Ikon nama="plus" ukuran={15} /> Tambah menu</button>
-        </>} />
+        aksi={<button type="button" className="btn ghost" disabled={sibuk || data.versi === 0} onClick={() => { if (confirm("Kembalikan semua nama, letak, dan status menu ke bawaan? Menu buatan sendiri akan dihapus.")) void simpan(null); }}>Kembali ke bawaan</button>} />
       {pesan && <div className={`alert ${pesan.nada} mb`} role="status">{pesan.t}</div>}
 
-      <div className="mm-daftar">
-        {susunan.map((e, i) => {
-          const geser = <Geser nama={e.label} awal={i === 0} akhir={i === susunan.length - 1} onGeser={(d) => ubah((s) => tukar(s, i, i + d))} />;
-          if (e.jenis === "menu") return <section className="card mm-kartu" key={e.kode}>{baris(e, ATAS, geser, (p) => ubahEntri(e.kode, p))}</section>;
-          const wajib = e.isi.some((x) => x.kode === MENU_WAJIB);
-          return (
-            <section className="card mm-kartu" key={e.kode} aria-label={`Menu ${e.label}`}>
-              <header className={"mm-baris mm-kepala" + (e.aktif ? "" : " mati")}>
-                {geser}
-                <span className="mm-ikon grup"><Ikon nama="layers" ukuran={16} /></span>
-                <span className="mm-nama">
-                  <input id={"mm-" + e.kode} value={e.label} maxLength={40} aria-label="Nama menu" onChange={(ev) => ubahEntri(e.kode, { label: ev.target.value })} />
-                  {grupBawaan(e.kode) && e.label !== e.kode
-                    ? <small>Nama asli: {e.kode} <button type="button" onClick={() => ubahEntri(e.kode, { label: e.kode })}>Kembalikan</button></small>
-                    : <small>{e.isi.length} submenu</small>}
-                </span>
-                {!grupBawaan(e.kode) && (
-                  <button type="button" className="btn ghost sm" disabled={e.isi.length > 0} title={e.isi.length ? "Pindahkan submenunya dulu" : undefined}
-                    onClick={() => ubah((s) => s.filter((y) => y.kode !== e.kode))}><Ikon nama="trash" ukuran={14} /> Hapus</button>)}
-                <Sakelar on={e.aktif} kunci={wajib} label={`Aktifkan ${e.label}`} onUbah={(v) => ubahEntri(e.kode, { aktif: v })} />
-              </header>
-              {e.isi.map((x, k) => baris(x, e.kode,
-                <Geser nama={x.label} awal={k === 0} akhir={k === e.isi.length - 1} onGeser={(d) => ubah((s) => s.map((y) => (y.jenis === "grup" && y.kode === e.kode ? { ...y, isi: tukar(y.isi, k, k + d) } : y)))} />,
-                (p) => ubahItem(e.kode, x.kode, p), !e.aktif))}
-              {!e.isi.length && <p className="mm-kosong muted">Belum ada submenu. Menu kosong tidak tampil di navigasi.</p>}
-            </section>
-          );
-        })}
+      <div className="card mm">
+        <section className="mm-kiri" aria-label="Menu di bilah atas">
+          <header className="mm-kepala"><h2>Bilah atas</h2>
+            <Geser nama={kini.label} awal={letakPilih === 0} akhir={letakPilih === susunan.length - 1} onGeser={(d) => ubah((s) => tukar(s, letakPilih, letakPilih + d))} />
+            <button type="button" className="mm-tambah" onClick={tambah}><Ikon nama="plus" ukuran={14} /> Menu</button>
+          </header>
+          <ul>
+            {susunan.map((e) => (
+              <li key={e.kode} className={(e.kode === kini.kode ? "pilih" : "") + (e.aktif ? "" : " mati")}>
+                <button type="button" className="mm-entri" aria-current={e.kode === kini.kode || undefined} onClick={() => buka(e.kode)}>
+                  <Ikon nama={e.jenis === "grup" ? "layers" : PETA_MENU.get(e.kode)!.ikon ?? "file"} ukuran={16} />
+                  <span>{e.label || "(tanpa nama)"}</span>
+                  {e.jenis === "grup" && <small className="num" aria-label={`${e.isi.length} submenu`}>{e.isi.length}</small>}
+                </button>
+                <Sakelar on={e.aktif} kunci={e.kode === MENU_WAJIB || (e.jenis === "grup" && e.isi.some((x) => x.kode === MENU_WAJIB))} label={`Aktifkan ${e.label}`} onUbah={(v) => ubahEntri(e.kode, { aktif: v })} />
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="mm-kanan" ref={panel} aria-label={`Rincian ${kini.label}`}>
+          <header className="mm-kepala">
+            <input id={"mm-" + kini.kode} className="mm-judul" value={kini.label} maxLength={40} aria-label="Nama menu" onChange={(e) => ubahEntri(kini.kode, { label: e.target.value })} />
+            {(kini.jenis === "menu" || grupBawaan(kini.kode)) && pulihkan(kini, kini.jenis === "menu" ? PETA_MENU.get(kini.kode)!.label : kini.kode, (p) => ubahEntri(kini.kode, p))}
+            {kini.jenis === "menu" && letak(kini, ATAS)}
+            {kini.jenis === "grup" && !grupBawaan(kini.kode) && (
+              <button type="button" className="btn ghost sm" disabled={kini.isi.length > 0} title={kini.isi.length ? "Pindahkan submenunya dulu" : undefined}
+                onClick={() => ubah((s) => s.filter((y) => y.kode !== kini.kode))}><Ikon nama="trash" ukuran={14} /> Hapus</button>)}
+          </header>
+          {kini.jenis === "menu" ? <p className="mm-kosong muted">Alamat <code>{PETA_MENU.get(kini.kode)!.href}</code></p>
+            : kini.isi.length ? (
+              <ul className={kini.aktif ? "" : "mati"}>
+                {kini.isi.map((x, k) => {
+                  const m = PETA_MENU.get(x.kode)!;
+                  const set = (p: Partial<ItemSusunan>) => ubahItem(kini.kode, x.kode, p);
+                  return (
+                    <li key={x.kode} className={x.aktif ? "" : "mati"} title={m.href}>
+                      <Geser nama={x.label} awal={k === 0} akhir={k === kini.isi.length - 1} onGeser={(d) => ubah((s) => s.map((y) => (y.jenis === "grup" && y.kode === kini.kode ? { ...y, isi: tukar(y.isi, k, k + d) } : y)))} />
+                      <Ikon nama={m.ikon ?? "file"} ukuran={16} />
+                      <input value={x.label} maxLength={40} aria-label={`Nama menu ${m.label}`} onChange={(e) => set({ label: e.target.value })} />
+                      {pulihkan(x, m.label, set)}
+                      {letak(x, kini.kode)}
+                      <Sakelar on={x.aktif} kunci={x.kode === MENU_WAJIB} label={`Aktifkan ${x.label}`} onUbah={(v) => set({ aktif: v })} />
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="mm-kosong muted">Belum ada submenu. Menu kosong tidak tampil di navigasi.</p>}
+        </section>
       </div>
 
       {berubah && (
