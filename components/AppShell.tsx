@@ -9,7 +9,11 @@ import PilTarikan from "./PilTarikan";
 import Ikon from "./Ikon";
 import Remah from "./Remah";
 import NavMenu, { type Entri } from "./NavMenu";
-import { MENU, URUT_GRUP, menuSesi, berandaUntuk } from "@/lib/menu";
+import { headers } from "next/headers";
+import { MENU, PETA_MENU, menuSesi, berandaUntuk } from "@/lib/menu";
+import { petaSusunan, MENU_WAJIB, type ItemSusunan } from "@/lib/menu-susunan";
+import { muatSusunan } from "@/lib/menu-db";
+import { PenyediaNamaMenu } from "./JudulMenu";
 
 /** Nama peran yang ditampilkan di pil status topbar. */
 const LABEL_PERAN: Record<string, string> = {
@@ -18,6 +22,7 @@ const LABEL_PERAN: Record<string, string> = {
   manager: "Branch Manager",
   atasan: "Atasan",
   karyawan: "Karyawan",
+  approval_ho: "Approval HO",
 };
 
 /** Dua huruf awal nama untuk monogram avatar. */
@@ -33,7 +38,8 @@ function inisial(nama?: string | null) {
  * tinggi 64px, lengket di atas, latar navy #091024, menu aktif berupa
  * tombol indigo solid, utilitas (kunci, lonceng, keluar) di kanan.
  *
- * Sengaja TIDAK melakukan kueri database di sini: jumlah notifikasi
+ * Sengaja TIDAK melakukan kueri database langsung di sini (susunan menu
+ * dibaca dari cache, lihat lib/menu-db.ts): jumlah notifikasi
  * diambil setelah halaman tampil (NavBadge), supaya perpindahan menu
  * tidak menunggu perjalanan bolak-balik ke database.
  */
@@ -42,24 +48,34 @@ export default async function AppShell({ children }: { children: React.ReactNode
 
   /**
    * Navigasi dirakit dari katalog menu (lib/menu.ts) disaring dengan hak
-   * akses peran, bukan ditulis ulang per peran. Grup dropdown hanya
-   * muncul bila ada isinya.
+   * akses peran, bukan ditulis ulang per peran. Nama, letak, urutan, dan
+   * status aktifnya mengikuti Master Menu. Grup dropdown hanya muncul bila
+   * ada isinya.
    */
-  const kode = menuSesi(s?.peran ?? "karyawan", s?.menu);
+  const susunan = await muatSusunan();
+  const peta = petaSusunan(susunan);
+  const hak = menuSesi(s?.peran ?? "karyawan", s?.menu);
+  // Admin selalu bisa membuka Master Menu, termasuk dari sesi lama.
+  if (s?.peran === "admin" && !hak.includes(MENU_WAJIB)) hak.push(MENU_WAJIB);
+  const kode = hak.filter((k) => peta.get(k)?.aktif);
   const izin = new Set(kode);
-  const boleh = MENU.filter((m) => izin.has(m.kode));
 
-  const tautan = (m: (typeof boleh)[number]) =>
-    ({ href: m.href, label: m.label, lencana: m.lencana, ikon: m.ikon });
+  const tautan = (x: ItemSusunan) => {
+    const m = PETA_MENU.get(x.kode)!;
+    return { href: m.href, label: x.label, lencana: m.lencana, ikon: m.ikon };
+  };
 
-  const entri: Entri[] = [
-    ...boleh.filter((m) => !m.grup && !m.akhir).map(tautan),
-    ...URUT_GRUP.flatMap((judul) => {
-      const isi = boleh.filter((m) => m.grup === judul);
-      return isi.length ? [{ label: judul, grup: isi.map(tautan) }] : [];
-    }),
-    ...boleh.filter((m) => !m.grup && m.akhir).map(tautan),
-  ];
+  // Menu nonaktif tertutup juga lewat alamat langsung, bukan cuma hilang dari bilah.
+  const path = (await headers()).get("x-alamat") ?? "";
+  const kini = MENU.filter((m) => path === m.href || path.startsWith(m.href + "/")).sort((a, b) => b.href.length - a.href.length)[0];
+  const tertutup = !!kini && peta.get(kini.kode)?.aktif === false;
+  const namaBaru = Object.fromEntries(MENU.filter((m) => peta.get(m.kode)!.label !== m.label).map((m) => [m.href, peta.get(m.kode)!.label]));
+
+  const entri: Entri[] = susunan.flatMap((e): Entri[] => {
+    if (e.jenis === "menu") return izin.has(e.kode) ? [tautan(e)] : [];
+    const isi = e.isi.filter((x) => izin.has(x.kode));
+    return isi.length ? [{ label: e.label, grup: isi.map(tautan) }] : [];
+  });
 
   // Lonceng mengarah ke kotak request yang berhak dibuka sesi ini.
   const kotakRequest = izin.has("admin_request") ? "/admin/request"
@@ -107,10 +123,18 @@ export default async function AppShell({ children }: { children: React.ReactNode
           </div>
         </div>
       </header>
-      <Remah />
+      <Remah susunan={Object.fromEntries(peta)} />
       <AccessBeacon />
       <Suspense fallback={null}><NavLoading /></Suspense>
-      {children}
+      {tertutup ? (
+        <main className="shell">
+          <div className="sd-kosong">
+            <Ikon nama="lock" ukuran={28} />
+            <b>Menu {peta.get(kini.kode)!.label} sedang dinonaktifkan</b>
+            <span className="muted">Hubungi admin bila Anda masih membutuhkannya.</span>
+          </div>
+        </main>
+      ) : <PenyediaNamaMenu nama={namaBaru}>{children}</PenyediaNamaMenu>}
     </>
   );
 }

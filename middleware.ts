@@ -30,7 +30,8 @@ export async function middleware(req: NextRequest) {
    * tetap tanpa panggilan database. Peran 'admin' selalu lolos agar salah
    * konfigurasi tidak pernah mengunci admin keluar.
    */
-  if (peran !== "admin") {
+  // /harian memeriksa haknya sendiri di halamannya; di sini hanya diteruskan alamatnya.
+  if (peran !== "admin" && !/^\/harian(\/|$)/.test(url.pathname)) {
     const izin = menuSesi(peran, menu);
     if (!bolehBuka(url.pathname, izin)) {
       return NextResponse.redirect(new URL(berandaUntuk(izin), req.url));
@@ -43,7 +44,11 @@ export async function middleware(req: NextRequest) {
    * menekan tombol Kembali setelah keluar masih bisa menampilkan halaman
    * milik akun sebelumnya dari memori browser.
    */
-  const res = NextResponse.next();
+  // Alamat diteruskan supaya AppShell tahu menu mana yang sedang dibuka
+  // (menu nonaktif di Master Menu ditutup di sana).
+  const kepala = new Headers(req.headers);
+  kepala.set("x-alamat", url.pathname);
+  const res = NextResponse.next({ request: { headers: kepala } });
   res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
   res.headers.set("Pragma", "no-cache");
   return res;
@@ -56,5 +61,5 @@ function redirect(req: NextRequest, to: string) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/request/:path*", "/tim/:path*", "/admin/:path*"],
+  matcher: ["/dashboard/:path*", "/harian/:path*", "/request/:path*", "/tim/:path*", "/admin/:path*"],
 };

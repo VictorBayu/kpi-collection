@@ -12,11 +12,14 @@ import { MENU } from "@/lib/menu";
  * perlu menulisnya per halaman. Alamat yang lebih dalam dari tautan menu
  * (mis. /admin/kpi/20250733) diberi ruas "Rincian".
  */
-export default function Remah() {
+export default function Remah({ susunan }: { susunan: Record<string, { label: string; grup: string | null }> }) {
   const path = usePathname() ?? "/";
-  const menu = MENU
+  const asli = MENU
     .filter((m) => path === m.href || path.startsWith(m.href + "/"))
     .sort((a, b) => b.href.length - a.href.length)[0];
+
+  // Nama dan grupnya mengikuti Master Menu.
+  const menu = asli && { href: asli.href, label: susunan[asli.kode]?.label ?? asli.label, grup: susunan[asli.kode] ? susunan[asli.kode].grup : asli.grup };
 
   const judulLain: Record<string, string> = { "/ganti-password": "Ganti password" };
   const label = menu?.label ?? judulLain[path];

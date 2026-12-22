@@ -6,7 +6,8 @@
  * bukan di database, disengaja: menu adalah bagian dari aplikasi — sebuah
  * baris database tidak bisa memunculkan halaman yang belum ditulis. Yang
  * disimpan di database hanyalah *peran mana boleh membuka kode menu yang
- * mana* (tabel `peran_menu`).
+ * mana* (tabel `peran_menu`), serta nama, letak, dan status aktifnya bila
+ * diubah admin lewat Master Menu (lib/menu-susunan.ts).
  *
  * Menambah menu baru: tambahkan satu entri di sini, lalu centangkan untuk
  * peran yang berhak lewat layar Manajemen Peran.
@@ -78,6 +79,7 @@ export const MENU: Menu[] = [
   { kode: "admin_cabang",       label: "Master Cabang API",   href: "/admin/cabang",       grup: "Master", ikon: "server" },
   { kode: "admin_pengguna",     label: "Pengguna & Akses",    href: "/admin/pengguna",     grup: "Master", ikon: "userCog" },
   { kode: "admin_peran",        label: "Peran & Hak Akses",   href: "/admin/peran",        grup: "Master", ikon: "shield" },
+  { kode: "admin_master_menu",  label: "Master Menu",         href: "/admin/master-menu",  grup: "Master", ikon: "columns" },
 ];
 
 /** Urutan grup dropdown di navigasi. */

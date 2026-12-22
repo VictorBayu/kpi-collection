@@ -187,6 +187,15 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Urutan menentukan susunan diagram. Tanda “se-area” membuat pemegang level itu melihat seluruh cabang dalam areanya, bukan satu cabang saja.
 - Tab Diagram: klik satu jabatan untuk melihat jalur atasannya. Tab Diagnosa: periksa kenapa seseorang terlihat atau tidak.
 
+## Master Menu
+
+- **Fungsi menu:** Mengaktifkan atau menonaktifkan menu, memindahkan submenu ke menu lain, serta mengganti nama menu dan submenu. Bisa juga menambah menu (dropdown) baru dan mengatur urutannya.
+- Perubahan berlaku untuk semua pengguna setelah disimpan, tanpa login ulang.
+- Menu yang dinonaktifkan hilang dari navigasi dan halamannya tertutup, termasuk lewat alamat langsung dan untuk admin. Data, penarikan terjadwal, dan perhitungannya tetap berjalan. Menonaktifkan sebuah menu ikut menutup semua submenunya.
+- Memindahkan atau mengganti nama tidak mengubah hak akses. Hak akses tetap diatur di Peran & Hak Akses.
+- Nama baru dipakai di navigasi, remah halaman, judul halaman, dan Peran & Hak Akses.
+- Master Menu tidak bisa dinonaktifkan supaya pengaturan ini selalu bisa dibuka. Menu buatan sendiri hanya bisa dihapus bila sudah kosong.
+
 ## Master Produk
 
 - **Fungsi menu:** Menentukan produk apa yang ditangani tiap jabatan. Jabatan MIX menangani lebih dari satu produk, dan menerima indikator kedua produknya.

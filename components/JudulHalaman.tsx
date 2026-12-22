@@ -1,3 +1,5 @@
+import JudulMenu from "./JudulMenu";
+
 /**
  * Kepala halaman bersama — pola "Page Header & Action Bar" di mockup
  * KPI Collection Enterprise: chip eyebrow + keterangan kecil di atas,
@@ -29,7 +31,7 @@ export default function JudulHalaman({
             {meta && <span className="jh-meta">{meta}</span>}
           </div>
         )}
-        <h1 className="jh-judul">{judul}</h1>
+        <h1 className="jh-judul">{typeof judul === "string" ? <JudulMenu asli={judul} /> : judul}</h1>
         {deskripsi && <p className="jh-desk">{deskripsi}</p>}
       </div>
       {aksi && <div className="jh-aksi">{aksi}</div>}

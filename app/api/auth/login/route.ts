@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { verifyLogin, signSession, handler, HttpError, COOKIE, menuPeran } from "@/lib/auth";
 import { menuSesi, berandaUntuk } from "@/lib/menu";
 import { auditLog } from "@/lib/db";
+import { muatSusunan } from "@/lib/menu-db";
+import { petaSusunan } from "@/lib/menu-susunan";
 
 export const runtime = "nodejs";
 // Selalu dijalankan saat ada permintaan, tidak pernah dibekukan saat build.
@@ -36,8 +38,9 @@ export const POST = handler(async (req) => {
 
   await auditLog(u.id, "login");
 
+  const peta = petaSusunan(await muatSusunan());
   return Response.json({
     ok: true,
-    tujuan: u.must_change_password ? "/ganti-password" : berandaUntuk(menu),
+    tujuan: u.must_change_password ? "/ganti-password" : berandaUntuk(menu.filter((k) => peta.get(k)?.aktif)),
   });
 });

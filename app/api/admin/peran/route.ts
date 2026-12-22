@@ -1,6 +1,8 @@
 import { requireAdmin, requireMenu, handler, HttpError } from "@/lib/auth";
 import { q, auditLog } from "@/lib/db";
-import { MENU, PETA_MENU } from "@/lib/menu";
+import { PETA_MENU } from "@/lib/menu";
+import { petaSusunan } from "@/lib/menu-susunan";
+import { muatSusunan } from "@/lib/menu-db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,8 +45,8 @@ export const GET = handler(async (req: Request) => {
   const jml = new Map(pakai.map((p) => [p.peran, p.jml]));
 
   return Response.json({
-    katalog: MENU.map((m) => ({
-      kode: m.kode, label: m.label, href: m.href, grup: m.grup ?? null,
+    katalog: [...petaSusunan(await muatSusunan())].map(([kode, m]) => ({
+      kode, label: m.label, href: PETA_MENU.get(kode)!.href, grup: m.grup, aktif: m.aktif,
     })),
     peran: peran.map((p) => ({
       ...p,

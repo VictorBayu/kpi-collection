@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import Ikon from "@/components/Ikon";
 import JudulHalaman, { KartuMetrik, TitikStatus } from "@/components/JudulHalaman";
 
-type MenuKatalog = { kode: string; label: string; href: string; grup: string | null };
+type MenuKatalog = { kode: string; label: string; href: string; grup: string | null; aktif: boolean };
 type Peran = {
   kode: string; nama: string; keterangan: string | null;
   bawaan: boolean; urutan: number; aktif: boolean;
@@ -260,7 +260,7 @@ export default function PeranClient() {
                             <tr className="pe-grup-baris"><td colSpan={daftar.length + 1}>{judul}</td></tr>
                             {isi.map((m) => (
                               <tr key={m.kode}>
-                                <td><span className="pe-menu-label">{m.label}</span></td>
+                                <td><span className="pe-menu-label">{m.label}</span>{!m.aktif && <span className="km-lencana netral mm-tanda">Nonaktif</span>}</td>
                                 {daftar.map((p) => (
                                   <td key={p.kode} className="pe-sel">
                                     {p.menu.includes(m.kode)
@@ -361,7 +361,7 @@ export default function PeranClient() {
                             <label className={"pe-baris" + (on ? " on" : "")} key={m.kode}>
                               <input type="checkbox" checked={on} onChange={() => alih(m.kode)} />
                               <span className="pe-baris-teks">
-                                <b>{m.label}</b>
+                                <b>{m.label}{!m.aktif && <span className="km-lencana netral mm-tanda">Nonaktif</span>}</b>
                                 <i className="num">{m.href}</i>
                               </span>
                             </label>
