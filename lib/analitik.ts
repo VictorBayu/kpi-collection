@@ -173,6 +173,10 @@ export async function rincianInsentif(periode: string) {
             (SELECT COUNT(*) FROM ps)::int AS penerima_penyelesaian,
             (SELECT COUNT(*)::int FROM (SELECT nik FROM v_insentif_aktif WHERE periode = $1 AND nominal > 0
                                         UNION SELECT nik FROM ps) u) AS penerima_gabung,
+            COALESCE((SELECT status FROM penyelesaian_status WHERE periode = $1::date), 'estimasi') AS status,
+            (SELECT COALESCE(SUM(h.insentif_akhir), 0) FROM penyelesaian_hasil h
+               JOIN penyelesaian_validasi v ON v.periode = h.periode AND v.agreement_no = h.agreement_no AND v.keputusan = 'valid'
+              WHERE h.periode = $1::date AND h.berhak) AS disetujui,
             (SELECT MAX(dihitung_pada) FROM penyelesaian_hasil WHERE periode = $1::date) AS dihitung`, [periode]).catch(() => [null]);
 
   return {
@@ -186,6 +190,8 @@ export async function rincianInsentif(periode: string) {
     penerimaPenyelesaian: p?.penerima_penyelesaian ?? 0,
     penerimaGabung: p?.penerima_gabung ?? r?.penerima ?? 0,
     penyelesaianDihitung: p?.dihitung ?? null,
+    // Hanya nominal yang sudah disetujui yang boleh masuk total dibayarkan.
+    penyelesaianDisetujui: ["disetujui", "dibayar"].includes(p?.status) ? Number(p.disetujui) : null,
   };
 }
 

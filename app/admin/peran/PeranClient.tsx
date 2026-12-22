@@ -216,7 +216,7 @@ export default function PeranClient() {
                 <span className="fb-kosong-ikon"><Ikon nama="shield" ukuran={24} /></span>
                 <div>
                   <b>Pilih peran di kiri untuk mengatur hak menunya</b>
-                  <p>atau tekan “Baru” untuk membuat peran baru. Hak menu menentukan tautan navigasi yang tampil sekaligus halaman yang boleh dibuka.</p>
+                  <p>atau tekan “Baru” untuk membuat peran baru.</p>
                 </div>
               </div>
 

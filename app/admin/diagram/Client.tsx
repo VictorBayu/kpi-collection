@@ -73,7 +73,6 @@ export default function Client({ awal }: { awal: Record<string, Konfig> }) {
   return (
     <>
       <JudulHalaman judul="Pengaturan Diagram"
-        meta={<span className="muted">Atur sumbu, ukuran, judul dan tampilan diagram Dashboard tanpa mengubah kode. Rumus tiap ukuran tetap dikunci di katalog.</span>}
         aksi={<Link className="btn ghost" href="/admin/analitik"><Ikon nama="dashboard" ukuran={15} /> Lihat Dashboard</Link>} />
 
       <div className="dg">
@@ -126,7 +125,7 @@ export default function Client({ awal }: { awal: Record<string, Konfig> }) {
           </fieldset>
 
           {def.jenis === "tetap" && (
-            <p className="dg-catatan"><Ikon nama="lock" ukuran={14} /> Sumbu diagram ini ditetapkan oleh rumusnya sendiri. Yang bisa diatur: judul, deskripsi, dan tampil/sembunyi.</p>
+            <p className="dg-catatan"><Ikon nama="lock" ukuran={14} /> Sumbu terkunci</p>
           )}
 
           {def.jenis === "heat" && (
@@ -159,9 +158,7 @@ export default function Client({ awal }: { awal: Record<string, Konfig> }) {
                     );
                   })}
                 </div>
-              ) : (
-                <p className="dg-catatan">Kolom = indikator KPI jabatan terpilih, diurutkan dari yang paling banyak dinilai. Warna dibanding ambang KPI 3.</p>
-              )}
+              ) : null}
               <label className="dg-isian kecil"><span>Maksimal kolom</span>
                 <input type="number" min={3} max={20} value={k.maksKolom ?? 10} onChange={(e) => ubahK({ maksKolom: Number(e.target.value) })} /></label>
             </fieldset>
@@ -170,7 +167,6 @@ export default function Client({ awal }: { awal: Record<string, Konfig> }) {
           {def.jenis === "corong" && (
             <fieldset className="dg-bagian">
               <legend>Tahap corong</legend>
-              <p className="dg-catatan">Urutan tahap tetap (dari luas ke sempit) agar corong selalu menyempit. Pilih tahap yang ditampilkan.</p>
               <div className="dg-centang">
                 {TAHAP_CORONG.map((t, i) => {
                   const on = (k.tahap ?? []).includes(t.kode);
@@ -184,7 +180,6 @@ export default function Client({ awal }: { awal: Record<string, Konfig> }) {
                   );
                 })}
               </div>
-              <p className="dg-catatan">Ubin angka di bawah corong mengikuti kolom diagram <b>Konversi tiap tahap</b>.</p>
             </fieldset>
           )}
 

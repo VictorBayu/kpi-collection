@@ -148,7 +148,7 @@ export default function AnalitikClient({
     const c = konfig[kode], d = DIAGRAM.find((x) => x.kode === kode);
     return c && d && c.judul !== d.judul ? c.judul : asli;
   };
-  const D = (kode: string, asli: string) => (konfig[kode]?.deskripsi ? konfig[kode].deskripsi : asli);
+  const D = (kode: string) => konfig[kode]?.deskripsi || undefined;
   const T = (kode: string) => konfig[kode]?.tampil ?? true;
   const [jabatanRadar, setJabatanRadar] = useState("");
   const [urutKomposisi, setUrutKomposisi] = useState<
@@ -814,7 +814,7 @@ export default function AnalitikClient({
           <KepalaGrafik
             ikon="chart"
             judul={J("tren", "Tren skor dan beban perbaikan")}
-            desk={D("tren", "Garis indigo: skor rata-rata nasional. Batang merah: jumlah karyawan di bawah KPI 3. Arahnya lebih penting daripada angka satu bulan.")}
+            desk={D("tren")}
             aksi={<span className="an-legenda"><i className="bad" /> &lt; KPI 3 (batang) <i className="accent" /> Rata-rata (garis)</span>}
           />
           <div className="an-isi">
@@ -850,7 +850,7 @@ export default function AnalitikClient({
           <KepalaGrafik
             ikon="users"
             judul={J("komposisi", "Komposisi per jabatan")}
-            desk={D("komposisi", "Proporsi pencapaian dalam persen, supaya jabatan besar dan kecil dibandingkan tingkat masalahnya — bukan ukurannya.")}
+            desk={D("komposisi")}
             aksi={
               <div className="an-pilih">
                 <Pilih
@@ -961,7 +961,7 @@ export default function AnalitikClient({
           <KepalaGrafik
             ikon="building"
             judul={J("intervensi", `Prioritas pemulihan cabang (${prioritas.length} terendah)`)}
-            desk={D("intervensi", "Cabang dengan skor rata-rata terendah dari yang berisi tiga karyawan atau lebih — urutan yang sama dengan daftar lengkapnya.")}
+            desk={D("intervensi")}
             aksi={<Link className="an-tautan" href={`/admin/analitik/cabang${periode ? `?periode=${periode}` : ""}`}>
               Lihat semua {jumlahCabangSemua} cabang <Ikon nama="arrowRight" ukuran={14} />
             </Link>}
@@ -1017,7 +1017,7 @@ export default function AnalitikClient({
           <KepalaGrafik
             ikon="target"
             judul={J("radar", "Kekuatan indikator")}
-            desk={D("radar", "Skor rata-rata tiap indikator. Garis putus-putus adalah ambang KPI 3 — yang jatuh di dalamnya lemah secara menyeluruh, bukan cuma di satu cabang.")}
+            desk={D("radar")}
             aksi={
               <div className="an-pilih lebar">
                 <Pilih
@@ -1075,7 +1075,7 @@ export default function AnalitikClient({
           <KepalaGrafik
             ikon="chart"
             judul={J("sebaran", "Persebaran skor karyawan")}
-            desk={D("sebaran", "Rata-rata menyembunyikan bentuk. Warna batang menunjukkan asal karyawan per area atau per cabang — arahkan kursor untuk rinciannya.")}
+            desk={D("sebaran")}
             aksi={
               <div className="wz-segmen an-segmen" role="radiogroup" aria-label="Rincian sebaran">
                 {(["area", "cabang"] as const).map((v) => (
@@ -1124,7 +1124,7 @@ export default function AnalitikClient({
           <KepalaGrafik
             ikon="network"
             judul={J("area", "Skor rata-rata per area")}
-            desk={D("area", "Kalau radar menjawab indikator apa yang lemah, ini menjawab di mana lemahnya.")}
+            desk={D("area")}
             aksi={<span className="an-kaki-lbl">{area.length} area</span>}
           />
           <div className="an-isi">
@@ -1156,7 +1156,7 @@ export default function AnalitikClient({
           <KepalaGrafik
             ikon="wallet"
             judul={J("biaya", "Insentif per orang dibanding skor")}
-            desk={D("biaya", "Satu titik satu cabang. Titik di kiri-atas — insentif tinggi tapi skor di bawah ambang — adalah yang paling perlu ditanyakan.")}
+            desk={D("biaya")}
             aksi={<span className="an-legenda"><i className="accent bulat" /> 1 titik = 1 cabang</span>}
           />
           <div className="an-isi">
@@ -1186,7 +1186,6 @@ export default function AnalitikClient({
         <section className="card an-kartu">
           <KepalaGrafik
             judul="Cabang perlu perhatian"
-            desk={`Skor terendah dari ${ujung.jumlahCabang} cabang berisi tiga karyawan atau lebih.${ujung.adaPembanding ? " Panah hijau berarti peringkatnya membaik sejak bulan lalu." : ""}`}
             aksi={<><span className="an-tag bad">Kritis</span><Link className="btn ghost sm" href={`/admin/analitik/cabang${periode ? `?periode=${periode}` : ""}`}>Lihat semua cabang</Link></>}
           />
           <TabelCabang data={ujung.terburuk} adaPembanding={ujung.adaPembanding} />
@@ -1194,7 +1193,6 @@ export default function AnalitikClient({
         <section className="card an-kartu">
           <KepalaGrafik
             judul="Cabang terbaik"
-            desk={`Yang pantas ditiru — dan ditanya apa yang mereka lakukan berbeda.${ujung.adaPembanding ? " Yang turun tajam justru paling perlu ditanyai." : ""}`}
             aksi={<span className="an-tag info">Benchmark</span>}
           />
           <TabelCabang data={ujung.terbaik} adaPembanding={ujung.adaPembanding} />
@@ -1206,13 +1204,13 @@ export default function AnalitikClient({
 }
 
 function KepalaGrafik({ ikon, judul, desk, aksi }: {
-  ikon?: string; judul: string; desk: string; aksi?: React.ReactNode;
+  ikon?: string; judul: string; desk?: string; aksi?: React.ReactNode;
 }) {
   return (
     <div className="an-kepala">
       <div className="an-kepala-teks">
         <h3>{ikon && <Ikon nama={ikon} ukuran={17} />}{judul}</h3>
-        <p>{desk}</p>
+        {desk && <p>{desk}</p>}
       </div>
       {aksi && <div className="an-kepala-aksi">{aksi}</div>}
     </div>

@@ -196,7 +196,6 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
     <>
       <JudulHalaman
         judul="Data Penyelesaian"
-        meta={<span className="muted">Bahan insentif penyelesaian Tarik & Lunas. Unggah tiga data per periode — sistem menyaring sesuai ketentuan dan menggabungkannya lewat Agreement No.</span>}
         aksi={
           <label className="ti-periode"><span className="sr-only">Periode</span>
             <select value={periode} onChange={(e) => { setRingkas(null); setNama(null); setPeriode(e.target.value); }}>
@@ -220,7 +219,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
 
       <div className="pn-grid">
         <KartuData jenis="ral" judul="RAL" ikon="file" sibuk={sibuk === "ral"} unggah={r?.ral.unggah ?? null}
-          aturan={<>Start Date <b>{tgl(r?.jendela.dari)}</b> – <b>{tgl(r?.jendela.sampai)}</b><br /><span className="muted">17 hari sebelum awal bulan s.d. akhir bulan · RAL terbaru per kontrak</span></>}
+          aturan={<>Start Date <b>{tgl(r?.jendela.dari)}</b> – <b>{tgl(r?.jendela.sampai)}</b></>}
           angka={[
             { label: "Masuk jendela", nilai: `${n(r?.ral.dalam_jendela)} / ${n(r?.ral.baris)}`, utama: true },
             { label: "Kontrak", nilai: n(r?.ral.kontrak) },
@@ -228,7 +227,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
           ]}
           onUnggah={(f) => unggah("ral", f)} />
         <KartuData jenis="biaya" judul="Biaya" ikon="wallet" sibuk={sibuk === "biaya"} unggah={r?.biaya.unggah ?? null}
-          aturan={<>Status <b>Finish</b> dan <b>Submit</b><br /><span className="muted">Status lain disimpan, tidak dihitung</span></>}
+          aturan={<>Status <b>Finish</b> dan <b>Submit</b></>}
           angka={[
             { label: "Terpakai", nilai: `${n(r?.biaya.terpakai)} / ${n(r?.biaya.baris)}`, utama: true },
             { label: "Kontrak", nilai: n(r?.biaya.kontrak) },
@@ -236,7 +235,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
           ]}
           onUnggah={(f) => unggah("biaya", f)} />
         <KartuData jenis="litigasi" judul="Litigasi" ikon="shield" sibuk={sibuk === "litigasi"} unggah={r?.litigasi.unggah ?? null}
-          aturan={<>Tipe <b>Biaya</b> dan <b>Budget</b><br /><span className="muted">Dua angka terpisah per kontrak</span></>}
+          aturan={<>Tipe <b>Biaya</b> dan <b>Budget</b></>}
           angka={[
             { label: "Terpakai", nilai: `${n(r?.litigasi.terpakai)} / ${n(r?.litigasi.baris)}`, utama: true },
             { label: "Biaya", nilai: rp(r?.litigasi.nominal_biaya ?? 0) },
@@ -254,7 +253,6 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
         <header className="pn-nama-kepala">
           <div>
             <h3>Nama collector di RAL</h3>
-            <p className="muted">Penerima insentif ditentukan dari collector di RAL. Nama dicocokkan ke Pengguna & Akses; pemetaan manual diingat untuk periode berikutnya.</p>
           </div>
           <div className="wz-segmen" role="radiogroup" aria-label="Saring nama">
             <button type="button" role="radio" aria-checked={saring === "perlu"} className={saring === "perlu" ? "on" : ""} onClick={() => setSaring("perlu")}>Perlu tindakan{nama ? ` (${nama.ringkas.perlu})` : ""}</button>
@@ -319,7 +317,6 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
         <header className="pn-nama-kepala">
           <div>
             <h3>Daftar collector eksternal <span className="muted">· {eksternal.length} nama</span></h3>
-            <p className="muted">Nama PT/profcoll. Bila satu kontrak punya RAL internal lalu RAL eksternal, karyawan di RAL internal yang diperhitungkan.</p>
           </div>
           <div className="pn-eks-aksi">
             <input ref={refEks} type="file" accept=".xlsx,.xls" hidden aria-label="Pilih berkas daftar collector eksternal"

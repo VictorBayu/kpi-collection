@@ -6,6 +6,7 @@ import Pilih from "@/components/Pilih";
 import Ikon from "@/components/Ikon";
 import JudulHalaman from "@/components/JudulHalaman";
 import KotakCari from "@/components/KotakCari";
+import PenyelesaianPic from "@/components/PenyelesaianPic";
 import { rp, angka, nilai, namaPeriode, toISODate, tebakSatuan } from "@/lib/format";
 
 /**
@@ -279,7 +280,7 @@ export default function Client() {
             <Link className="btn sekunder sm" href={`/admin/kpi/${orang.nik}?periode=${periodeTampil}`}>
               <Ikon nama="table" ukuran={15} /> Lihat ringkasnya
             </Link>
-            <button type="button" className="btn tint sm" onClick={cetakLog} disabled={!jejak.length}>
+            <button type="button" className="btn tint sm" onClick={cetakLog} disabled={!jejak.length && !data.penyelesaian}>
               <Ikon nama="file" ukuran={15} /> Cetak log tracing
             </button>
           </div>
@@ -408,6 +409,15 @@ export default function Client() {
           </section>
         );
       })}
+
+      {data?.penyelesaian && (
+        <section className="trc-produk">
+          <div className="trc-produk-kepala"><div><h2>Insentif penyelesaian</h2>
+            <span className="trc-pil">{data.penyelesaian.kontrak.length} kontrak</span>
+            <span className="trc-pil">{data.penyelesaian.ral.length} RAL aktif</span></div></div>
+          <div className="ps-tumpuk"><PenyelesaianPic key={`${orang?.nik}|${data.periode}|${cetak}`} data={data.penyelesaian} bentang={cetak} /></div>
+        </section>
+      )}
 
       {(data?.yatim ?? []).length > 0 && (
         <section className="card trc-kartu trc-yatim-kartu">
@@ -638,9 +648,7 @@ function BarisJejak({ j, berjalan, paksaBuka, pendukung = [], semua }: {
             </div>
             {Number(j.faktor_pengakuan ?? 100) !== 100 && (
               <p className="trc-catatan">
-                Diakui <b>{angka(Number(j.faktor_pengakuan))}%</b> dari pencapaian mentah — pendaftaran
-                jabatan ini diberi faktor pengakuan sebagian (mis. karena jabatannya juga menghandle
-                produk lain), diterapkan sebelum dicocokkan ke target/pita di bawah.
+                Diakui <b>{angka(Number(j.faktor_pengakuan))}%</b> dari pencapaian mentah
               </p>
             )}
             <ul className="trc-komponen">
@@ -681,9 +689,7 @@ function BarisJejak({ j, berjalan, paksaBuka, pendukung = [], semua }: {
                           </>
                         ) : (
                           <>
-                            Kolom PIC: <code>nik_{j.peran_pic ?? "staff"}</code>. Jumlah baris mentahnya tidak
-                            ditampilkan untuk periode lampau — data mentah hanya menyimpan tarikan terkini,
-                            jadi angkanya akan menggambarkan keadaan hari ini, bukan bahan yang dulu dipakai.
+                            Kolom PIC: <code>nik_{j.peran_pic ?? "staff"}</code>. Jumlah baris mentah tidak tersedia untuk periode lampau.
                           </>
                         )} />
           </div>
@@ -926,12 +932,8 @@ function KartuInsentif({ ins, tier }: { ins: any; tier: any[] }) {
 
       {gabungan && (
         <p className="trc-catatan">
-          Jabatan ini menghandle <b>{ins.jml_produk_gabungan}</b> produk dengan mekanisme pagu, jadi
-          skor seluruh produknya dijumlahkan dulu (<b>{angka(n(ins.skor_gabungan))}</b>) dan dinilai
-          terhadap ambang minimal <b className="num">{angka(n(ins.ambang_gabungan))}</b> — bukan produk
-          ini sendirian yang harus menembus ambang. Pembagi dan pagunya tidak ikut dijumlahkan karena
-          satu orang hanya punya satu pagu. Nominal jabatan <b>{rp(nominalJabatan)}</b> lalu dibagi ke
-          tiap produk sesuai porsi skornya; bagian <b>{ins.produk}</b> ={" "}
+          Gabungan <b>{ins.jml_produk_gabungan}</b> produk: skor <b>{angka(n(ins.skor_gabungan))}</b>, ambang minimal{" "}
+          <b className="num">{angka(n(ins.ambang_gabungan))}</b>, nominal jabatan <b>{rp(nominalJabatan)}</b>. Bagian <b>{ins.produk}</b> ={" "}
           <b>{angka(n(ins.skor_insentif))}</b>/<b>{angka(n(ins.skor_gabungan))}</b> ={" "}
           <b>{rp(n(ins.nominal_dasar))}</b>.
         </p>
@@ -963,7 +965,7 @@ function KartuInsentif({ ins, tier }: { ins: any; tier: any[] }) {
 
       {mek === "pagu" && !gabungan && (
         <p className="trc-catatan">
-          Ambang minimal <b className="num">{angka(n(ins.skor_minimal))}</b> — di bawah itu nominal dasar dipaksa nol.
+          Ambang minimal <b className="num">{angka(n(ins.skor_minimal))}</b>
         </p>
       )}
 
@@ -1182,14 +1184,10 @@ function AuditBahan({
                   <span className="alert-ikon">i</span>
                   <span>
                     Nilai <b>{data.kolom_label ?? data.kolom}</b> per kontrak diambil dari Tabel Parameter{" "}
-                    <b>{data.param.nama}</b> (versi {data.param.berlaku_mulai}). Kolom sumbu di bawah menunjukkan
-                    nilai kontrak dan band yang ditemukannya. Kontrak dapat nominal bila <b>semua</b> sumbu masuk band
-                    dan sel kombinasinya terisi; satu sumbu "di luar band" membuat nilainya 0, dan statusnya
-                    "Tidak dapat" — bukan "lolos".
+                    <b>{data.param.nama}</b> (versi {data.param.berlaku_mulai}).
                     {data.param.sumbu.filter((x: any) => x.catatan).map((x: any) => (
                       <span key={x.label}> Sumbu {x.label}: {x.catatan}.</span>
                     ))}
-                    {" "}Band dicocokkan dengan versi tabel periode berjalan.
                   </span>
                 </div>
               )}

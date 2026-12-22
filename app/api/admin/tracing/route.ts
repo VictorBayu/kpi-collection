@@ -3,6 +3,7 @@ import { q } from "@/lib/db";
 import { periodeBerjalan } from "@/lib/hitung-indikator";
 import { toISODate } from "@/lib/format";
 import { efekNik } from "@/lib/efek";
+import { penyelesaianPic } from "@/lib/penyelesaian-pic";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -380,7 +381,7 @@ export const GET = handler(async (req) => {
 
   // Poin Tabel Parameter per reward/penalty, dari sumber yang sama dengan
   // KPI Harian dan Data KPI supaya ketiganya tidak berbeda.
-  const efek = await efekNik(nik, periode).catch(() => []);
+  const [efek, penyelesaian] = await Promise.all([efekNik(nik, periode).catch(() => []), penyelesaianPic(nik, periode)]);
   const petaTabel = new Map(efek.map((e) => [`${e.indikatorId}|${e.produk}`, e.poinTabel]));
 
   const jejak = baris.map((b) => {
@@ -408,7 +409,7 @@ export const GET = handler(async (req) => {
   return Response.json({
     periodeList, periode, orang, periode_berjalan: berjalan,
     jejak, yatim, insentif, tier_tabel: tierTabel,
-    mentah,
+    mentah, penyelesaian,
     temuan: temuan(jejak, yatim, insentif, tierTabel, berjalan),
   }, {
     headers: {

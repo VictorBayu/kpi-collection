@@ -9,6 +9,8 @@ export const dynamic = "force-dynamic";
 
 const nn = (v: any) => (v === null || v === undefined ? "" : Number(v));
 
+const LABEL_VALIDASI: Record<string, string> = { valid: "Valid", menunggu: "Menunggu", cek_ulang: "Cek ulang", ditolak: "Ditolak", tidak_berhak: "Tidak berhak" };
+
 export const GET = handler(async (req: Request) => {
   await requireMenu("admin_penyelesaian");
   const periode = periodeSah(new URL(req.url).searchParams.get("periode")) ?? periodeBerjalan();
@@ -16,7 +18,7 @@ export const GET = handler(async (req: Request) => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rekap.map((r: any) => ({
     NIK: r.nik, NAMA: r.nama, JABATAN: r.jabatan ?? "", CABANG: r.cabang ?? "", "KONTRAK DIBAYAR": r.kontrak,
-    TARIK: r.tarik, LUNAS: r.lunas, "TOTAL INSENTIF": Number(r.total),
+    TARIK: r.tarik, LUNAS: r.lunas, "TOTAL INSENTIF": Number(r.total), "KONTRAK VALID": r.valid, "TOTAL VALID": Number(r.total_valid),
   }))), "Rekap per PIC");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rinci.map((r: any) => ({
     "AGREEMENT NO": r.agreement_no, KATEGORI: r.kategori, SKEMA: r.skema, ANGKE: r.angke === "ge7" ? ">=7" : "1-6",
@@ -27,6 +29,8 @@ export const GET = handler(async (req: Request) => {
     "CASH IN": nn(r.cash_in), OSP: nn(r.osp), "PERSEN": nn(r.persen), MAKS: nn(r.maks), "INSENTIF AWAL": nn(r.insentif_awal),
     "RASIO PELUNASAN KHUSUS": nn(r.rasio_khusus), "NOMINAL BIAYA": nn(r.nominal_biaya), "FAKTOR BIAYA (%)": nn(r.faktor_biaya),
     "TAMBAHAN PD": nn(r.tambahan_pd), "COLLECTION SCORE": r.collection_score ?? "", "PORSI (%)": nn(r.porsi),
+    "OD MOVEMENT": r.od_movement ?? "", "TANGGAL TARIK": r.tgl_tarik ?? "", "STATUS KONTRAK": r.status_kontrak ?? "", "NO RAL": r.ral_no ?? "", "STATUS RAL": r.ral_status ?? "",
+    VALIDASI: LABEL_VALIDASI[r.validasi] ?? r.validasi, "DIVALIDASI OLEH": r.validasi_oleh ?? "", "ALASAN VALIDASI": r.alasan_validasi ?? "",
     "INSENTIF AKHIR": Number(r.insentif_akhir), BERHAK: r.berhak ? "Ya" : "Tidak", KETERANGAN: r.alasan ?? "",
   }))), "Rincian per kontrak");
   const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });

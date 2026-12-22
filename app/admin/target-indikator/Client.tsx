@@ -237,12 +237,12 @@ function Laci({ t, semua, periodeLabel, onTutup, onSimpan }: {
           )}
 
           <section className="ti-blok">
-            <div className="ti-blok-kepala"><h3>Alasan perubahan</h3><span className="muted">Wajib — tersimpan di riwayat untuk analisa.</span></div>
+            <div className="ti-blok-kepala"><h3>Alasan perubahan</h3><span className="muted">Wajib</span></div>
             <textarea className="ti-alasan" rows={3} maxLength={500} value={alasan} onChange={(e) => setAlasan(e.target.value)}
                       placeholder="Mis. Penyesuaian target SE KPI Rev 27 per 1 Januari" />
             <label className="ti-cek">
               <input type="checkbox" checked={hitung} onChange={(e) => setHitung(e.target.checked)} />
-              <span>Hitung ulang KPI periode ini setelah menyimpan<small>Bila tidak dicentang, skor baru terbentuk pada penarikan data terjadwal berikutnya.</small></span>
+              <span>Hitung ulang KPI periode ini setelah menyimpan</span>
             </label>
           </section>
         </div>
@@ -365,7 +365,6 @@ export default function Client({ awal, periodeAwal, berjalan, periodeOpsi }: {
     <>
       <JudulHalaman
         judul="Target Indicator"
-        meta={<span className="muted">Satu tempat untuk melihat dan memperbarui target semua indikator per jabatan. Perubahan langsung dipakai Create Indicator dan tercatat di riwayat.</span>}
         aksi={<>
           <label className="ti-periode"><span className="sr-only">Periode</span>
             <select value={periode} onChange={(e) => { setPeriode(e.target.value); setHal(0); muat(e.target.value); }} disabled={memuat}>

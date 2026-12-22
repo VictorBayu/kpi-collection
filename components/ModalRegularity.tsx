@@ -60,11 +60,6 @@ export default function ModalRegularity({ sel, periode, onTutup }: { sel: SelReg
           <code>{n} ÷ {N} × 100 = {p === null ? "—" : `${p.toFixed(2)}%`}</code>
           <span className={`pr-kat ${!m.selesai ? "warn" : status === "Tercapai" ? "good" : "bad"}`}>{status}</span>
         </div>
-        <p className="muted md-cat">
-          Bahan kerja = kontrak {ukur.kat === "TT" ? "bucket awal bulan Current" : "bucket awal bulan 1-30 dan 31-60"} milik PIC pada tarikan API terakhir.
-          Dihitung {ukur.ukur === "visit" ? "sudah visit bila ada aktivitas bertipe Visit" : "sudah interaksi bila aktivitas dengan Debitur, Pasangan, atau Keluarga"}
-          {detail ? ` sejak 1 s.d. ${fmtTgl(detail.akhir)}` : ""} (kumulatif).
-        </p>
         <div className="md-saring">
           {(["semua", "belum", "sudah"] as const).map((k) => (
             <button key={k} className={saring === k ? "aktif" : ""} onClick={() => setSaring(k)}>
@@ -132,7 +127,6 @@ export default function ModalRegularity({ sel, periode, onTutup }: { sel: SelReg
             </tbody>
           </table>
         </div>
-        <p className="muted md-cat">Potongan = {nilai.toFixed(2)} × bobot {bobot * 100}% untuk setiap target yang tidak tercapai.</p>
       </>
     );
   } else {
@@ -155,7 +149,6 @@ export default function ModalRegularity({ sel, periode, onTutup }: { sel: SelReg
             </tbody>
           </table>
         </div>
-        <p className="muted md-cat">Total = jumlah penalty mingguan, maksimal 1,00. Nilai ini nantinya mengurangi KPI akhir.</p>
       </>
     );
   }

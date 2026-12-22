@@ -290,17 +290,6 @@ export default function Client({ periode, nasional, areaUser, areaMap, review, c
             <p className="muted">Belum ada data LKH bulan ini.</p>
           ) : (
             <>
-              <div className="pr-legend mt" aria-label="Keterangan kolom">
-                <div><b>TT V</b><span>Tagihan Turun · Visit — % kontrak Current yang sudah dikunjungi (tipe aktivitas Visit). Target 90%.</span></div>
-                <div><b>TT I</b><span>Tagihan Turun · Interaksi — % kontrak Current yang sudah bertemu debitur/pasangan/keluarga. Target 75%.</span></div>
-                <div><b>SA V</b><span>SA (1-30 &amp; 31-60) · Visit — % kontrak SA yang sudah dikunjungi. Target 25% (minggu 1–2), 20% (minggu 3–4).</span></div>
-                <div><b>SA I</b><span>SA · Interaksi — % kontrak SA yang sudah berinteraksi. Target 20% (minggu 1–2), 17,5% (minggu 3–4).</span></div>
-                <div><b>Pen.</b><span>Penalty KPI minggu itu: −0,15 (minggu 1–2) / −0,10 (minggu 3–4) per target tidak tercapai; bobot 50% bila memegang TT dan SA.</span></div>
-                <div className="pr-legend-cat">
-                  Persentase kumulatif sejak tanggal 1 s.d. akhir minggu. <span className="pr-bad">Merah</span> = di bawah target pada minggu yang sudah selesai;
-                  abu-abu = minggu berjalan (belum dinilai). Klik angka untuk melihat rinciannya.
-                </div>
-              </div>
               <Tabel kelompok={kelompok} baris={regTampil} kolom={3 + 4 * 5} cabangDari={byCab}
                 kepala={<>
                   <tr>

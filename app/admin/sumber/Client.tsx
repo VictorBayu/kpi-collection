@@ -184,11 +184,6 @@ export default function Client() {
             <span className="sd-ikon accent"><Ikon nama={form.baru ? "plus" : "pencil"} ukuran={18} /></span>
             <div>
               <h3>{form.baru ? "Daftarkan sumber baru" : `Ubah sumber ${form.kode}`}</h3>
-              <p className="muted small">
-                {form.jenis === "api"
-                  ? "Endpoint ditarik berkala lalu digabung ke data utama lewat kunci gabung."
-                  : "Tabel diisi dari berkas Excel lewat menu Data Pendukung."}
-              </p>
             </div>
           </div>
           <div className="card-pad">
@@ -430,13 +425,7 @@ export default function Client() {
       <section className="sd-panduan">
         <span className="sd-ikon accent"><Ikon nama="bulb" ukuran={20} /></span>
         <div className="sd-panduan-teks">
-          <h3>Panduan relasi dan pembuatan indikator</h3>
-          <p>
-            Setelah sumber didaftarkan, tambahkan kolomnya di{" "}
-            <Link className="lnk" href="/admin/kolom-api">CRUD Kolom API</Link> dengan memilih
-            sumber ini, lalu pilih sumbernya saat membuat indikator di{" "}
-            <Link className="lnk" href="/admin/indikator">Create Indicator</Link>.
-          </p>
+          <h3>Relasi dan pembuatan indikator</h3>
         </div>
         <div className="sd-panduan-aksi">
           <Link className="btn sekunder" href="/admin/kolom-api">Kelola kolom</Link>

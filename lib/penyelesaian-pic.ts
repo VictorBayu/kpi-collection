@@ -1,0 +1,87 @@
+import { q } from "./db";
+import { sumberUntukPeriode } from "./arsip-mentah";
+import { periodeBerjalan } from "./hitung-indikator";
+import { jendelaRal } from "./penyelesaian";
+import { SQL_VALIDASI } from "./penyelesaian-hitung";
+
+/**
+ * Insentif Penyelesaian milik satu PIC internal:
+ *  - kontrak: yang sudah terealisasi (Tarik/Lunas) dan tercatat atas namanya;
+ *  - ral: RAL terakhir kontrak itu masih ACTIVE atas namanya, belum terealisasi.
+ */
+export type KontrakPic = {
+  agreement_no: string; kategori: "tarik" | "lunas"; skema: string; produk: string | null; kendaraan: string; ovd_awal: number | null;
+  od_movement: string | null; tgl_tarik: string | null; status_kontrak: string | null; cash_in: string | null; osp: string | null;
+  angke: string | null; angke_awal: number | null; collection_score: string | null; jml_progresif: number | null; band: string | null; tarif_dipakai: string | null;
+  persen: string | null; maks: string | null; insentif_awal: string | null; rasio_khusus: string | null; tambahan_pd: string | null; nominal_biaya: string | null;
+  faktor_biaya: string | null; porsi: string; insentif_akhir: string; berhak: boolean; alasan: string | null;
+  nama_collector: string | null; peran_penerima: string | null; ral_no: string | null; ral_status: string | null; ral_tanggal: string | null;
+  validasi: "valid" | "menunggu" | "cek_ulang" | "ditolak" | "tidak_berhak"; alasan_validasi: string | null; validasi_oleh: string | null;
+};
+export type RalPic = { agreement_no: string; ral_no: string | null; tanggal: string | null; hari: number; asset: string | null; produk: string | null; od_movement: string | null; ovd: number | null; osp: string | null };
+export type PenyelesaianPic = { periode: string; status: "estimasi" | "diajukan" | "disetujui" | "dibayar"; dihitungPada: string | null; kontrak: KontrakPic[]; ral: RalPic[] };
+
+export async function penyelesaianPic(nik: string, periode: string): Promise<PenyelesaianPic | null> {
+  if (!periode) return null;
+  const { dari, sampai } = jendelaRal(periode);
+  const [kontrak, [st], ral] = await Promise.all([
+    q<any>(`SELECT h.*, to_char(h.tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik, to_char(h.ral_tanggal, 'YYYY-MM-DD') AS ral_tanggal,
+                   ${SQL_VALIDASI} AS validasi, v.alasan AS alasan_validasi, COALESCE(p.nama, v.oleh) AS validasi_oleh
+              FROM penyelesaian_hasil h
+              LEFT JOIN penyelesaian_validasi v ON v.periode = h.periode AND v.agreement_no = h.agreement_no
+              LEFT JOIN app_user p ON p.nik = v.oleh
+             WHERE h.periode = $1::date AND h.nik = $2 ORDER BY h.insentif_akhir DESC, h.agreement_no`, [periode, nik]),
+    q<any>(`SELECT (SELECT status FROM penyelesaian_status WHERE periode = $1::date) AS status,
+                   (SELECT max(dihitung_pada) FROM penyelesaian_hasil WHERE periode = $1::date) AS dihitung`, [periode]),
+    // Nama milik NIK ini: pemetaan manual menang; nama karyawan hanya dipakai
+    // bila tidak ada orang lain bernama sama dan tidak dipetakan ke NIK lain.
+    q<any>(`WITH nm AS (
+              SELECT nama_norm FROM collector_peta WHERE nik = $1
+              UNION
+              SELECT norm_nama(u.nama) FROM app_user u
+               WHERE u.nik = $1 AND u.nama IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM app_user x WHERE x.nik <> $1 AND norm_nama(x.nama) = norm_nama(u.nama))
+                 AND NOT EXISTS (SELECT 1 FROM collector_peta c WHERE c.nama_norm = norm_nama(u.nama) AND c.nik <> $1)
+            ), semua AS (
+              SELECT r.* FROM penyelesaian_ral r JOIN penyelesaian_unggah g ON g.id = r.unggah_id
+               WHERE g.jenis = 'ral' AND g.periode = $2::date AND g.aktif AND r.start_date BETWEEN $3::date AND $4::date
+            ), akhir AS (
+              SELECT DISTINCT ON (agreement_no) * FROM semua
+               WHERE agreement_no IN (SELECT agreement_no FROM semua WHERE norm_nama(collector_name) IN (SELECT nama_norm FROM nm))
+               ORDER BY agreement_no, start_date DESC, ral_no DESC
+            )
+            SELECT a.agreement_no, a.ral_no, to_char(a.start_date, 'YYYY-MM-DD') AS tanggal,
+                   (LEAST((now() AT TIME ZONE 'Asia/Jakarta')::date, $4::date) - a.start_date::date)::int AS hari, a.asset_name AS asset
+              FROM akhir a
+             WHERE upper(a.ral_status) = 'ACTIVE' AND upper(a.ral_type) <> 'EXTERNAL'
+               AND norm_nama(a.collector_name) IN (SELECT nama_norm FROM nm)
+               AND norm_nama(a.collector_name) NOT IN (SELECT nama_norm FROM collector_eksternal)
+               AND NOT EXISTS (SELECT 1 FROM penyelesaian_hasil h WHERE h.periode = $2::date AND h.agreement_no = a.agreement_no)
+             ORDER BY a.start_date, a.agreement_no`, [nik, periode, dari, sampai]),
+  ]);
+  if (!kontrak.length && !ral.length) return null;
+
+  // Keadaan terkini kontrak ber-RAL. Dicari lewat nomor mentah (dengan nol di
+  // depan) supaya memakai indeks agreement_no.
+  const kini = new Map<string, any>();
+  if (ral.length) {
+    const nomor = ral.flatMap((r: any) => [r.agreement_no, "0" + r.agreement_no, "00" + r.agreement_no]);
+    const kolom = `norm_agreement(agreement_no::text) AS ag, product, od_movement, ovd_awal_bulan, outstanding_principal`;
+    if (periode === periodeBerjalan()) {
+      // Langsung ke data hidup: sumberUntukPeriode() ikut memindai jabatan
+      // seluruh data mentah, terlalu berat untuk satu halaman PIC.
+      const [loc, wo] = await Promise.all(["data_mentah", "data_mentah_wo"].map((t) =>
+        q<any>(`SELECT ${kolom} FROM ${t} WHERE agreement_no = ANY($1::text[])`, [nomor])));
+      for (const r of [...loc, ...wo]) kini.set(r.ag, r);
+    } else if ((await q(`SELECT 1 FROM arsip_mentah_batch WHERE periode = $1::date AND status = 'published'`, [periode])).length) {
+      const params: unknown[] = [];
+      const dariSql = (await sumberUntukPeriode(periode)).ekspresiDari(params);
+      const loc = await q<any>(`SELECT ${kolom} FROM ${dariSql} d WHERE agreement_no = ANY($${params.push(nomor)}::text[])`, params);
+      for (const r of loc) kini.set(r.ag, r);
+    }
+  }
+  return {
+    periode, status: st?.status ?? "estimasi", dihitungPada: st?.dihitung ? new Date(st.dihitung).toISOString() : null, kontrak,
+    ral: ral.map((r: any) => { const d = kini.get(r.agreement_no); return { ...r, produk: d?.product ?? null, od_movement: d?.od_movement ?? null, ovd: d?.ovd_awal_bulan ?? null, osp: d?.outstanding_principal ?? null }; }),
+  };
+}

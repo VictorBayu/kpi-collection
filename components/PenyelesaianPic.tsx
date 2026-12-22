@@ -1,0 +1,153 @@
+import Ikon from "./Ikon";
+import { rp, namaPeriode } from "@/lib/format";
+import type { KontrakPic, PenyelesaianPic as Data } from "@/lib/penyelesaian-pic";
+
+/**
+ * Insentif Penyelesaian satu PIC internal: kontrak yang sudah terealisasi dan,
+ * terpisah, RAL aktif yang belum ada realisasinya. Tanpa state, jadi dipakai
+ * halaman server (Data KPI, KPI Harian, Dasbor saya) maupun Tracing KPI.
+ */
+
+export const STATUS_PERIODE: Record<Data["status"], { label: string; nada: string }> = {
+  estimasi: { label: "Estimasi", nada: "warn" }, diajukan: { label: "Menunggu persetujuan", nada: "warn" },
+  disetujui: { label: "Disetujui", nada: "good" }, dibayar: { label: "Dibayar", nada: "good" },
+};
+export const STATUS_VALIDASI: Record<KontrakPic["validasi"], { label: string; nada: string }> = {
+  valid: { label: "Valid", nada: "good" }, menunggu: { label: "Menunggu validasi", nada: "warn" }, cek_ulang: { label: "Cek ulang", nada: "warn" },
+  ditolak: { label: "Ditolak", nada: "bad" }, tidak_berhak: { label: "Tidak berhak", nada: "bad" },
+};
+
+const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const tgl = (s: string | null) => { if (!s) return "—"; const [y, m, d] = s.split("-").map(Number); return `${d} ${BULAN[m - 1]} ${y}`; };
+const n = (v: unknown) => Number(v) || 0;
+
+/** Rantai perhitungan satu kontrak: realisasi → penerima → tarif → nominal → validasi. */
+export function LangkahPenyelesaian({ k }: { k: KontrakPic }) {
+  const ubah: { label: string; ket: string; nilai: string }[] = [];
+  if (k.rasio_khusus !== null && n(k.rasio_khusus) < 1) ubah.push({ label: "Pelunasan khusus", ket: "Cash In ÷ OSP", nilai: `× ${(n(k.rasio_khusus) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` });
+  if (k.faktor_biaya !== null) ubah.push({ label: "Faktor biaya", ket: `total biaya ${rp(n(k.nominal_biaya))}`, nilai: `× ${n(k.faktor_biaya)}%` });
+  if (n(k.tambahan_pd) > 0) ubah.push({ label: "Tambahan PD", ket: `Collection Score ${k.collection_score ?? "—"}`, nilai: `+ ${rp(n(k.tambahan_pd))}` });
+  if (n(k.porsi) !== 100) ubah.push({ label: "Porsi RAL internal", ket: "RAL terakhir eksternal", nilai: `× ${n(k.porsi)}%` });
+  const catatan = (k.alasan ?? "").split("; ").filter(Boolean);
+  return (
+    <ol className="ps-langkah">
+      <li>
+        <span className="ps-l">Realisasi</span>
+        <span>OD Movement <b>{k.od_movement ?? "—"}</b>
+          {k.kategori === "tarik" ? <> · Tanggal Tarik <b>{tgl(k.tgl_tarik)}</b></> : null} · status kontrak <b>{k.status_kontrak ?? "—"}</b></span>
+      </li>
+      <li>
+        <span className="ps-l">Penerima</span>
+        <span>{k.nama_collector ? <>{k.nama_collector} · RAL <b className="num">{k.ral_no ?? "—"}</b> · {k.ral_status ?? "—"} · {tgl(k.ral_tanggal)}</> : "Tidak ditemukan di RAL"}</span>
+      </li>
+      <li>
+        <span className="ps-l">Tarif</span>
+        <span>Skema <b>{k.skema}</b> · OVD awal <b className="num">{k.ovd_awal ?? "—"}</b> · Angke <b className="num">{k.angke_awal ?? "—"}</b> · {k.kendaraan}
+          {k.berhak && <> · {k.tarif_dipakai} · pita <b>{k.band ?? "—"}</b> dari {k.jml_progresif} kontrak {k.kendaraan}</>}</span>
+      </li>
+      {k.berhak && (
+        <li>
+          <span className="ps-l">Nominal awal</span>
+          <span>{k.kategori === "lunas"
+            ? <>{n(k.persen)}% × Cash In {rp(n(k.cash_in))}{k.maks !== null ? `, maksimal ${rp(n(k.maks))}` : ""}</> : "Nominal tetap penarikan"}</span>
+          <b className="num ps-n">{rp(n(k.insentif_awal))}</b>
+        </li>
+      )}
+      {k.berhak && ubah.map((u) => (
+        <li key={u.label}><span className="ps-l">{u.label}</span><span>{u.ket}</span><b className="num ps-n">{u.nilai}</b></li>
+      ))}
+      {catatan.length > 0 && (
+        <li className={k.berhak ? "" : "gagal"}><span className="ps-l">{k.berhak ? "Perhatian" : "Tidak berhak"}</span><span>{catatan.map((c) => c.replace(/^catatan: /, "")).join(" · ")}</span></li>
+      )}
+      {k.berhak && <li className="hasil"><span className="ps-l">Insentif</span><span /><b className="num ps-n">{rp(n(k.insentif_akhir))}</b></li>}
+      {k.validasi !== "tidak_berhak" && (
+        <li><span className="ps-l">Validasi</span>
+          <span><span className={"pa-status " + STATUS_VALIDASI[k.validasi].nada}>{STATUS_VALIDASI[k.validasi].label}</span>
+            {k.validasi_oleh && <> · {k.validasi === "cek_ulang" ? "nominal berubah sejak divalidasi " : ""}{k.validasi_oleh}</>}{k.alasan_validasi && <> · {k.alasan_validasi}</>}</span></li>
+      )}
+    </ol>
+  );
+}
+
+function Kontrak({ k, buka }: { k: KontrakPic; buka?: boolean }) {
+  const st = STATUS_VALIDASI[k.validasi];
+  return (
+    <details className="ps-kontrak" open={buka || undefined}>
+      <summary>
+        <Ikon nama="chevronRight" ukuran={14} className="rk-nol-panah" />
+        <span className="ps-utama"><b className="num">{k.agreement_no}</b>
+          <small>{[k.produk, k.kategori === "tarik" ? `ditarik ${tgl(k.tgl_tarik)}` : `Cash In ${rp(n(k.cash_in))}`].filter(Boolean).join(" · ")}</small></span>
+        <span className={"pn-kat " + k.kategori}>{k.kategori === "tarik" ? "Tarik" : "Lunas"}</span>
+        <span className={"pa-status " + st.nada}>{st.label}</span>
+        <b className="num ps-n">{k.berhak ? rp(n(k.insentif_akhir)) : "—"}</b>
+      </summary>
+      <LangkahPenyelesaian k={k} />
+    </details>
+  );
+}
+
+export default function PenyelesaianPic({ data, bentang = false }: { data: Data | null; bentang?: boolean }) {
+  if (!data) return null;
+  const berhak = data.kontrak.filter((k) => k.berhak && n(k.insentif_akhir) > 0 && k.validasi !== "ditolak");
+  const tidak = data.kontrak.filter((k) => !berhak.includes(k));
+  const total = berhak.reduce((a, k) => a + n(k.insentif_akhir), 0);
+  const valid = berhak.filter((k) => k.validasi === "valid");
+  const st = STATUS_PERIODE[data.status];
+  return (
+    <>
+      <section className="card rk-kartu ps-kartu">
+        <div className="rk-kartu-kepala">
+          <span className="km-ikon good"><Ikon nama="wallet" ukuran={20} /></span>
+          <div>
+            <h2>Insentif penyelesaian</h2>
+            <p className="muted small">{namaPeriode(data.periode)} · {berhak.length} kontrak berhasil</p>
+          </div>
+          <span className={"pa-status " + st.nada}>{st.label}</span>
+        </div>
+        <dl className="ps-ringkas">
+          <div><dt>{data.status === "estimasi" || data.status === "diajukan" ? "Perkiraan" : "Nominal"}</dt><dd className="num">{rp(total)}</dd></div>
+          <div><dt>Sudah divalidasi</dt><dd className="num">{rp(valid.reduce((a, k) => a + n(k.insentif_akhir), 0))}<small>{valid.length} dari {berhak.length} kontrak</small></dd></div>
+          <div><dt>Tarik · Lunas</dt><dd className="num">{berhak.filter((k) => k.kategori === "tarik").length} · {berhak.filter((k) => k.kategori === "lunas").length}</dd></div>
+        </dl>
+        {berhak.length > 0
+          ? <div className="ps-daftar">{berhak.map((k) => <Kontrak key={k.agreement_no} k={k} buka={bentang} />)}</div>
+          : <p className="ps-kosong muted">{data.dihitungPada ? "Belum ada penyelesaian yang berhasil di periode ini." : "Insentif penyelesaian periode ini belum dihitung."}</p>}
+        {tidak.length > 0 && (
+          <details className="rk-nol" open={bentang || undefined}>
+            <summary><Ikon nama="chevronRight" ukuran={14} className="rk-nol-panah" />{tidak.length} kontrak tidak menghasilkan insentif</summary>
+            <div className="ps-daftar dalam">{tidak.map((k) => <Kontrak key={k.agreement_no} k={k} buka={bentang} />)}</div>
+          </details>
+        )}
+      </section>
+
+      <section className="card rk-kartu ps-kartu">
+        <div className="rk-kartu-kepala">
+          <span className="km-ikon accent"><Ikon nama="clock" ukuran={20} /></span>
+          <div>
+            <h2>RAL aktif, belum ada realisasi</h2>
+            <p className="muted small">{data.ral.length} kontrak belum Tarik atau Lunas</p>
+          </div>
+        </div>
+        {data.ral.length ? (
+          <div className="ps-scroll" tabIndex={0} role="region" aria-label="Daftar RAL aktif">
+            <table className="ps-tabel">
+              <thead><tr><th>Kontrak</th><th>RAL</th><th className="r">Umur RAL</th><th className="r">OVD awal</th><th>OD Movement</th><th className="r">OSP</th></tr></thead>
+              <tbody>
+                {data.ral.map((r) => (
+                  <tr key={r.agreement_no}>
+                    <td><b className="num">{r.agreement_no}</b><small className="pn-sub">{[r.produk, r.asset].filter(Boolean).join(" · ") || "—"}</small></td>
+                    <td className="num">{r.ral_no ?? "—"}<small className="pn-sub">{tgl(r.tanggal)}</small></td>
+                    <td className="r num">{r.hari} hari</td>
+                    <td className="r num">{r.ovd ?? "—"}</td>
+                    <td>{r.od_movement ?? "—"}</td>
+                    <td className="r num">{r.osp === null ? "—" : rp(n(r.osp))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="ps-kosong muted">Tidak ada RAL aktif yang menunggu realisasi.</p>}
+      </section>
+    </>
+  );
+}

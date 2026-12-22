@@ -77,9 +77,6 @@ export default function AturanKebijakan() {
       <div className="ak-kepala">
         <div>
           <h3>Aturan reward &amp; penalty (persen dari nominal dasar)</h3>
-          <p className="muted ak-sub">
-            Dipakai mesin insentif saat menghitung. Contoh: penalty jabatan MIX. Dampak di bawah dihitung dari hasil hitung terakhir periode {periode ? labelBulan(periode) : "…"}.
-          </p>
         </div>
         <button className="btn" onClick={() => setForm({ ...KOSONG })}>+ Aturan</button>
       </div>
@@ -121,7 +118,6 @@ export default function AturanKebijakan() {
       {aturan.length > 0 && (
         <p className="muted ak-sub mt">
           Total aturan aktif periode ini: reward <b>+{rp(totalEfek("reward"))}</b> · penalty <b>−{rp(totalEfek("penalty"))}</b>.
-          Perubahan aturan berlaku pada penghitungan berikutnya (tarikan terjadwal atau Hitung ulang di Data API).
         </p>
       )}
 
@@ -143,10 +139,6 @@ export default function AturanKebijakan() {
                 <span>Jika jabatan <code>{lihat.jabatan_pola}</code> dan <b>{kalimatSyarat(lihat)}</b>, maka
                   {lihat.jenis === "penalty" ? " dipotong " : " ditambah "}<b>{num(lihat.persen)}%</b> dari nominal dasar insentif.</span>
               </div>
-              <p className="muted md-cat">
-                KPI per produk dihitung seperti di mesin insentif: jumlah skor terbobot × 100 ÷ maksimal(100, jumlah bobot yang bernilai), khusus indikator berperan KPI.
-                Efek = jumlah nominal dasar semua produk PIC itu × persen.
-              </p>
               {rinci === null ? <p className="muted">Memuat…</p> : (
                 <div className="pr-scroll md-tabel">
                   <table className="pa-tabel pr-tbl">

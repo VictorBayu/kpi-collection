@@ -339,13 +339,6 @@ export default function DataApiClient() {
               </div>
               {tersalin && <span className="da-tersalin">Tersalin ke clipboard</span>}
             </div>
-            <div className="alert-box warn da-ambang">
-              <span className="alert-ikon"><Ikon nama="clock" ukuran={15} /></span>
-              <span>
-                <b>Perhatikan ambang durasi.</b> Ukur dulu lewat tombol “Tarik sekarang”. Kalau melebihi 300 detik,
-                nyalakan <em>Fluid Compute</em> di pengaturan project atau pecah penarikan bertahap.
-              </span>
-            </div>
             <div>
               <span className="eyebrow">REFERENSI TERKAIT</span>
               <div className="da-tautan">

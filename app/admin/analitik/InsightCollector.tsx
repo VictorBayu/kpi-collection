@@ -108,7 +108,7 @@ function Kepala({ ikon, judul, desk, aksi }: { ikon: string; judul: string; desk
     <div className="an-kepala">
       <div className="an-kepala-teks">
         <h3><Ikon nama={ikon} ukuran={17} />{judul}</h3>
-        <p>{desk}</p>
+        {desk && <p>{desk}</p>}
       </div>
       {aksi && <div className="an-kepala-aksi">{aksi}</div>}
     </div>
@@ -505,7 +505,7 @@ export default function InsightCollector({ sel, orang, konfig }: {
     ev_kuadran: (
       <article key="ev_kuadran" className="card an-kartu ic-lebar">
         <Kepala ikon="target" judul={`${K("ev_kuadran").judul}`}
-          desk={`${kuadran.ux.label} (datar) vs ${kuadran.uy.label} (tegak). ${K("ev_kuadran").deskripsi}`}
+          desk={K("ev_kuadran").deskripsi}
           aksi={
             <div className="wz-segmen an-segmen" role="radiogroup" aria-label="Satuan kuadran">
               {([["unit", `Per ${labelUnit}`], ["orang", "Per collector"]] as const).map(([v, l]) => (
@@ -533,7 +533,6 @@ export default function InsightCollector({ sel, orang, konfig }: {
         <div>
           <span className="ic-eyebrow">Evaluasi collector</span>
           <h2>Di mana lemahnya, tahap mana yang bocor, dan siapa yang perlu dibina</h2>
-          <p>Nasional dibandingkan per area; pilih sebuah area untuk turun ke tingkat cabang. Rasio dihitung dari total, bukan rata-rata rasio, supaya cabang kecil tidak berbobot sama.</p>
         </div>
         <div className="ic-saring">
           <label><span>Cakupan</span>

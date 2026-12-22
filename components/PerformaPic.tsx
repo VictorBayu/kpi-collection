@@ -83,7 +83,6 @@ export default function PerformaPic({ data }: { data: Data }) {
                 </div>
               ))}
             </div>
-            <p className="muted pp-cat">OTONG = KPI &lt; 3, HUNTER = 3–3,99, CHAMPION = ≥ 4. &ldquo;Bulan ke&rdquo; menghitung bulan berturut-turut di kategori yang sama.</p>
           </>
         )}
 
@@ -155,10 +154,6 @@ export default function PerformaPic({ data }: { data: Data }) {
                 </tbody>
               </table>
             </div>
-            <p className="muted pp-cat">
-              Tagihan Turun = kontrak Current; SA = 1-30 &amp; 31-60. Target TT: visit 90%, interaksi 75%. SA: visit 25/25/20/20%, interaksi 20/20/17,5/17,5%.
-              Kumulatif sejak tanggal 1; merah = di bawah target pada minggu yang sudah selesai. Klik angka untuk rinciannya.
-            </p>
           </>
         )}
 
@@ -195,7 +190,6 @@ function Kepala() {
       <span className="km-ikon accent"><Ikon nama="chart" ukuran={20} /></span>
       <div>
         <h2>Performa &amp; kepatuhan</h2>
-        <p className="muted small">Performance Review, Half Month, Progresif BTC, dan Regularity</p>
       </div>
     </div>
   );

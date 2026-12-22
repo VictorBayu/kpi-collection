@@ -5,6 +5,23 @@ Tanda … menandai bagian yang di layar diisi angka atau nama secara dinamis.
 
 Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom belum diatur, dsb.), status kosong, status proses, dan aturan isian yang mencegah kesalahan.
 
+## Analitik — Dashboard
+
+- Deskripsi tiap diagram kosong secara bawaan; bisa diisi di Pengaturan Diagram bila ingin ditampilkan.
+- **Tren skor:** garis = skor rata-rata nasional, batang merah = jumlah karyawan di bawah KPI 3. Arahnya lebih penting daripada angka satu bulan.
+- **Komposisi per jabatan:** proporsi pencapaian dalam persen, supaya jabatan besar dan kecil dibandingkan tingkat masalahnya, bukan ukurannya.
+- **Prioritas pemulihan cabang / Cabang perlu perhatian:** skor rata-rata terendah dari cabang berisi tiga karyawan atau lebih. Panah hijau berarti peringkatnya membaik sejak bulan lalu.
+- **Cabang terbaik:** yang pantas ditiru; yang turun tajam justru paling perlu ditanyai.
+- **Kekuatan indikator:** garis putus-putus adalah ambang KPI 3. Indikator yang jatuh di dalamnya lemah secara menyeluruh, bukan cuma di satu cabang.
+- **Persebaran skor:** warna batang menunjukkan asal karyawan per area atau per cabang; arahkan kursor untuk rinciannya.
+- **Insentif per orang dibanding skor:** satu titik satu cabang. Titik di kiri-atas (insentif tinggi, skor di bawah ambang) paling perlu ditanyakan.
+- **Evaluasi collector:** tingkat nasional dibandingkan per area; pilih area untuk turun ke cabang. Rasio dihitung dari total, bukan rata-rata rasio, supaya cabang kecil tidak berbobot sama.
+- Heatmap: jingga = di bawah acuan, nila = di atas; baris diurutkan dari yang terlemah; sel pudar = kurang dari 3 orang.
+- Corong LKH: dari kontrak yang ditugaskan sampai pembayaran setelah kunjungan, bulan berjalan. Konversi: kolom paling jingga adalah tahap yang bocor.
+- Sebaran collector: kotak = 50% collector di tengah, garis tebal = median, tiap titik = satu orang. Kotak tinggi berarti hasil tidak merata.
+- Kuadran: garis pembagi memisahkan empat kelompok tindakan; ukuran gelembung mengikuti Pengaturan Diagram.
+- **Rincian insentif:** insentif penyelesaian tampil sebagai estimasi dan tidak masuk Dibayarkan sampai periodenya berstatus Disetujui. Baris lama dari Excel tidak punya rincian reguler/reward/penalty; hilang sendiri setelah periode itu dihitung ulang dari API.
+
 ## Analitik — Prioritas Cabang
 
 - **Fungsi menu:** Seluruh cabang diurutkan dari skor KPI rata-rata terendah, lengkap dengan jumlah karyawan di bawah KPI 3 — untuk menyusun urutan intervensi.
@@ -47,6 +64,8 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - tanpa syarat = seluruh baris milik orang itu
 - Tanpa pengaturan ini, seluruh baris yang lolos syarat diakui 100%. Pakai bila tiap nilai diakui berbeda — mis. BTC 50%, Lunas 80%.
 - Nilai yang tidak didaftarkan di sini diakui 0%.
+- Nominal per grading: grading diambil dari Grading Cabang sesuai produk pendaftaran. Pita “Semua” menjadi cadangan bila grading PIC tidak punya pita yang cocok; PIC yang cabangnya belum digrading hanya bisa mendapat nominal dari pita “Semua”.
+- Syarat kelayakan: bila satu saja tidak terpenuhi atau datanya belum ada, nominal ditahan (Rp 0) dan alasannya dicatat di rincian PIC.
 
 ## Dasbor Karyawan
 
@@ -72,6 +91,9 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - **Fungsi menu:** Data mentah ditarik berkala dari API collection, lalu diolah jadi angka KPI periode berjalan. Penimpaan bersifat semua-atau-tidak.
 - Log penarikan terjadwal dan manual. Riwayat dipangkas sendiri, hanya 50 terbaru yang disimpan.
 - Paket Vercel Hobby hanya mengizinkan cron harian, jadi jadwalnya dipasang di layanan luar. Arahkan cron-job.org ke alamat berikut tiap jam, dengan CRON_SECRET yang sama seperti di Environment Variables:
+- Bila durasi tarikan melebihi 300 detik, nyalakan Fluid Compute di pengaturan project Vercel atau pecah penarikan bertahap.
+- **Tab LKH:** jadwal di `/api/cron/tarik-lkh?token=CRON_SECRET`.
+- **Tab WO:** dipakai Insentif Penyelesaian skema D. Mapping kolom sama dengan LOC. Jadwal di `/api/cron/tarik-wo?token=CRON_SECRET`.
 
 ## Data KPI
 
@@ -83,6 +105,31 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - **Fungsi menu:** Data tambahan yang digabung ke data API lewat agreement_no. Baris yang dinonaktifkan berhenti dipakai perhitungan.
 - Nomor kontrak yang sudah ada diperbarui, bukan digandakan.
 - “Masih aktif” = baris yang isinya belum ditimpa unggahan berikutnya.
+
+## Data Penyelesaian
+
+- **Fungsi menu:** Bahan insentif penyelesaian Tarik & Lunas. Unggah RAL, Biaya, dan Litigasi per periode; sistem menyaring sesuai ketentuan dan menggabungkannya lewat Agreement No.
+- RAL: Start Date 17 hari sebelum awal bulan s.d. akhir bulan, dipakai RAL terbaru per kontrak. Biaya: hanya status Finish dan Submit. Litigasi: Tipe Biaya dan Budget disimpan sebagai dua angka terpisah.
+- Penerima ditentukan dari collector di RAL. Nama dicocokkan ke Pengguna & Akses; pemetaan manual diingat untuk periode berikutnya. Bila satu kontrak punya RAL internal lalu RAL eksternal, karyawan di RAL internal yang diperhitungkan.
+- **Yang dihitung Tarik:** OD Movement Tarik, atau unit yang sudah Inventory (OD Movement, status kontrak INV, atau status asset Inventory), dengan syarat Tanggal Tarik jatuh di tanggal 1 s.d. akhir bulan periode.
+- **Yang dihitung Lunas:** OD Movement Lunas dengan status kontrak sesuai pengaturan (RRD/EXP).
+- Hitung ulang setelah data atau pemetaan nama berubah. Bulan yang sudah lewat hanya bisa dihitung ulang setelah data EOM-nya diterbitkan di Arsip Data Mentah; kontrak WO-nya memakai data hitungan terakhir saat bulan itu masih berjalan.
+- **Tarif:** Lunas = persen × nilai pelunasan (Cash In), dibatasi maksimal. Tarik = nominal per unit.
+- **Pengaturan:** porsi RAL internal berlaku bila RAL terakhir eksternal (sementara 50%, menunggu management). Tambahan PD dari Collection Score, skema B & C, per kontrak. Faktor biaya mulai OVD 121 sesuai SE dan selalu untuk WO: insentif dikali persentase menurut total biaya selain mobilisasi (E.2d). Pelunasan khusus dikali rasio Cash In ÷ OSP (E.2j). Biaya pihak ketiga menggugurkan insentif (E.2k). Status kontrak pelunasan (E.2e).
+
+### Validasi dan persetujuan
+
+- Alur status periode: Estimasi → Diajukan → Disetujui → Dibayar.
+- **Estimasi:** tiap kontrak ditandai Valid atau Tolak (wajib alasan). Menolak kontrak menghitung ulang insentif, karena jumlah progresif PIC itu ikut berubah.
+- **Cek ulang:** muncul bila nominal atau penerima berubah setelah kontrak divalidasi. Kontrak itu harus divalidasi lagi.
+- **Diajukan:** hanya bisa setelah tutup bulan dan semua kontrak sudah diputuskan. Sejak saat ini angka terkunci.
+- **Disetujui:** harus oleh orang yang berbeda dari pengaju. Baru setelah ini nominalnya masuk Dibayarkan di Dashboard.
+- **Dibayar:** final, tidak bisa dikembalikan. Sebelum itu, periode bisa dikembalikan ke Estimasi dengan alasan. Semua perpindahan tercatat di Riwayat status.
+
+### Tampilan per PIC (Data KPI, KPI Harian, Dasbor saya, Tracing KPI)
+
+- Insentif penyelesaian: kontrak yang sudah Tarik atau Lunas atas nama PIC, lengkap dengan langkah hitung dan status validasinya.
+- RAL aktif, belum ada realisasi: RAL terakhir kontrak itu berstatus Active atas nama PIC, tetapi kontraknya belum Tarik atau Lunas.
 
 ## Grading Cabang
 
@@ -136,6 +183,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Rantai atasan menentukan siapa yang boleh melihat KPI pemegang jabatan ini.
 - dari atasan langsung ke paling atas
 - Urutan menentukan susunan diagram. Tanda “se-area” membuat pemegang level itu melihat seluruh cabang dalam areanya, bukan satu cabang saja.
+- Tab Diagram: klik satu jabatan untuk melihat jalur atasannya. Tab Diagnosa: periksa kenapa seseorang terlihat atau tidak.
 
 ## Master Produk
 
@@ -152,6 +200,18 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Nominalnya dicari dari Tabel Tier Insentif berdasar tier (dari indikator berperan "Penentu tier") dan kelas cabang orangnya. Tanpa indikator penentu tier, semua orang dianggap tier 1 — cukup isi tier 1 per kelas cabang. Nominal baru cair bila skor total mencapai skor minimal di atas.
 - Contoh: skor … penuh menghasilkan …; skor … menghasilkan ….
 - Bobot insentif tiap indikator diatur di Create Indicator. Perubahan pagu baru berlaku pada penghitungan berikutnya.
+
+## Pengaturan Diagram
+
+- **Fungsi menu:** Atur sumbu, ukuran, judul, dan tampilan diagram Dashboard tanpa mengubah kode. Rumus tiap ukuran tetap dikunci di katalog.
+- Diagram bersumbu terkunci hanya bisa diubah judul, deskripsi, dan tampil/sembunyinya.
+- Heatmap mode indikator: kolom = indikator KPI jabatan terpilih, diurutkan dari yang paling banyak dinilai; warna dibanding ambang KPI 3.
+- Corong: urutan tahap tetap dari luas ke sempit. Ubin angka di bawahnya mengikuti kolom diagram Konversi tiap tahap.
+
+## Pengaturan Kebijakan
+
+- Aturan reward & penalty persen dipakai mesin insentif saat menghitung, mis. penalty jabatan MIX. Dampak dihitung dari hasil hitung terakhir. Perubahan aturan berlaku pada penghitungan berikutnya (tarikan terjadwal atau Hitung ulang di Data API).
+- KPI per produk = jumlah skor terbobot × 100 ÷ maksimal(100, jumlah bobot yang bernilai), khusus indikator berperan KPI. Efek = jumlah nominal dasar semua produk PIC itu × persen.
 
 ## Pengguna & Akses
 
@@ -170,6 +230,16 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Peran bawaan: kode tidak bisa diubah dan tidak bisa dihapus, karena aturan hierarki dan mesin hitung bersandar padanya.
 - Kode dipakai di database dan tidak bisa diubah setelah disimpan. Gunakan huruf kecil tanpa spasi, mis. manajemen_ho.
 - Centang menu yang dapat diakses pemegang peran ini saat login.
+- Hak menu menentukan tautan navigasi yang tampil sekaligus halaman yang boleh dibuka.
+
+## Performance Review & Regularity
+
+- OTONG = KPI < 3, HUNTER = 3–3,99, CHAMPION = ≥ 4. “Bulan ke” menghitung bulan berturut-turut di kategori yang sama.
+- TT (Tagihan Turun) = kontrak bucket awal bulan Current. SA = bucket 1-30 dan 31-60.
+- TT Visit: % kontrak Current yang sudah dikunjungi (aktivitas bertipe Visit), target 90%. TT Interaksi: % yang sudah bertemu debitur, pasangan, atau keluarga, target 75%.
+- SA Visit: target 25% (minggu 1–2), 20% (minggu 3–4). SA Interaksi: target 20% (minggu 1–2), 17,5% (minggu 3–4).
+- Persentase kumulatif sejak tanggal 1 s.d. akhir minggu. Merah = di bawah target pada minggu yang sudah selesai; abu-abu = minggu berjalan. Klik angka untuk rinciannya.
+- Penalty per target tidak tercapai: 0,15 (minggu 1–2) atau 0,10 (minggu 3–4); bobot 50% bila memegang TT dan SA. Total maksimal 1,00 dan nantinya mengurangi KPI akhir.
 
 ## Report Bulanan
 
@@ -198,6 +268,8 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Kosong = sama dengan nama kunci gabung.
 - Pakai titik untuk yang bersarang, mis. result.rows.
 - Kosongkan bila API-nya terbuka. Nilai di sini ikut terkirim pada setiap permintaan.
+- Jenis API: endpoint ditarik berkala lalu digabung ke data utama lewat kunci gabung. Jenis unggah: tabel diisi dari berkas Excel lewat menu Data Pendukung.
+- Setelah sumber didaftarkan, tambahkan kolomnya di CRUD Kolom API dengan memilih sumber itu, lalu pilih sumbernya saat membuat indikator di Create Indicator.
 
 ## Tabel Parameter
 
@@ -209,6 +281,11 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 
 - **Fungsi menu:** Nominal untuk jabatan+produk bermekanisme “tabel tier” — dicari lewat kombinasi tier orang dan grading cabang (Large/Medium/Small), bukan rumus skor ÷ pembagi × pagu.
 - Nominal diubah langsung di tabel dan tersimpan saat kotaknya ditinggalkan. … berarti kombinasi itu belum diisi — bukan nol sengaja. Grading cabang diatur di Grading Cabang.
+
+## Target Indicator
+
+- **Fungsi menu:** Satu tempat untuk melihat dan memperbarui target semua indikator per jabatan. Perubahan langsung dipakai Create Indicator dan tercatat di riwayat.
+- Bila “Hitung ulang KPI” tidak dicentang, skor baru terbentuk pada penarikan data terjadwal berikutnya.
 
 ## Target Tier
 
@@ -231,6 +308,11 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Peran … tidak pernah menyumbang lewat bobot — sumbangannya ke rupiah dihitung di kartu insentif di bawah.
 - Tidak ada gerbang — tidak ada yang menahan pencairan baris ini.
 - Angka-angka di poin penentu di atas berasal dari indikator berikut. Buka masing-masing untuk melihat bahan dan rumusnya.
+- Faktor pengakuan sebagian (mis. karena jabatannya juga menghandle produk lain) diterapkan sebelum pencapaian dicocokkan ke target/pita.
+- Jumlah baris mentah tidak ditampilkan untuk periode lampau, karena data mentah hanya menyimpan tarikan terkini.
+- Jabatan yang menghandle beberapa produk bermekanisme pagu: skor seluruh produknya dijumlahkan dulu dan dinilai terhadap ambang minimal. Pembagi dan pagu tidak ikut dijumlahkan karena satu orang hanya punya satu pagu. Nominal jabatan lalu dibagi ke tiap produk sesuai porsi skornya. Di bawah ambang minimal, nominal dasar nol.
+- Tabel Parameter: kontrak mendapat nominal bila semua sumbu masuk band dan sel kombinasinya terisi; satu sumbu di luar band membuat nilainya 0 (“Tidak dapat”). Band dicocokkan dengan versi tabel periode berjalan.
+- **Insentif penyelesaian:** tiap kontrak ditelusuri dari realisasi, penerima di RAL, tarif, nominal awal, penyesuaian (pelunasan khusus, faktor biaya, PD, porsi), sampai status validasinya.
 
 ## Unggah Data Excel
 

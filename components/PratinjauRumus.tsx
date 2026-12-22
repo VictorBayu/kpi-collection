@@ -258,10 +258,6 @@ function Rupiah({ m, semua, nama }: { m: MekanismeTarget; semua: Record<string, 
           </div>
         ) : <span className="muted">Besaran belum diatur di pendaftaran ini.</span>}
       </div>
-
-      {m.gerbang.length > 0 && (
-        <p className="rp-catatan">Bila salah satu syarat tidak terpenuhi, atau datanya belum ada, nominal ditahan (Rp 0) dan alasannya dicatat di rincian PIC.</p>
-      )}
     </div>
   );
 }

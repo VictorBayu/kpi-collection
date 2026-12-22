@@ -58,10 +58,10 @@ function Chip({ nilai, onUbah, label, nada, saran }: { nilai: string[]; onUbah: 
   );
 }
 
-function Baris({ judul, ket, children }: { judul: string; ket?: string; children: React.ReactNode }) {
+function Baris({ judul, children }: { judul: string; children: React.ReactNode }) {
   return (
     <div className="ts-baris">
-      <div className="ts-baris-teks"><b>{judul}</b>{ket && <small>{ket}</small>}</div>
+      <div className="ts-baris-teks"><b>{judul}</b></div>
       <div className="ts-baris-kendali">{children}</div>
     </div>
   );
@@ -121,17 +121,17 @@ export default function PengaturanPanel() {
         <section className="card ts-kartu">
           <h3>Penerima & tambahan</h3>
           <div className="ts-grup">
-            <Baris judul="Porsi RAL internal" ket="Bila RAL terakhir eksternal · sementara, menunggu management">
+            <Baris judul="Porsi RAL internal">
               <Isian jenis="persen" v={st.porsi_internal_eksternal} label="Porsi RAL internal" lebar={84} onUbah={(n) => set({ porsi_internal_eksternal: n ?? 0 })} />
             </Baris>
-            <Baris judul="Tambahan PD" ket="Collection Score, skema B & C, per kontrak">
+            <Baris judul="Tambahan PD">
               <span className="ts-sejajar">≥ <Isian jenis="persen" v={st.pd_ambang} label="Ambang PD" lebar={74} onUbah={(n) => set({ pd_ambang: n ?? 0 })} />
                 <Isian v={st.pd_tambahan} label="Tambahan PD" lebar={128} onUbah={(n) => set({ pd_tambahan: n ?? 0 })} /></span>
             </Baris>
-            <Baris judul="Faktor biaya mulai OVD" ket="121 UP sesuai SE · WO selalu kena faktor">
+            <Baris judul="Faktor biaya mulai OVD">
               <Isian jenis="hari" v={st.ovd_biaya_min} label="OVD minimal" lebar={96} onUbah={(n) => set({ ovd_biaya_min: n ?? 0 })} />
             </Baris>
-            <Baris judul="Litigasi sebagai biaya" ket="Tipe yang ditambahkan ke nominal biaya">
+            <Baris judul="Litigasi sebagai biaya">
               <div className="wz-segmen ts-segmen" role="radiogroup" aria-label="Litigasi sebagai biaya">
                 {([["biaya", "Biaya"], ["budget", "Budget"], ["keduanya", "Keduanya"], ["tidak", "Tidak"]] as const).map(([v, l]) => (
                   <button key={v} type="button" role="radio" aria-checked={st.litigasi_sebagai_biaya === v} className={st.litigasi_sebagai_biaya === v ? "on" : ""} onClick={() => set({ litigasi_sebagai_biaya: v })}>{l}</button>
@@ -144,16 +144,16 @@ export default function PengaturanPanel() {
         <section className="card ts-kartu">
           <h3>Syarat & pengecualian</h3>
           <div className="ts-grup">
-            <Baris judul="Status kontrak pelunasan" ket="E.2e">
+            <Baris judul="Status kontrak pelunasan">
               <Chip nilai={st.status_lunas} label="status pelunasan" nada="netral" onUbah={(v) => set({ status_lunas: v.map((x) => x.toUpperCase()) })} />
             </Baris>
-            <Baris judul="Pelunasan khusus" ket="Dikali rasio Cash In ÷ OSP · E.2j">
+            <Baris judul="Pelunasan khusus">
               <Chip nilai={st.tipe_lunas_khusus} label="tipe pelunasan khusus" nada="netral" onUbah={(v) => set({ tipe_lunas_khusus: v })} />
             </Baris>
-            <Baris judul="Biaya tetap dibayar" ket="Reason tidak dihitung sebagai biaya">
+            <Baris judul="Biaya tetap dibayar">
               <Chip nilai={st.reason_tidak_dihitung} label="reason tetap dibayar" nada="good" onUbah={(v) => set({ reason_tidak_dihitung: v })} />
             </Baris>
-            <Baris judul="Biaya pihak ketiga" ket="Reason yang menggugurkan insentif · E.2k">
+            <Baris judul="Biaya pihak ketiga">
               <Chip nilai={st.reason_gugur} label="reason pihak ketiga" nada="bad" onUbah={(v) => set({ reason_gugur: v })} />
             </Baris>
           </div>
@@ -163,7 +163,7 @@ export default function PengaturanPanel() {
       {/* ---------- Tarif ---------- */}
       <section className="card ts-kartu mt">
         <header className="ts-kepala">
-          <div><h3>Tarif insentif</h3><p>{SKEMA[skema].ket}. Lunas = persen × nilai pelunasan, dibatasi maksimal; Tarik = nominal per unit.</p></div>
+          <div><h3>Tarif insentif</h3><p>{SKEMA[skema].ket}</p></div>
           <div className="wz-segmen" role="tablist" aria-label="Skema tarif">
             {Object.entries(SKEMA).map(([k, v]) => (
               <button key={k} type="button" role="tab" aria-selected={skema === k} className={skema === k ? "on" : ""} onClick={() => setSkema(k)}>{v.judul}</button>
@@ -227,7 +227,7 @@ export default function PengaturanPanel() {
 
       {/* ---------- Faktor biaya ---------- */}
       <section className="card ts-kartu mt">
-        <header className="ts-kepala"><div><h3>Faktor biaya</h3><p>Kontrak 121 UP & WO yang mengeluarkan biaya selain mobilisasi: insentif dikali persentase menurut total biaya · E.2d.</p></div></header>
+        <header className="ts-kepala"><div><h3>Faktor biaya</h3></div></header>
         <div className="ts-dua rapat">
           {(["mobil", "motor"] as const).map((k) => (
             <table key={k} className="ts-matriks kecil">

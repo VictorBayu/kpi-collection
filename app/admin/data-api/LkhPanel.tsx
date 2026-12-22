@@ -178,7 +178,6 @@ export default function LkhPanel() {
 
       <section className="card mt lk-kartu">
         <div className="lk-kepala"><h3>Riwayat penarikan LKH</h3>
-          <span className="muted">Jadwal: <code className="num">/api/cron/tarik-lkh?token=CRON_SECRET</code></span>
           {log.length > 1 && (
             <button className="btn ghost sm" disabled={sibuk} onClick={bersihkan}>
               <Ikon nama="trash" ukuran={14} /> Bersihkan riwayat

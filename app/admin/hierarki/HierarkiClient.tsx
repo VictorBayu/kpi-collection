@@ -282,12 +282,6 @@ export default function HierarkiClient() {
             </button>
           ))}
         </div>
-        <span className="mh-bar-ket faint">
-          {tampilan === "diagram" ? "Klik satu jabatan untuk melihat jalur atasannya"
-            : tampilan === "tabel" ? "Ubah, tambah alias, atau hapus jabatan"
-            : tampilan === "level" ? "Urutan level menentukan susunan diagram"
-            : "Periksa kenapa seseorang terlihat atau tidak"}
-        </span>
       </div>
 
       {tampilan === "level" && <KelolaLevel onBerubah={muat} />}

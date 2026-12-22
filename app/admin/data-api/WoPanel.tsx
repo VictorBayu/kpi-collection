@@ -81,8 +81,7 @@ export default function WoPanel() {
       </div>
 
       <section className="card mt lk-kartu">
-        <div className="lk-kepala"><h3>OD Movement kontrak WO</h3>
-          <span className="muted">Dipakai Insentif Penyelesaian skema D (Tarik/Lunas WO). Mapping kolom sama dengan LOC.</span></div>
+        <div className="lk-kepala"><h3>OD Movement kontrak WO</h3></div>
         {data?.perMovement?.length ? (
           <ul className="pn-chip">{data.perMovement.map((m: any) => <li key={m.od_movement}>{m.od_movement} <b className="num">{n(m.n)}</b></li>)}</ul>
         ) : <p className="muted">Belum ada data WO. Tekan “Tarik WO sekarang”.</p>}
@@ -111,7 +110,6 @@ export default function WoPanel() {
 
       <section className="card mt lk-kartu">
         <div className="lk-kepala"><h3>Riwayat penarikan WO</h3>
-          <span className="muted">Jadwal: <code className="num">/api/cron/tarik-wo?token=CRON_SECRET</code></span>
           {log.length > 1 && <button className="btn ghost sm" disabled={sibuk} onClick={bersihkan}><Ikon nama="trash" ukuran={14} /> Bersihkan riwayat</button>}
         </div>
         <div className="pr-scroll lk-scroll-kecil">

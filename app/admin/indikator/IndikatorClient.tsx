@@ -227,9 +227,6 @@ function EditorNominal({ pita, ubah }: {
           </button>
         )}
       </div>
-      {pita.some((p) => p.kelas) && (
-        <p className="pita-catatan">Grading diambil dari Kelas Cabang sesuai produk pendaftaran ini. Pita “Semua” menjadi cadangan bila grading PIC tidak punya pita yang cocok; PIC yang cabangnya belum digrading hanya bisa mendapat nominal dari pita “Semua”.</p>
-      )}
     </div>
   );
 }

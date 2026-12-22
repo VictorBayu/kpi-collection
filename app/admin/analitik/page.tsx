@@ -145,16 +145,16 @@ export default async function Page({
             </div>
           </div>
           <div className="an-rincian">
-            {/* Insentif: Reguler masuk hitungan. Penyelesaian (Tarik & Lunas) masih
-                estimasi dari menu Data Penyelesaian — tampil sebagai informasi, belum
-                dijumlahkan ke Dibayarkan sampai divalidasi. */}
+            {/* Penyelesaian (Tarik & Lunas) hanya informasi selama masih estimasi;
+                baru dijumlahkan ke Dibayarkan setelah periodenya disetujui. */}
             <div className="an-pos an-pos-gabung">
               <span><Ikon nama="wallet" ukuran={15} />Insentif</span>
-              <b className="num">{rp(rincian.dasar)}</b>
+              <b className="num">{rp(rincian.dasar + (rincian.penyelesaianDisetujui ?? 0))}</b>
               <ul className="an-turunan">
                 <li><span>Reguler</span><b className="num">{rp(rincian.dasar)}</b></li>
-                <li className="estimasi" title="Hasil hitung Data Penyelesaian — belum divalidasi, belum masuk total dibayarkan">
-                  <span>Penyelesaian <em>estimasi</em></span><b className="num">{rp(rincian.penyelesaian)}</b></li>
+                {rincian.penyelesaianDisetujui !== null
+                  ? <li><span>Penyelesaian</span><b className="num">{rp(rincian.penyelesaianDisetujui)}</b></li>
+                  : <li className="estimasi"><span>Penyelesaian <em>estimasi</em></span><b className="num">{rp(rincian.penyelesaian)}</b></li>}
               </ul>
             </div>
             <span className="an-tanda" aria-hidden>+</span>
@@ -172,16 +172,14 @@ export default async function Page({
             <span className="an-tanda" aria-hidden>=</span>
             <div className="an-pos total">
               <span><Ikon nama="checkCircle" ukuran={15} />Dibayarkan</span>
-              <b className="num">{rp(rincian.total)}</b>
-              <small>{rincian.penerima.toLocaleString("id-ID")} penerima · net{rincian.penyelesaian > 0 ? " · belum termasuk penyelesaian" : ""}</small>
+              <b className="num">{rp(rincian.total + (rincian.penyelesaianDisetujui ?? 0))}</b>
+              <small>{(rincian.penyelesaianDisetujui !== null ? rincian.penerimaGabung : rincian.penerima).toLocaleString("id-ID")} penerima · net{rincian.penyelesaianDisetujui === null && rincian.penyelesaian > 0 ? " · belum termasuk penyelesaian" : ""}</small>
             </div>
           </div>
           {rincian.tanpaRincian > 0 && (
             <div className="an-kaki">
               <span>
-                {rp(rincian.tanpaRincian)} berasal dari baris lama yang belum punya rincian
-                reguler/reward/penalty — masuk total, tapi tidak bisa dipecah. Angka ini akan
-                hilang sendiri setelah periode bersangkutan dihitung ulang dari API.
+                {rp(rincian.tanpaRincian)} belum punya rincian reguler, reward, dan penalty.
               </span>
             </div>
           )}

@@ -6,6 +6,8 @@ import Ladder, { kalimatJarak, tingkat } from "@/components/Ladder";
 import RincianIndikator from "./RincianIndikator";
 import TabelInsentif from "./TabelInsentif";
 import DasborUnit from "./DasborUnit";
+import PenyelesaianPic from "@/components/PenyelesaianPic";
+import { penyelesaianPic } from "@/lib/penyelesaian-pic";
 import JudulHalaman from "@/components/JudulHalaman";
 import PilihPeriode from "@/components/PilihPeriode";
 import { readSession } from "@/lib/auth";
@@ -64,11 +66,12 @@ export default async function Dashboard({
 async function IsiDasbor({
   nik, periode, peran,
 }: { nik: string; periode: string; peran: string }) {
-  const [ind, ins, ring, tren] = await Promise.all([
+  const [ind, ins, ring, tren, penyelesaian] = await Promise.all([
     indikatorKaryawan(nik, periode),
     insentifKaryawan(nik, periode),
     ringkasan(nik, periode),
     trenKpi(nik),
+    penyelesaianPic(nik, periode),
   ]);
 
   /**
@@ -110,7 +113,8 @@ async function IsiDasbor({
     }
   }
 
-  if (!ind.length) return <KosongPeriode periode={periode} />;
+  const kartuPenyelesaian = penyelesaian && <div className="ps-tumpuk mt"><PenyelesaianPic data={penyelesaian} /></div>;
+  if (!ind.length) return <><KosongPeriode periode={periode} />{kartuPenyelesaian}</>;
 
   const lv = tingkat(ring.skor, 3, 4, 5);
   const totalInsentif = ins.reduce((a, b) => a + b.nominal, 0);
@@ -189,7 +193,7 @@ async function IsiDasbor({
         <RincianIndikator data={ind} />
 
         <TabelInsentif data={ins} periode={periode} total={totalInsentif} />
-
+        {kartuPenyelesaian}
       </>
   );
 }
