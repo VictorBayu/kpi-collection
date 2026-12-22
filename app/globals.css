@@ -5916,29 +5916,23 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .ps-tabel th.r,.ps-tabel td.r{text-align:right}
 .ps-tabel th:first-child,.ps-tabel td:first-child{padding-left:20px}.ps-tabel th:last-child,.ps-tabel td:last-child{padding-right:20px}
 .pn-hasil .pn-eks-aksi{display:flex;gap:8px}
-.pv-bar{border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px;background:#fff}
-.pv-tahap{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 14px;padding:0}
-.pv-tahap li{display:flex;gap:10px;align-items:flex-start;padding-top:12px;border-top:3px solid var(--line);color:var(--ink-soft);font-size:13px}
-.pv-tahap li.lewat{border-color:var(--good)}.pv-tahap li.kini{border-color:var(--accent)}
-.pv-tahap li.kini b,.pv-tahap li.lewat b{color:var(--ink)}
-.pv-tahap b{font-weight:600}
-.pv-tahap small{display:block;font-size:12px;line-height:1.4}
-.pv-bulat{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--line-soft);color:var(--ink-soft)}
-.pv-tahap .kini .pv-bulat{background:var(--accent);color:#fff}
-.pv-tahap .lewat .pv-bulat{background:var(--good-soft);color:var(--good-ink)}
-.pv-bawah{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-.pv-hitung{display:flex;gap:8px;flex-wrap:wrap}
-.pv-hitung button{display:grid;grid-template-columns:auto auto;column-gap:8px;align-items:baseline;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;font-size:12.5px;color:var(--ink-soft);text-align:left;cursor:pointer}
-.pv-hitung button:hover:not(:disabled){background:#F8FAFC}
-.pv-hitung button:disabled{cursor:default;background:#F8FAFC}
-.pv-hitung b{color:var(--ink);text-align:right}
-.pv-hitung small{grid-column:1/-1;font-size:12px}
-.pv-tindak{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:auto}
-.pv-halangan{font-size:12.5px;color:var(--ink-soft)}
-.pv-log{margin:14px 0 0}
-.pv-sel{min-width:150px}
-.pv-aksi{display:flex;gap:4px;margin-top:6px}
-.pv-massal{display:flex;justify-content:flex-end;padding:4px 0 8px}
+.ps-kabar{margin:14px 20px 0}
+.ps-aksi{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--line)}
+.ps-ajukan{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;margin-left:auto}
+.ps-galat{font-size:13px;color:var(--bad-ink)}
+.pj-atas{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.pj-atas .rk-balik{border:0;background:none;font:inherit;font-size:13px;font-weight:600;cursor:pointer;min-height:32px}
+.pj-siapa{flex:1;min-width:200px}.pj-siapa h2{margin:0;font-size:20px}.pj-siapa p{margin:2px 0 0}
+.pj-tombol{display:flex;gap:8px}
+.pj-kontrak{display:flex;justify-content:flex-end;padding:0 20px 14px;background:#F8FAFC}
+.pj-tab{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.pj-tab button{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-size:13px;color:var(--ink-soft);text-align:left;cursor:pointer}
+.pj-tab button:hover{background:#F8FAFC}
+.pj-tab button.on{border-color:var(--accent);background:var(--accent-soft)}
+.pj-tab b{font-size:16px;color:var(--ink)}.pj-tab small{grid-column:1/-1;font-size:12px}
+.pj-massal{margin-left:auto}
+.pj-scroll{max-height:62vh;border:1px solid var(--line);border-radius:12px}
+.pj-scroll td{vertical-align:middle}.pj-scroll input[type=checkbox]{width:18px;height:18px}
 .pv-dialog{border:0;border-radius:16px;padding:20px;width:min(440px,calc(100vw - 32px));box-shadow:0 24px 60px rgba(15,23,42,.25)}
 .pv-dialog::backdrop{background:rgba(15,23,42,.4)}
 .pv-dialog h3{margin:0 0 12px;font-size:16px}
@@ -5954,6 +5948,6 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
   .ps-langkah{padding:4px 16px 12px}
   .ps-langkah li{grid-template-columns:minmax(0,1fr) auto}
   .ps-langkah .ps-l{grid-column:1/-1}
-  .pv-tahap{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pj-tab{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (prefers-reduced-motion:reduce){.rk-nol-panah{transition:none}}

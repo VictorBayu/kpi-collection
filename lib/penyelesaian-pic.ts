@@ -3,6 +3,7 @@ import { sumberUntukPeriode } from "./arsip-mentah";
 import { periodeBerjalan } from "./hitung-indikator";
 import { jendelaRal } from "./penyelesaian";
 import { SQL_VALIDASI } from "./penyelesaian-hitung";
+import { SQL_SIAP } from "./penyelesaian-validasi";
 
 /**
  * Insentif Penyelesaian milik satu PIC internal:
@@ -19,7 +20,9 @@ export type KontrakPic = {
   validasi: "valid" | "menunggu" | "cek_ulang" | "ditolak" | "tidak_berhak"; alasan_validasi: string | null; validasi_oleh: string | null;
 };
 export type RalPic = { agreement_no: string; ral_no: string | null; tanggal: string | null; hari: number; asset: string | null; produk: string | null; od_movement: string | null; ovd: number | null; osp: string | null };
-export type PenyelesaianPic = { periode: string; status: "estimasi" | "diajukan" | "disetujui" | "dibayar"; dihitungPada: string | null; kontrak: KontrakPic[]; ral: RalPic[] };
+export type PenyelesaianPic = { periode: string; status: "estimasi" | "diajukan" | "disetujui" | "dibayar"; dihitungPada: string | null; siap: boolean; alasanKembali: string | null; diajukanPada: string | null; disetujuiNama: string | null; disetujuiPada: string | null; dibayarPada: string | null; kontrak: KontrakPic[]; ral: RalPic[] };
+
+const iso = (d: any) => (d ? new Date(d).toISOString() : null);
 
 export async function penyelesaianPic(nik: string, periode: string): Promise<PenyelesaianPic | null> {
   if (!periode) return null;
@@ -31,8 +34,10 @@ export async function penyelesaianPic(nik: string, periode: string): Promise<Pen
               LEFT JOIN penyelesaian_validasi v ON v.periode = h.periode AND v.agreement_no = h.agreement_no
               LEFT JOIN app_user p ON p.nik = v.oleh
              WHERE h.periode = $1::date AND h.nik = $2 ORDER BY h.insentif_akhir DESC, h.agreement_no`, [periode, nik]),
-    q<any>(`SELECT (SELECT status FROM penyelesaian_status WHERE periode = $1::date) AS status,
-                   (SELECT max(dihitung_pada) FROM penyelesaian_hasil WHERE periode = $1::date) AS dihitung`, [periode]),
+    q<any>(`SELECT g.*, COALESCE(p.nama, g.disetujui_oleh) AS disetujui_nama,
+                   COALESCE((SELECT ${SQL_SIAP} FROM penyelesaian_hasil h WHERE h.periode = $1::date AND h.nik = $2 GROUP BY h.periode, h.nik), false) AS siap,
+                   (SELECT max(dihitung_pada) FROM penyelesaian_hasil WHERE periode = $1::date) AS dihitung
+              FROM (SELECT 1) x LEFT JOIN penyelesaian_pengajuan g ON g.periode = $1::date AND g.nik = $2 LEFT JOIN app_user p ON p.nik = g.disetujui_oleh`, [periode, nik]),
     // Nama milik NIK ini: pemetaan manual menang; nama karyawan hanya dipakai
     // bila tidak ada orang lain bernama sama dan tidak dipetakan ke NIK lain.
     q<any>(`WITH nm AS (
@@ -82,6 +87,8 @@ export async function penyelesaianPic(nik: string, periode: string): Promise<Pen
   }
   return {
     periode, status: st?.status ?? "estimasi", dihitungPada: st?.dihitung ? new Date(st.dihitung).toISOString() : null, kontrak,
+    siap: !!st?.siap, alasanKembali: st?.status === "estimasi" ? st.alasan_kembali ?? null : null, diajukanPada: iso(st?.diajukan_pada),
+    disetujuiNama: st?.disetujui_nama ?? null, disetujuiPada: iso(st?.disetujui_pada), dibayarPada: iso(st?.dibayar_pada),
     ral: ral.map((r: any) => { const d = kini.get(r.agreement_no); return { ...r, produk: d?.product ?? null, od_movement: d?.od_movement ?? null, ovd: d?.ovd_awal_bulan ?? null, osp: d?.outstanding_principal ?? null }; }),
   };
 }

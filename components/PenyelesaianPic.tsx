@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Ikon from "./Ikon";
 import { rp, namaPeriode } from "@/lib/format";
 import type { KontrakPic, PenyelesaianPic as Data } from "@/lib/penyelesaian-pic";
@@ -9,16 +10,17 @@ import type { KontrakPic, PenyelesaianPic as Data } from "@/lib/penyelesaian-pic
  */
 
 export const STATUS_PERIODE: Record<Data["status"], { label: string; nada: string }> = {
-  estimasi: { label: "Estimasi", nada: "warn" }, diajukan: { label: "Menunggu persetujuan", nada: "warn" },
+  estimasi: { label: "Estimasi", nada: "warn" }, diajukan: { label: "Menunggu persetujuan HO", nada: "warn" },
   disetujui: { label: "Disetujui", nada: "good" }, dibayar: { label: "Dibayar", nada: "good" },
 };
 export const STATUS_VALIDASI: Record<KontrakPic["validasi"], { label: string; nada: string }> = {
-  valid: { label: "Valid", nada: "good" }, menunggu: { label: "Menunggu validasi", nada: "warn" }, cek_ulang: { label: "Cek ulang", nada: "warn" },
+  valid: { label: "Disetujui", nada: "good" }, menunggu: { label: "Menunggu persetujuan", nada: "warn" }, cek_ulang: { label: "Cek ulang", nada: "warn" },
   ditolak: { label: "Ditolak", nada: "bad" }, tidak_berhak: { label: "Tidak berhak", nada: "bad" },
 };
 
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const tgl = (s: string | null) => { if (!s) return "—"; const [y, m, d] = s.split("-").map(Number); return `${d} ${BULAN[m - 1]} ${y}`; };
+const jam = (s: string | null) => (s ? new Date(s).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }) : "");
 const n = (v: unknown) => Number(v) || 0;
 
 /** Rantai perhitungan satu kontrak: realisasi → penerima → tarif → nominal → validasi. */
@@ -60,8 +62,8 @@ export function LangkahPenyelesaian({ k }: { k: KontrakPic }) {
         <li className={k.berhak ? "" : "gagal"}><span className="ps-l">{k.berhak ? "Perhatian" : "Tidak berhak"}</span><span>{catatan.map((c) => c.replace(/^catatan: /, "")).join(" · ")}</span></li>
       )}
       {k.berhak && <li className="hasil"><span className="ps-l">Insentif</span><span /><b className="num ps-n">{rp(n(k.insentif_akhir))}</b></li>}
-      {k.validasi !== "tidak_berhak" && (
-        <li><span className="ps-l">Validasi</span>
+      {k.validasi !== "tidak_berhak" && k.validasi !== "menunggu" && (
+        <li><span className="ps-l">Keputusan HO</span>
           <span><span className={"pa-status " + STATUS_VALIDASI[k.validasi].nada}>{STATUS_VALIDASI[k.validasi].label}</span>
             {k.validasi_oleh && <> · {k.validasi === "cek_ulang" ? "nominal berubah sejak divalidasi " : ""}{k.validasi_oleh}</>}{k.alasan_validasi && <> · {k.alasan_validasi}</>}</span></li>
       )}
@@ -69,7 +71,7 @@ export function LangkahPenyelesaian({ k }: { k: KontrakPic }) {
   );
 }
 
-function Kontrak({ k, buka }: { k: KontrakPic; buka?: boolean }) {
+function Kontrak({ k, buka, aksi }: { k: KontrakPic; buka?: boolean; aksi?: (k: KontrakPic) => ReactNode }) {
   const st = STATUS_VALIDASI[k.validasi];
   return (
     <details className="ps-kontrak" open={buka || undefined}>
@@ -78,20 +80,25 @@ function Kontrak({ k, buka }: { k: KontrakPic; buka?: boolean }) {
         <span className="ps-utama"><b className="num">{k.agreement_no}</b>
           <small>{[k.produk, k.kategori === "tarik" ? `ditarik ${tgl(k.tgl_tarik)}` : `Cash In ${rp(n(k.cash_in))}`].filter(Boolean).join(" · ")}</small></span>
         <span className={"pn-kat " + k.kategori}>{k.kategori === "tarik" ? "Tarik" : "Lunas"}</span>
-        <span className={"pa-status " + st.nada}>{st.label}</span>
+        {(k.validasi === "valid" || k.validasi === "ditolak" || !k.berhak) && <span className={"pa-status " + st.nada}>{st.label}</span>}
         <b className="num ps-n">{k.berhak ? rp(n(k.insentif_akhir)) : "—"}</b>
       </summary>
       <LangkahPenyelesaian k={k} />
+      {aksi?.(k)}
     </details>
   );
 }
 
-export default function PenyelesaianPic({ data, bentang = false }: { data: Data | null; bentang?: boolean }) {
+/** `aksi` = tombol pengajuan PIC; `aksiKontrak` = tolak per kontrak oleh HO. */
+export default function PenyelesaianPic({ data, bentang = false, aksi, aksiKontrak }: {
+  data: Data | null; bentang?: boolean; aksi?: ReactNode; aksiKontrak?: (k: KontrakPic) => ReactNode;
+}) {
   if (!data) return null;
   const berhak = data.kontrak.filter((k) => k.berhak && n(k.insentif_akhir) > 0 && k.validasi !== "ditolak");
   const tidak = data.kontrak.filter((k) => !berhak.includes(k));
   const total = berhak.reduce((a, k) => a + n(k.insentif_akhir), 0);
-  const valid = berhak.filter((k) => k.validasi === "valid");
+  const jejak = [data.diajukanPada && data.status !== "estimasi" && `Diajukan ${jam(data.diajukanPada)}`,
+    data.disetujuiPada && `Disetujui ${data.disetujuiNama ?? ""} ${jam(data.disetujuiPada)}`, data.dibayarPada && `Dibayar ${jam(data.dibayarPada)}`].filter(Boolean);
   const st = STATUS_PERIODE[data.status];
   return (
     <>
@@ -106,16 +113,18 @@ export default function PenyelesaianPic({ data, bentang = false }: { data: Data 
         </div>
         <dl className="ps-ringkas">
           <div><dt>{data.status === "estimasi" || data.status === "diajukan" ? "Perkiraan" : "Nominal"}</dt><dd className="num">{rp(total)}</dd></div>
-          <div><dt>Sudah divalidasi</dt><dd className="num">{rp(valid.reduce((a, k) => a + n(k.insentif_akhir), 0))}<small>{valid.length} dari {berhak.length} kontrak</small></dd></div>
+          <div><dt>Kontrak berhasil</dt><dd className="num">{berhak.length}</dd></div>
           <div><dt>Tarik · Lunas</dt><dd className="num">{berhak.filter((k) => k.kategori === "tarik").length} · {berhak.filter((k) => k.kategori === "lunas").length}</dd></div>
         </dl>
+        {data.alasanKembali && <div className="alert-box warn ps-kabar"><span className="alert-ikon">!</span><span><b>Dikembalikan HO:</b> {data.alasanKembali}</span></div>}
+        {(jejak.length > 0 || aksi) && <div className="ps-aksi"><span className="muted small">{jejak.join(" · ")}</span>{aksi}</div>}
         {berhak.length > 0
-          ? <div className="ps-daftar">{berhak.map((k) => <Kontrak key={k.agreement_no} k={k} buka={bentang} />)}</div>
+          ? <div className="ps-daftar">{berhak.map((k) => <Kontrak key={k.agreement_no} k={k} buka={bentang} aksi={aksiKontrak} />)}</div>
           : <p className="ps-kosong muted">{data.dihitungPada ? "Belum ada penyelesaian yang berhasil di periode ini." : "Insentif penyelesaian periode ini belum dihitung."}</p>}
         {tidak.length > 0 && (
           <details className="rk-nol" open={bentang || undefined}>
             <summary><Ikon nama="chevronRight" ukuran={14} className="rk-nol-panah" />{tidak.length} kontrak tidak menghasilkan insentif</summary>
-            <div className="ps-daftar dalam">{tidak.map((k) => <Kontrak key={k.agreement_no} k={k} buka={bentang} />)}</div>
+            <div className="ps-daftar dalam">{tidak.map((k) => <Kontrak key={k.agreement_no} k={k} buka={bentang} aksi={aksiKontrak} />)}</div>
           </details>
         )}
       </section>

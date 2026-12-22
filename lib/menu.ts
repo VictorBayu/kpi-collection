@@ -45,6 +45,7 @@ export const MENU: Menu[] = [
   { kode: "admin_kpi",      label: "Data KPI",   href: "/admin/kpi", ikon: "table" },
   { kode: "admin_harian",   label: "KPI Harian", href: "/admin/harian", ikon: "calendar" },
   { kode: "admin_performance", label: "Performance Review", href: "/admin/performance-review", ikon: "chart" },
+  { kode: "admin_persetujuan", label: "Persetujuan Insentif", href: "/admin/persetujuan", ikon: "checkCircle" },
   { kode: "admin_request",  label: "Supporting", href: "/admin/request", lencana: true, akhir: true, ikon: "message" },
 
   // — grup: Data & indikator —

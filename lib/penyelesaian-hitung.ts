@@ -78,22 +78,26 @@ const SQL_POPULASI = (awal: string, akhir: string) => `(od_movement = 'Lunas' OR
 export class TidakBisaDihitung extends Error {}
 
 /**
- * - Periode yang sudah diajukan/disetujui/dibayar terkunci: angkanya sedang atau
- *   sudah dipertanggungjawabkan, jadi tidak boleh bergeser karena data baru.
- * - Data hidup selalu berisi bulan berjalan. Memakainya untuk bulan lampau akan
- *   memasukkan pelunasan bulan lain, jadi bulan lampau wajib lewat arsip EOM.
+ * Data hidup selalu berisi bulan berjalan. Memakainya untuk bulan lampau akan
+ * memasukkan pelunasan bulan lain, jadi bulan lampau wajib lewat arsip EOM.
  */
 export async function pastikanBisaDihitung(periode: string) {
   const [r] = await q<any>(
-    `SELECT (SELECT status FROM penyelesaian_status WHERE periode = $1::date) AS status,
-            EXISTS (SELECT 1 FROM arsip_mentah_batch WHERE periode = $1::date AND status = 'published') AS arsip`, [periode]);
-  if (r?.status && r.status !== "estimasi") throw new TidakBisaDihitung(`Periode ini berstatus ${r.status}, angkanya terkunci. Kembalikan ke Estimasi dulu untuk menghitung ulang.`);
+    `SELECT EXISTS (SELECT 1 FROM arsip_mentah_batch WHERE periode = $1::date AND status = 'published') AS arsip`, [periode]);
   if (!r?.arsip && periode !== periodeBerjalan()) throw new TidakBisaDihitung("Data EOM periode ini belum diterbitkan di Arsip Data Mentah, jadi belum bisa dihitung ulang.");
 }
 
 export type HasilHitung = { kontrak: number; berhak: number; total: number; pic: number; catatan: string[] };
 
-export async function hitungPenyelesaian(periode: string, oleh?: string): Promise<HasilHitung> {
+/**
+ * PIC yang sudah mengajukan terkunci: angkanya sedang atau sudah diputuskan HO,
+ * jadi hitung ulang melewati mereka. `bukaNik` membuka satu PIC, dipakai saat
+ * HO menolak salah satu kontraknya.
+ */
+const SQL_TERKUNCI = (nik: string, buka: string) => `EXISTS (SELECT 1 FROM penyelesaian_pengajuan g
+  WHERE g.periode = $1::date AND g.nik = ${nik} AND g.status <> 'estimasi' AND g.nik IS DISTINCT FROM ${buka}::text)`;
+
+export async function hitungPenyelesaian(periode: string, bukaNik: string | null = null): Promise<HasilHitung> {
   const [st, { tarif, faktor }] = await Promise.all([muatSetting(), muatTarif()]);
   const { dari, sampai } = jendelaRal(periode);
   const catatan: string[] = [];
@@ -314,14 +318,17 @@ export async function hitungPenyelesaian(periode: string, oleh?: string): Promis
   const tipe: Record<string, string> = { ovd_awal: "int", angke_awal: "int", jml_progresif: "int", berhak: "boolean", tgl_tarik: "date", ral_tanggal: "date" };
   const angka = new Set(["cash_in", "osp", "dasar", "persen", "maks", "insentif_awal", "rasio_khusus", "tambahan_pd", "nominal_biaya", "faktor_biaya", "porsi", "insentif_akhir"]);
   const data = baris.map((b) => Object.fromEntries(kol.map((k) => [k, k === "alasan" ? (b.alasan.length ? b.alasan.join("; ") : null) : b[k] ?? null])));
+  const [{ n: terkunci }] = await q<any>(`SELECT count(*)::int AS n FROM penyelesaian_pengajuan WHERE periode = $1::date AND status <> 'estimasi' AND nik IS DISTINCT FROM $2::text`, [periode, bukaNik]);
+  if (terkunci) catatan.push(`${terkunci} PIC yang sudah mengajukan tidak diubah.`);
   await sql.transaction([
-    sql(`DELETE FROM penyelesaian_hasil WHERE periode = $1::date`, [periode]),
+    sql(`DELETE FROM penyelesaian_hasil h WHERE h.periode = $1::date AND NOT ${SQL_TERKUNCI("h.nik", "$2")}`, [periode, bukaNik]),
     sql(`INSERT INTO penyelesaian_hasil (periode, ${kol.join(", ")})
          SELECT $1::date, ${kol.map((k) => "x." + k).join(", ")}
-           FROM jsonb_to_recordset($2::jsonb) AS x(${kol.map((k) => `${k} ${tipe[k] ?? (angka.has(k) ? "numeric" : "text")}`).join(", ")})`,
-        [periode, JSON.stringify(data)]),
+           FROM jsonb_to_recordset($2::jsonb) AS x(${kol.map((k) => `${k} ${tipe[k] ?? (angka.has(k) ? "numeric" : "text")}`).join(", ")})
+          WHERE NOT ${SQL_TERKUNCI("x.nik", "$3")}
+            AND NOT EXISTS (SELECT 1 FROM penyelesaian_hasil a WHERE a.periode = $1::date AND a.agreement_no = x.agreement_no)`,
+        [periode, JSON.stringify(data), bukaNik]),
   ]);
-  void oleh;
   const berhak = baris.filter((b) => b.berhak && b.insentif_akhir > 0);
   return {
     kontrak: baris.length, berhak: berhak.length, total: berhak.reduce((a, b) => a + b.insentif_akhir, 0),
@@ -347,14 +354,13 @@ export async function muatHasil(periode: string) {
                    count(*) FILTER (WHERE h.insentif_akhir > 0)::int AS kontrak,
                    count(*) FILTER (WHERE h.kategori = 'tarik')::int AS tarik,
                    count(*) FILTER (WHERE h.kategori = 'lunas')::int AS lunas,
-                   count(*) FILTER (WHERE (${SQL_VALIDASI}) = 'valid')::int AS valid,
-                   COALESCE(sum(h.insentif_akhir) FILTER (WHERE (${SQL_VALIDASI}) = 'valid'), 0) AS total_valid,
+                   COALESCE(MAX(g.status), 'estimasi') AS status,
                    COALESCE(sum(h.insentif_akhir), 0) AS total
               FROM penyelesaian_hasil h
               LEFT JOIN app_user u ON u.nik = h.nik
-              LEFT JOIN penyelesaian_validasi v ON v.periode = h.periode AND v.agreement_no = h.agreement_no
+              LEFT JOIN penyelesaian_pengajuan g ON g.periode = h.periode AND g.nik = h.nik
              WHERE h.periode = $1::date AND h.nik IS NOT NULL AND h.berhak
-             GROUP BY h.nik ORDER BY total DESC`, [periode]),
+             GROUP BY h.nik HAVING sum(h.insentif_akhir) > 0 ORDER BY total DESC`, [periode]),
     q<any>(`SELECT h.*, to_char(h.tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik, to_char(h.ral_tanggal, 'YYYY-MM-DD') AS ral_tanggal,
                    u.nama AS nama_karyawan, ${SQL_VALIDASI} AS validasi, v.alasan AS alasan_validasi, v.pada AS validasi_pada,
                    v.nominal AS nominal_validasi, COALESCE(p.nama, v.oleh) AS validasi_oleh

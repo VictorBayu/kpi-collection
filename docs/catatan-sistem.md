@@ -20,7 +20,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Corong LKH: dari kontrak yang ditugaskan sampai pembayaran setelah kunjungan, bulan berjalan. Konversi: kolom paling jingga adalah tahap yang bocor.
 - Sebaran collector: kotak = 50% collector di tengah, garis tebal = median, tiap titik = satu orang. Kotak tinggi berarti hasil tidak merata.
 - Kuadran: garis pembagi memisahkan empat kelompok tindakan; ukuran gelembung mengikuti Pengaturan Diagram.
-- **Rincian insentif:** insentif penyelesaian tampil sebagai estimasi dan tidak masuk Dibayarkan sampai periodenya berstatus Disetujui. Baris lama dari Excel tidak punya rincian reguler/reward/penalty; hilang sendiri setelah periode itu dihitung ulang dari API.
+- **Rincian insentif:** insentif penyelesaian tampil sebagai estimasi dan tidak masuk Dibayarkan sampai pengajuan PIC disetujui HO. Baris lama dari Excel tidak punya rincian reguler/reward/penalty; hilang sendiri setelah periode itu dihitung ulang dari API.
 
 ## Analitik — Prioritas Cabang
 
@@ -117,18 +117,19 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - **Tarif:** Lunas = persen × nilai pelunasan (Cash In), dibatasi maksimal. Tarik = nominal per unit.
 - **Pengaturan:** porsi RAL internal berlaku bila RAL terakhir eksternal (sementara 50%, menunggu management). Tambahan PD dari Collection Score, skema B & C, per kontrak. Faktor biaya mulai OVD 121 sesuai SE dan selalu untuk WO: insentif dikali persentase menurut total biaya selain mobilisasi (E.2d). Pelunasan khusus dikali rasio Cash In ÷ OSP (E.2j). Biaya pihak ketiga menggugurkan insentif (E.2k). Status kontrak pelunasan (E.2e).
 
-### Validasi dan persetujuan
+### Pengajuan dan persetujuan
 
-- Alur status periode: Estimasi → Diajukan → Disetujui → Dibayar.
-- **Estimasi:** tiap kontrak ditandai Valid atau Tolak (wajib alasan). Menolak kontrak menghitung ulang insentif, karena jumlah progresif PIC itu ikut berubah.
-- **Cek ulang:** muncul bila nominal atau penerima berubah setelah kontrak divalidasi. Kontrak itu harus divalidasi lagi.
-- **Diajukan:** hanya bisa setelah tutup bulan dan semua kontrak sudah diputuskan. Sejak saat ini angka terkunci.
-- **Disetujui:** harus oleh orang yang berbeda dari pengaju. Baru setelah ini nominalnya masuk Dibayarkan di Dashboard.
-- **Dibayar:** final, tidak bisa dikembalikan. Sebelum itu, periode bisa dikembalikan ke Estimasi dengan alasan. Semua perpindahan tercatat di Riwayat status.
+- Alur per PIC per periode: Estimasi → Diajukan (oleh PIC) → Disetujui (oleh Approval HO) → Dibayar (oleh Approval HO).
+- **PIC mengajukan** insentifnya sendiri dari Dasbor saya. Tombol Ajukan ke HO terbuka setelah data EOM periode itu diterbitkan di Rekon Data EOM dan admin menjalankan Hitung ulang sesudahnya. Pengingat muncul di Dasbor saya dan Progres harian.
+- Sejak diajukan, angka PIC itu terkunci. Hitung ulang tetap berjalan untuk PIC lain.
+- **Approval HO** memeriksa di menu Persetujuan Insentif. Kontrak yang bermasalah bisa ditolak satu per satu (wajib alasan); insentif PIC itu dihitung ulang karena jumlah progresifnya berubah. Menyetujui berarti semua kontrak yang tidak ditolak dianggap sah.
+- **Kembalikan** (wajib alasan) mengirim pengajuan ke PIC untuk diajukan lagi. Bisa dilakukan sampai sebelum Dibayar.
+- **Dibayar** final. Nominal masuk Dibayarkan di Dashboard sejak Disetujui.
+- Hak menyetujui mengikuti menu Persetujuan Insentif di Peran & Menu (role bawaan alur ini: Approval HO). Admin hanya bisa melihat, dan tidak ada yang bisa menyetujui insentifnya sendiri.
 
 ### Tampilan per PIC (Data KPI, KPI Harian, Dasbor saya, Tracing KPI)
 
-- Insentif penyelesaian: kontrak yang sudah Tarik atau Lunas atas nama PIC, lengkap dengan langkah hitung dan status validasinya.
+- Insentif penyelesaian: kontrak yang sudah Tarik atau Lunas atas nama PIC, lengkap dengan langkah hitung dan keputusan HO.
 - RAL aktif, belum ada realisasi: RAL terakhir kontrak itu berstatus Active atas nama PIC, tetapi kontraknya belum Tarik atau Lunas.
 
 ## Grading Cabang
@@ -312,7 +313,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Jumlah baris mentah tidak ditampilkan untuk periode lampau, karena data mentah hanya menyimpan tarikan terkini.
 - Jabatan yang menghandle beberapa produk bermekanisme pagu: skor seluruh produknya dijumlahkan dulu dan dinilai terhadap ambang minimal. Pembagi dan pagu tidak ikut dijumlahkan karena satu orang hanya punya satu pagu. Nominal jabatan lalu dibagi ke tiap produk sesuai porsi skornya. Di bawah ambang minimal, nominal dasar nol.
 - Tabel Parameter: kontrak mendapat nominal bila semua sumbu masuk band dan sel kombinasinya terisi; satu sumbu di luar band membuat nilainya 0 (“Tidak dapat”). Band dicocokkan dengan versi tabel periode berjalan.
-- **Insentif penyelesaian:** tiap kontrak ditelusuri dari realisasi, penerima di RAL, tarif, nominal awal, penyesuaian (pelunasan khusus, faktor biaya, PD, porsi), sampai status validasinya.
+- **Insentif penyelesaian:** tiap kontrak ditelusuri dari realisasi, penerima di RAL, tarif, nominal awal, penyesuaian (pelunasan khusus, faktor biaya, PD, porsi), sampai keputusan HO.
 
 ## Unggah Data Excel
 

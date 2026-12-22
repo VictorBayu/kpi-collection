@@ -1,114 +1,138 @@
 import { q } from "./db";
 import { HttpError } from "./auth";
-import { periodeBerjalan } from "./hitung-indikator";
-import { hitungPenyelesaian, pastikanBisaDihitung, SQL_VALIDASI } from "./penyelesaian-hitung";
+import { hitungPenyelesaian, pastikanBisaDihitung } from "./penyelesaian-hitung";
 
 /**
- * Validasi & persetujuan Insentif Penyelesaian.
+ * Pengajuan & persetujuan Insentif Penyelesaian, per PIC per periode.
  *
- *   estimasi ─ajukan→ diajukan ─setujui→ disetujui ─bayar→ dibayar
- *       ↑________kembalikan (wajib alasan)________|
+ *   estimasi ─PIC mengajukan→ diajukan ─HO menyetujui→ disetujui ─HO→ dibayar
+ *       ↑______________HO mengembalikan (wajib alasan)______|
  *
- * - Keputusan per kontrak hanya bisa diubah saat estimasi.
- * - Sejak diajukan, angka terkunci (hitungPenyelesaian menolak berjalan).
- * - Penyetuju harus orang yang berbeda dari pengaju.
- * - Dibayar bersifat final.
+ * - PIC hanya mengajukan miliknya sendiri, setelah data EOM periode itu terbit
+ *   dan insentifnya dihitung ulang dari data tersebut.
+ * - HO tidak bisa memutuskan insentif miliknya sendiri.
+ * - Total yang dilihat orang ikut dikirim; bila sudah bergeser, ditolak.
  */
-export type StatusPeriode = "estimasi" | "diajukan" | "disetujui" | "dibayar";
-const BOLEH: Record<StatusPeriode, StatusPeriode[]> = {
-  estimasi: ["diajukan"], diajukan: ["disetujui", "estimasi"], disetujui: ["dibayar", "estimasi"], dibayar: [],
-};
+export type StatusPengajuan = "estimasi" | "diajukan" | "disetujui" | "dibayar";
 
-export async function statusPeriode(periode: string): Promise<StatusPeriode> {
-  const [r] = await q<{ status: StatusPeriode }>(`SELECT status FROM penyelesaian_status WHERE periode = $1::date`, [periode]);
-  return r?.status ?? "estimasi";
+/** Kesiapan mengajukan untuk (h.periode, h.nik): dihitung setelah EOM terbit. */
+export const SQL_SIAP = `EXISTS (SELECT 1 FROM arsip_mentah_batch b WHERE b.periode = h.periode AND b.status = 'published'
+  AND b.diterbitkan_pada <= min(h.dihitung_pada))`;
+
+const log = (cte: string, aksi: string) => `INSERT INTO penyelesaian_pengajuan_log (periode, nik, aksi, alasan, total, oleh)
+  SELECT periode, nik, '${aksi}', $4::text, $3::numeric, $5::text FROM ${cte} RETURNING 1`;
+
+export async function ajukan(periode: string, nik: string, total: number) {
+  const [h] = await q<any>(
+    `SELECT COALESCE(sum(h.insentif_akhir) FILTER (WHERE h.berhak), 0) AS total, ${SQL_SIAP} AS siap,
+            (SELECT status FROM penyelesaian_pengajuan g WHERE g.periode = $1::date AND g.nik = $2) AS status
+       FROM penyelesaian_hasil h WHERE h.periode = $1::date AND h.nik = $2 GROUP BY h.periode, h.nik`, [periode, nik]);
+  if (!h || Number(h.total) <= 0) throw new HttpError(409, "Tidak ada insentif penyelesaian yang bisa diajukan.");
+  if (h.status && h.status !== "estimasi") throw new HttpError(409, "Insentif periode ini sudah diajukan.");
+  if (!h.siap) throw new HttpError(409, "Pengajuan dibuka setelah data akhir bulan diterbitkan dan insentif dihitung ulang.");
+  const r = await q(
+    `WITH u AS (
+       INSERT INTO penyelesaian_pengajuan (periode, nik, status, total_diajukan, diajukan_pada)
+       SELECT $1::date, $2::text, 'diajukan', $3::numeric, now()
+        WHERE (SELECT sum(insentif_akhir) FROM penyelesaian_hasil WHERE periode = $1::date AND nik = $2::text AND berhak) = $3::numeric
+       ON CONFLICT (periode, nik) DO UPDATE SET status = 'diajukan', total_diajukan = EXCLUDED.total_diajukan, diajukan_pada = now(), alasan_kembali = NULL
+        WHERE penyelesaian_pengajuan.status = 'estimasi'
+       RETURNING periode, nik)
+     ${log("u", "diajukan")}`, [periode, nik, total, null, nik]);
+  if (!r.length) throw new HttpError(409, "Nominalnya baru saja berubah. Muat ulang halaman, lalu periksa lagi.");
 }
 
-/** Status, siapa/kapan, jumlah per keadaan validasi, dan riwayat perpindahan. */
-export async function muatStatus(periode: string) {
-  const [[s], hitung, log] = await Promise.all([
-    q<any>(`SELECT s.*, COALESCE(a.nama, s.diajukan_oleh) AS diajukan_nama, COALESCE(b.nama, s.disetujui_oleh) AS disetujui_nama,
-                   COALESCE(c.nama, s.dibayar_oleh) AS dibayar_nama
-              FROM penyelesaian_status s
-              LEFT JOIN app_user a ON a.nik = s.diajukan_oleh LEFT JOIN app_user b ON b.nik = s.disetujui_oleh
-              LEFT JOIN app_user c ON c.nik = s.dibayar_oleh
-             WHERE s.periode = $1::date`, [periode]),
-    q<any>(`SELECT ${SQL_VALIDASI} AS k, count(*)::int AS n, COALESCE(sum(h.insentif_akhir), 0) AS total
-              FROM penyelesaian_hasil h LEFT JOIN penyelesaian_validasi v ON v.periode = h.periode AND v.agreement_no = h.agreement_no
-             WHERE h.periode = $1::date GROUP BY 1`, [periode]),
-    q<any>(`SELECT l.dari, l.ke, l.alasan, l.total, l.pada, COALESCE(u.nama, l.oleh) AS nama
-              FROM penyelesaian_status_log l LEFT JOIN app_user u ON u.nik = l.oleh
-             WHERE l.periode = $1::date ORDER BY l.pada DESC LIMIT 20`, [periode]),
-  ]);
-  const per = (k: string) => { const r = hitung.find((x: any) => x.k === k); return { n: r?.n ?? 0, total: Number(r?.total ?? 0) }; };
-  return {
-    status: (s?.status ?? "estimasi") as StatusPeriode, rinci: s ?? null, log,
-    berjalan: periode >= periodeBerjalan(),
-    jumlah: { menunggu: per("menunggu"), cek_ulang: per("cek_ulang"), valid: per("valid"), ditolak: per("ditolak") },
-  };
+function bukanSendiri(nik: string, oleh: string) {
+  if (nik === oleh) throw new HttpError(403, "Tidak bisa memutuskan insentif milik sendiri.");
+}
+
+/** Menyetujui satu PIC: semua kontrak yang tidak ditolak dicatat valid. */
+export async function setujui(periode: string, nik: string, total: number, oleh: string) {
+  bukanSendiri(nik, oleh);
+  if (!(total > 0)) throw new HttpError(409, "Semua kontrak ditolak. Kembalikan pengajuan ini.");
+  const r = await q(
+    `WITH u AS (
+       UPDATE penyelesaian_pengajuan SET status = 'disetujui', total_disetujui = $3::numeric, disetujui_oleh = $5::text, disetujui_pada = now()
+        WHERE periode = $1::date AND nik = $2::text AND status = 'diajukan'
+          AND (SELECT sum(insentif_akhir) FROM penyelesaian_hasil WHERE periode = $1::date AND nik = $2::text AND berhak) = $3::numeric
+       RETURNING periode, nik),
+     v AS (
+       INSERT INTO penyelesaian_validasi (periode, agreement_no, keputusan, nik, nominal, oleh)
+       SELECT h.periode, h.agreement_no, 'valid', h.nik, h.insentif_akhir, $5::text
+         FROM penyelesaian_hasil h JOIN u ON u.periode = h.periode AND u.nik = h.nik
+        WHERE h.berhak AND h.insentif_akhir > 0
+       ON CONFLICT (periode, agreement_no) DO UPDATE SET keputusan = 'valid', alasan = NULL, nik = EXCLUDED.nik, nominal = EXCLUDED.nominal, oleh = EXCLUDED.oleh, pada = now())
+     ${log("u", "disetujui")}`, [periode, nik, total, null, oleh]);
+  if (!r.length) throw new HttpError(409, "Status atau nominalnya baru saja berubah. Muat ulang halaman.");
+}
+
+export async function bayar(periode: string, nik: string, total: number, oleh: string) {
+  bukanSendiri(nik, oleh);
+  const r = await q(
+    `WITH u AS (UPDATE penyelesaian_pengajuan SET status = 'dibayar', dibayar_oleh = $5::text, dibayar_pada = now()
+                 WHERE periode = $1::date AND nik = $2::text AND status = 'disetujui' AND total_disetujui = $3::numeric RETURNING periode, nik)
+     ${log("u", "dibayar")}`, [periode, nik, total, null, oleh]);
+  if (!r.length) throw new HttpError(409, "Statusnya baru saja berubah. Muat ulang halaman.");
+}
+
+/** Kembali ke estimasi; keputusan valid dicabut, penolakan kontrak tetap. */
+export async function kembalikan(periode: string, nik: string, alasan: string | null, oleh: string) {
+  bukanSendiri(nik, oleh);
+  if (!alasan) throw new HttpError(400, "Alasan pengembalian wajib diisi.");
+  const r = await q(
+    `WITH u AS (UPDATE penyelesaian_pengajuan SET status = 'estimasi', alasan_kembali = $4::text, total_disetujui = NULL, disetujui_oleh = NULL, disetujui_pada = NULL
+                 WHERE periode = $1::date AND nik = $2::text AND status IN ('diajukan', 'disetujui') RETURNING periode, nik),
+     d AS (DELETE FROM penyelesaian_validasi v USING u WHERE v.periode = u.periode AND v.nik = u.nik AND v.keputusan = 'valid')
+     ${log("u", "dikembalikan")}`, [periode, nik, null, alasan, oleh]);
+  if (!r.length) throw new HttpError(409, "Statusnya baru saja berubah. Muat ulang halaman.");
 }
 
 /**
- * Menyimpan keputusan. Nominal yang dilihat pemeriksa ikut dikirim: kontrak
- * yang angkanya sudah bergeser sejak layar dibuka tidak ikut divalidasi.
+ * Menolak (atau membatalkan penolakan) satu kontrak dalam pengajuan. Jumlah
+ * progresif PIC ikut berubah, jadi insentifnya dihitung ulang.
  */
-export async function putuskan(periode: string, keputusan: "valid" | "tolak" | "batal", kontrak: { agreement_no: string; nominal: number }[], alasan: string | null, nik: string) {
-  if (await statusPeriode(periode) !== "estimasi") throw new HttpError(409, "Periode ini sudah diajukan. Kembalikan ke Estimasi untuk mengubah validasi.");
-  if (!kontrak.length) throw new HttpError(400, "Pilih kontraknya dulu.");
-  if (keputusan === "tolak" && !alasan) throw new HttpError(400, "Alasan penolakan wajib diisi.");
-  const ag = kontrak.map((k) => String(k.agreement_no));
-  const adaTolakan = (await q<any>(`SELECT 1 FROM penyelesaian_validasi WHERE periode = $1::date AND keputusan = 'tolak' AND agreement_no = ANY($2::text[]) LIMIT 1`, [periode, ag])).length > 0;
-
-  // Penolakan mengubah jumlah progresif, jadi tarif kontrak lain ikut dihitung
-  // lagi. Diperiksa sebelum menyimpan supaya tidak tersimpan setengah jalan.
-  const perluHitung = keputusan === "tolak" || adaTolakan;
-  if (perluHitung) await pastikanBisaDihitung(periode);
-  let diubah = 0;
-  if (keputusan === "batal") {
-    diubah = (await q<any>(`DELETE FROM penyelesaian_validasi WHERE periode = $1::date AND agreement_no = ANY($2::text[]) RETURNING 1`, [periode, ag])).length;
-  } else {
-    diubah = (await q<any>(
-      `INSERT INTO penyelesaian_validasi (periode, agreement_no, keputusan, alasan, nik, nominal, oleh)
-       SELECT h.periode, h.agreement_no, $2, $3, h.nik, h.insentif_akhir, $4
-         FROM penyelesaian_hasil h JOIN jsonb_to_recordset($5::jsonb) AS x(agreement_no text, nominal numeric)
-              ON x.agreement_no = h.agreement_no AND x.nominal = h.insentif_akhir
-        WHERE h.periode = $1::date AND h.berhak AND h.insentif_akhir > 0
-       ON CONFLICT (periode, agreement_no) DO UPDATE SET keputusan = EXCLUDED.keputusan, alasan = EXCLUDED.alasan,
-         nik = EXCLUDED.nik, nominal = EXCLUDED.nominal, oleh = EXCLUDED.oleh, pada = now()
-       RETURNING 1`, [periode, keputusan, alasan, nik, JSON.stringify(kontrak)])).length;
-  }
-  let dihitung = false;
-  if (diubah && perluHitung) { await hitungPenyelesaian(periode); dihitung = true; }
-  return { diubah, dilewati: kontrak.length - diubah, dihitung };
+export async function putuskanKontrak(periode: string, nik: string, agreement: string, tolak: boolean, alasan: string | null, oleh: string) {
+  bukanSendiri(nik, oleh);
+  if (tolak && !alasan) throw new HttpError(400, "Alasan penolakan wajib diisi.");
+  await pastikanBisaDihitung(periode);
+  const syarat = `EXISTS (SELECT 1 FROM penyelesaian_pengajuan g WHERE g.periode = $1::date AND g.nik = $2::text AND g.status = 'diajukan')`;
+  const r = tolak
+    ? await q(`INSERT INTO penyelesaian_validasi (periode, agreement_no, keputusan, alasan, nik, nominal, oleh)
+               SELECT h.periode, h.agreement_no, 'tolak', $4::text, h.nik, h.insentif_akhir, $5::text FROM penyelesaian_hasil h
+                WHERE h.periode = $1::date AND h.nik = $2::text AND h.agreement_no = $3::text AND h.berhak AND h.insentif_akhir > 0 AND ${syarat}
+               ON CONFLICT (periode, agreement_no) DO UPDATE SET keputusan = 'tolak', alasan = EXCLUDED.alasan, nik = EXCLUDED.nik, nominal = EXCLUDED.nominal, oleh = EXCLUDED.oleh, pada = now()
+               RETURNING 1`, [periode, nik, agreement, alasan, oleh])
+    : await q(`DELETE FROM penyelesaian_validasi WHERE periode = $1::date AND nik = $2::text AND agreement_no = $3::text AND keputusan = 'tolak' AND ${syarat} RETURNING 1`, [periode, nik, agreement]);
+  if (!r.length) throw new HttpError(409, "Kontrak atau statusnya baru saja berubah. Muat ulang halaman.");
+  await q(`INSERT INTO penyelesaian_pengajuan_log (periode, nik, aksi, alasan, oleh) VALUES ($1::date, $2, $3, $4, $5)`,
+    [periode, nik, `${tolak ? "tolak" : "batal tolak"} kontrak ${agreement}`, alasan, oleh]);
+  await hitungPenyelesaian(periode, nik);
 }
 
-/** Memindahkan status periode; pindah hanya bila status awalnya masih sama. */
-export async function pindahStatus(periode: string, ke: StatusPeriode, alasan: string | null, nik: string) {
-  const kini = await muatStatus(periode);
-  const dari = kini.status;
-  if (!BOLEH[dari]?.includes(ke)) throw new HttpError(409, `Status ${dari} tidak bisa diubah menjadi ${ke}.`);
-  if (ke === "diajukan") {
-    if (kini.berjalan) throw new HttpError(409, "Periode masih berjalan. Ajukan setelah tutup bulan supaya angkanya final.");
-    const sisa = kini.jumlah.menunggu.n + kini.jumlah.cek_ulang.n;
-    if (sisa) throw new HttpError(409, `Masih ada ${sisa} kontrak yang belum divalidasi.`);
-    if (!kini.jumlah.valid.n) throw new HttpError(409, "Belum ada kontrak yang valid untuk diajukan.");
-  }
-  if (ke === "disetujui" && kini.rinci?.diajukan_oleh === nik) throw new HttpError(403, "Penyetuju harus orang yang berbeda dari pengaju.");
-  if (ke === "estimasi" && !alasan) throw new HttpError(400, "Alasan pengembalian wajib diisi.");
-
-  const { n, total } = kini.jumlah.valid;
-  const isi: Record<StatusPeriode, string> = {
-    diajukan: "diajukan_oleh = $3::text, diajukan_pada = now()",
-    disetujui: "disetujui_oleh = $3::text, disetujui_pada = now()",
-    dibayar: "dibayar_oleh = $3::text, dibayar_pada = now()",
-    estimasi: "diajukan_oleh = NULL, diajukan_pada = NULL, disetujui_oleh = NULL, disetujui_pada = NULL",
-  };
-  await q(`INSERT INTO penyelesaian_status (periode) VALUES ($1::date) ON CONFLICT DO NOTHING`, [periode]);
-  // Satu pernyataan: log hanya tertulis bila perpindahannya benar-benar terjadi.
-  const r = await q<any>(
-    `WITH u AS (UPDATE penyelesaian_status SET status = $2::text, ${isi[ke]}, total = $4::numeric, kontrak = $5::int
-                 WHERE periode = $1::date AND status = $6::text RETURNING 1)
-     INSERT INTO penyelesaian_status_log (periode, dari, ke, alasan, total, oleh)
-     SELECT $1::date, $6::text, $2::text, $7::text, $4::numeric, $3::text FROM u RETURNING 1`, [periode, ke, nik, total, n, dari, alasan]);
-  if (!r.length) throw new HttpError(409, "Status baru saja diubah orang lain. Muat ulang halaman.");
+/** Daftar PIC satu periode untuk layar persetujuan. */
+export async function daftarPengajuan(periode: string) {
+  return q<any>(
+    `SELECT h.nik, COALESCE(MAX(u.nama), h.nik) AS nama, MAX(u.jabatan) AS jabatan, MAX(u.cabang) AS cabang, MAX(u.area) AS area,
+            count(*) FILTER (WHERE h.berhak AND h.insentif_akhir > 0)::int AS kontrak,
+            COALESCE(sum(h.insentif_akhir) FILTER (WHERE h.berhak), 0) AS total,
+            COALESCE(MAX(g.status), 'estimasi') AS status, MAX(g.total_diajukan) AS total_diajukan, MAX(g.diajukan_pada) AS diajukan_pada,
+            MAX(COALESCE(p.nama, g.disetujui_oleh)) AS disetujui_nama, MAX(g.disetujui_pada) AS disetujui_pada, MAX(g.dibayar_pada) AS dibayar_pada, MAX(g.alasan_kembali) AS alasan_kembali
+       FROM penyelesaian_hasil h
+       LEFT JOIN app_user u ON u.nik = h.nik
+       LEFT JOIN penyelesaian_pengajuan g ON g.periode = h.periode AND g.nik = h.nik
+       LEFT JOIN app_user p ON p.nik = g.disetujui_oleh
+      WHERE h.periode = $1::date AND h.nik IS NOT NULL
+      GROUP BY h.nik
+     HAVING COALESCE(sum(h.insentif_akhir), 0) > 0 OR COALESCE(MAX(g.status), 'estimasi') <> 'estimasi'
+      ORDER BY MAX(g.diajukan_pada) NULLS LAST, total DESC`, [periode]);
 }
+
+export const riwayatPengajuan = (periode: string, nik: string) => q<any>(
+  `SELECT l.aksi, l.alasan, l.total, l.pada, COALESCE(u.nama, l.oleh) AS nama FROM penyelesaian_pengajuan_log l
+     LEFT JOIN app_user u ON u.nik = l.oleh WHERE l.periode = $1::date AND l.nik = $2 ORDER BY l.pada DESC LIMIT 50`, [periode, nik]);
+
+/** Periode milik PIC yang sudah siap tetapi belum diajukan. */
+export const siapDiajukan = (nik: string) => q<{ periode: string; total: string }>(
+  `SELECT h.periode, sum(h.insentif_akhir) FILTER (WHERE h.berhak) AS total FROM penyelesaian_hasil h
+    WHERE h.nik = $1 AND NOT EXISTS (SELECT 1 FROM penyelesaian_pengajuan g WHERE g.periode = h.periode AND g.nik = h.nik AND g.status <> 'estimasi')
+    GROUP BY h.periode, h.nik HAVING sum(h.insentif_akhir) FILTER (WHERE h.berhak) > 0 AND ${SQL_SIAP} ORDER BY h.periode`, [nik]);

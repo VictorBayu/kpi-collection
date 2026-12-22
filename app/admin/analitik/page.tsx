@@ -90,6 +90,7 @@ export default async function Page({
   const prioritas = cabangSemua.filter((c) => !c.tipis).slice(0, 5);
   const jumlahAreaCakupan = new Set(cabangSemua.map((c) => c.area)).size;
 
+  const sisaEstimasi = Math.max(0, rincian.penyelesaian - rincian.penyelesaianDisetujui);
   return (
     <AppShell>
       <main className="shell">
@@ -146,15 +147,14 @@ export default async function Page({
           </div>
           <div className="an-rincian">
             {/* Penyelesaian (Tarik & Lunas) hanya informasi selama masih estimasi;
-                baru dijumlahkan ke Dibayarkan setelah periodenya disetujui. */}
+                baru dijumlahkan ke Dibayarkan setelah pengajuan PIC disetujui HO. */}
             <div className="an-pos an-pos-gabung">
               <span><Ikon nama="wallet" ukuran={15} />Insentif</span>
-              <b className="num">{rp(rincian.dasar + (rincian.penyelesaianDisetujui ?? 0))}</b>
+              <b className="num">{rp(rincian.dasar + rincian.penyelesaianDisetujui)}</b>
               <ul className="an-turunan">
                 <li><span>Reguler</span><b className="num">{rp(rincian.dasar)}</b></li>
-                {rincian.penyelesaianDisetujui !== null
-                  ? <li><span>Penyelesaian</span><b className="num">{rp(rincian.penyelesaianDisetujui)}</b></li>
-                  : <li className="estimasi"><span>Penyelesaian <em>estimasi</em></span><b className="num">{rp(rincian.penyelesaian)}</b></li>}
+                {rincian.penyelesaianDisetujui > 0 && <li><span>Penyelesaian</span><b className="num">{rp(rincian.penyelesaianDisetujui)}</b></li>}
+                {sisaEstimasi > 0 && <li className="estimasi"><span>Penyelesaian <em>estimasi</em></span><b className="num">{rp(sisaEstimasi)}</b></li>}
               </ul>
             </div>
             <span className="an-tanda" aria-hidden>+</span>
@@ -172,8 +172,8 @@ export default async function Page({
             <span className="an-tanda" aria-hidden>=</span>
             <div className="an-pos total">
               <span><Ikon nama="checkCircle" ukuran={15} />Dibayarkan</span>
-              <b className="num">{rp(rincian.total + (rincian.penyelesaianDisetujui ?? 0))}</b>
-              <small>{(rincian.penyelesaianDisetujui !== null ? rincian.penerimaGabung : rincian.penerima).toLocaleString("id-ID")} penerima · net{rincian.penyelesaianDisetujui === null && rincian.penyelesaian > 0 ? " · belum termasuk penyelesaian" : ""}</small>
+              <b className="num">{rp(rincian.total + rincian.penyelesaianDisetujui)}</b>
+              <small>{rincian.penerimaGabung.toLocaleString("id-ID")} penerima · net{sisaEstimasi > 0 ? " · belum termasuk estimasi penyelesaian" : ""}</small>
             </div>
           </div>
           {rincian.tanpaRincian > 0 && (

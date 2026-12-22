@@ -7,6 +7,8 @@ import RincianIndikator from "./RincianIndikator";
 import TabelInsentif from "./TabelInsentif";
 import DasborUnit from "./DasborUnit";
 import PenyelesaianPic from "@/components/PenyelesaianPic";
+import AjukanPenyelesaian from "@/components/AjukanPenyelesaian";
+import SiapDiajukan from "@/components/SiapDiajukan";
 import { penyelesaianPic } from "@/lib/penyelesaian-pic";
 import JudulHalaman from "@/components/JudulHalaman";
 import PilihPeriode from "@/components/PilihPeriode";
@@ -54,6 +56,7 @@ export default async function Dashboard({
           aksi={<PilihPeriode daftar={daftarPeriode.map((p) => toISODate(p.periode))} aktif={periode} />}
         />
 
+        <Suspense fallback={null}><SiapDiajukan nik={s.nik} kecuali={periode} /></Suspense>
         <Suspense fallback={<RangkaDasbor />}>
           <IsiDasbor nik={s.nik} periode={periode} peran={s.peran} />
         </Suspense>
@@ -113,7 +116,7 @@ async function IsiDasbor({
     }
   }
 
-  const kartuPenyelesaian = penyelesaian && <div className="ps-tumpuk mt"><PenyelesaianPic data={penyelesaian} /></div>;
+  const kartuPenyelesaian = penyelesaian && <div className="ps-tumpuk mt"><PenyelesaianPic data={penyelesaian} aksi={<AjukanPenyelesaian data={penyelesaian} />} /></div>;
   if (!ind.length) return <><KosongPeriode periode={periode} />{kartuPenyelesaian}</>;
 
   const lv = tingkat(ring.skor, 3, 4, 5);

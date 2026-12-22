@@ -8,6 +8,8 @@ import { statusHarian, progresNik, ringkasHarian, timHarian, periodeHarian } fro
 import { efekNik } from "@/lib/efek";
 import { rp, angka } from "@/lib/format";
 import PenyelesaianPic from "@/components/PenyelesaianPic";
+import AjukanPenyelesaian from "@/components/AjukanPenyelesaian";
+import SiapDiajukan from "@/components/SiapDiajukan";
 import { penyelesaianPic } from "@/lib/penyelesaian-pic";
 import JudulHalaman from "@/components/JudulHalaman";
 
@@ -45,11 +47,12 @@ export default async function HarianSaya() {
           judul="Progres Harian"
         />
 
+        <SiapDiajukan nik={s.nik} kecuali={periodeHarian()} />
         <StatusHarianBar s={status} />
         <div className="mt" />
 
         {punyaSendiri && <RincianHarian ringkas={ringkas} baris={baris} efek={efek} />}
-        {penyelesaian && <div className="ps-tumpuk mb"><PenyelesaianPic data={penyelesaian} /></div>}
+        {penyelesaian && <div className="ps-tumpuk mb"><PenyelesaianPic data={penyelesaian} aksi={<AjukanPenyelesaian data={penyelesaian} />} /></div>}
 
         {tim.length > 0 && (
           <section className="card mb">
