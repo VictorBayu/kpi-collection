@@ -8,7 +8,6 @@
  */
 import { q } from "./db";
 import { toISODate } from "./format";
-import { insentifBtc, type BarisProgresif } from "./insentif-btc";
 
 export type Kategori = "OTONG" | "HUNTER" | "CHAMPION";
 
@@ -459,18 +458,17 @@ export type PerformaPic = {
   review: BarisReview | null; bulan: string[];
   otong: BarisOtong | null; champion: BarisChampion[];
   hm: { tgl: string | null; baris: BarisHM[] };
-  progresif: BarisProgresif | null; regularity: BarisRegularity | null; adaLkh: boolean;
+  regularity: BarisRegularity | null; adaLkh: boolean;
 };
 
 /**
  * Semua bagian Performance Review untuk satu PIC, dipakai di halaman rincian
- * Data KPI dan KPI Harian. Insentif BTC dan Regularity hanya untuk periode
- * berjalan (bergantung tarikan API & LKH bulan ini).
+ * Data KPI dan KPI Harian. Regularity hanya untuk periode berjalan
+ * (bergantung LKH bulan ini).
  */
 export async function performaPic(nik: string, periode: string, berjalan: boolean): Promise<PerformaPic> {
-  const [review, champion, otong, hm, prog, reg] = await Promise.all([
+  const [review, champion, otong, hm, reg] = await Promise.all([
     performanceReview(periode), collectionChampion(periode), otongToChampion(periode), halfMonth(periode),
-    berjalan ? insentifBtc(nik) : Promise.resolve(null),
     berjalan ? regularity(periode) : Promise.resolve(null),
   ]);
   return {
@@ -479,7 +477,6 @@ export async function performaPic(nik: string, periode: string, berjalan: boolea
     otong: otong.find((o) => o.nik === nik) ?? null,
     champion: champion.filter((c) => c.nik === nik),
     hm: { tgl: hm.tgl, baris: hm.baris.filter((b) => b.nik === nik) },
-    progresif: prog?.[0] ?? null,
     regularity: reg?.baris.find((b) => b.nik === nik) ?? null,
     adaLkh: reg?.adaLkh ?? false,
   };

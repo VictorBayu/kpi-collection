@@ -7,6 +7,8 @@ import RincianIndikator from "./RincianIndikator";
 import TabelInsentif from "./TabelInsentif";
 import DasborUnit from "./DasborUnit";
 import PenyelesaianPic from "@/components/PenyelesaianPic";
+import BtcPic from "@/components/BtcPic";
+import { btcPic } from "@/lib/insentif-btc";
 import SiapDiajukan from "@/components/SiapDiajukan";
 import { penyelesaianPic } from "@/lib/penyelesaian-pic";
 import JudulHalaman from "@/components/JudulHalaman";
@@ -68,12 +70,13 @@ export default async function Dashboard({
 async function IsiDasbor({
   nik, periode, peran,
 }: { nik: string; periode: string; peran: string }) {
-  const [ind, ins, ring, tren, penyelesaian] = await Promise.all([
+  const [ind, ins, ring, tren, penyelesaian, btc] = await Promise.all([
     indikatorKaryawan(nik, periode),
     insentifKaryawan(nik, periode),
     ringkasan(nik, periode),
     trenKpi(nik),
     penyelesaianPic(nik, periode),
+    btcPic(nik, periode),
   ]);
 
   /**
@@ -115,7 +118,7 @@ async function IsiDasbor({
     }
   }
 
-  const kartuPenyelesaian = penyelesaian && <div className="ps-tumpuk mt"><PenyelesaianPic data={penyelesaian} ajukan /></div>;
+  const kartuPenyelesaian = (penyelesaian || btc) && <div className="ps-tumpuk mt"><BtcPic data={btc} /><PenyelesaianPic data={penyelesaian} ajukan /></div>;
   if (!ind.length) return <><KosongPeriode periode={periode} />{kartuPenyelesaian}</>;
 
   const lv = tingkat(ring.skor, 3, 4, 5);

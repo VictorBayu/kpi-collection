@@ -271,11 +271,13 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 
 ## Performance Review & Regularity
 
-- **Insentif BTC (SE Rev 26 skema A):** kontrak yang bucket awal bulannya 1-30 ke atas. Total = dasar + progresif. Angkanya proyeksi dari tarikan API terakhir, hanya untuk periode berjalan, dan belum masuk Dibayarkan.
+- **Insentif BTC (SE Rev 26 skema A):** semua kontrak dengan overdue saldo awal 1–210 hari (E.1a). Total = dasar + progresif. Angkanya proyeksi dari tarikan API terakhir, hanya untuk periode berjalan, dan belum masuk Dibayarkan.
 - Dasar per kontrak ditentukan PD (Collection Score di bawah atau mulai 60%), Outstanding Principal, dan angsuran yang dibayar. Bayar 1 dan 1,5 = nominal tetap; bayar 2 ke atas = nominal × jumlah angsuran penuh. Berlaku untuk BTC maupun Partial (membayar minimal 1 angsuran tetapi OD Movement-nya bukan BTC).
 - Angsuran yang dibayar = kenaikan angsuran ke- sejak awal bulan, ditambah 0,5 bila prepaid minimal setengah angsuran. Kontrak Lunas, Lunas Pokok, dan Tarik dihitung di Insentif Penyelesaian.
 - Progresif hanya kontrak BTC R2, per bucket: +15.000 atau +25.000 untuk semua kontrak BTC di bucket yang ambangnya tercapai (1-30: 30/40, 31-60: 5/8, 61-90: 2/4, 91+: 2/4).
-- Penerimanya staf PIC di LOC (nik_staff). Syarat input LKH belum diterapkan.
+- Tampil di tab Insentif BTC (Performance Review), kartu Insentif BTC di Data KPI, KPI Harian, Progres Harian, dan Dasbor saya, serta sebagai estimasi di Rincian insentif Dashboard Analitik.
+- Penerimanya staf PIC di LOC (nik_staff).
+- **Syarat LKH (E.1c):** PIC handling harus menginput LKH kontrak itu pada tanggal bayar sampai H+2. Tanggal bayar = Tanggal Value pertama atau terakhir bulan ini; tanggal input = tanggal upload LKH. Yang belum input tetapi batasnya belum lewat berstatus menunggu; yang lewat H+2 tidak dibayar. Keduanya tidak menambah jumlah kontrak progresif. LKH dari PIC lain tidak dihitung.
 - OTONG = KPI < 3, HUNTER = 3–3,99, CHAMPION = ≥ 4. “Bulan ke” menghitung bulan berturut-turut di kategori yang sama.
 - TT (Tagihan Turun) = kontrak bucket awal bulan Current. SA = bucket 1-30 dan 31-60.
 - TT Visit: % kontrak Current yang sudah dikunjungi (aktivitas bertipe Visit), target 90%. TT Interaksi: % yang sudah bertemu debitur, pasangan, atau keluarga, target 75%.

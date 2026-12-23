@@ -5935,14 +5935,14 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .pp-kepala{display:flex;align-items:center;gap:12px;min-height:44px;margin-top:12px;padding:0 20px;border-bottom:1px solid var(--line);font-size:13px;color:var(--ink-soft)}
 .pp-kepala label{display:inline-flex;align-items:center;gap:12px;min-height:44px;font-weight:600;color:var(--ink);cursor:pointer}
 .pp-kepala .pa-status{margin-left:auto}
-.pp-baris{display:grid;grid-template-columns:auto minmax(0,1fr)}
-.pp-baris+.pp-baris{border-top:1px solid var(--line-soft)}
+.pp .pp-baris{display:grid;grid-template-columns:auto minmax(0,1fr)}
+.pp .pp-baris+.pp-baris{border-top:1px solid var(--line-soft)}
 .pp-centang{display:flex;justify-content:center;width:52px;padding:18px 0 0 8px;cursor:pointer}
 .pp-centang input,.pp-kepala input{width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
-.pp-baris .ps-kontrak summary{padding-left:4px}
-.pp-baris .ps-langkah{padding-left:30px}
-.pp-baris.lepas .ps-kontrak summary{opacity:.75}
-.pp-baris.polos{grid-template-columns:minmax(0,1fr)}.pp-baris.polos .ps-kontrak summary{padding-left:20px}.pp-baris.polos .ps-langkah{padding-left:46px}
+.pp .pp-baris .ps-kontrak summary{padding-left:4px}
+.pp .pp-baris .ps-langkah{padding-left:30px}
+.pp .pp-baris.lepas .ps-kontrak summary{opacity:.75}
+.pp .pp-baris.polos{grid-template-columns:minmax(0,1fr)}.pp .pp-baris.polos .ps-kontrak summary{padding-left:20px}.pp .pp-baris.polos .ps-langkah{padding-left:46px}
 .pp-kurang{display:flex;justify-content:space-between;gap:12px;padding:14px 20px;border-top:1px solid var(--line-soft);font-size:13px;color:var(--ink-soft)}
 .pp-kurang b{color:var(--ink)}
 .pp-kaki{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 16px;padding:12px 20px;border-top:1px solid var(--line);border-radius:0 0 16px 16px;background:#fff;font-size:13px;color:var(--ink-soft)}
@@ -6136,3 +6136,63 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .pk-daftar fieldset{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0;padding:0;border:0}
 .pv-dialog .pk-daftar fieldset label{flex-direction:row;align-items:center;gap:6px;min-height:28px;color:var(--ink)}
 .pk-daftar input[type=text]{width:100%;min-height:36px;border:1px solid var(--line-strong);border-radius:10px;padding:6px 12px;font:inherit;font-size:14px}
+
+/* KPI Harian: tabel indikator dan band nilainya. Satu penekanan warna saja, pada Nilai KPI. */
+.hr-grup.rh-rapi{border-left-width:1px;border-left-color:var(--line)}
+.rh-rapi .hr-tabel-rinci th{background:#F8FAFC;color:var(--ink-soft);font-family:inherit;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;border-bottom:1px solid var(--line);white-space:nowrap}
+.rh-rapi .hr-tabel-rinci td{padding:14px}
+.rh-rapi .hr-tabel-rinci th:first-child,.rh-rapi .hr-tabel-rinci td:first-child{padding-left:20px}
+.rh-rapi .bisa-buka{cursor:pointer}
+.rh-rapi .bisa-buka:hover > td{background:#F8FAFC}
+.rh-rapi .dk-nilai,.rh-rapi .rh-col-target b{font-size:14px;font-weight:600;color:var(--ink);font-family:inherit}
+.rh-rapi .rh-col-target{width:170px;white-space:nowrap}
+.rh-nilai{font-size:16px;font-weight:700;color:var(--ink)}
+.rh-nilai.bahaya{color:var(--bad)}.rh-nilai.baik{color:var(--good-ink)}
+.rh-sub{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--ink-soft);white-space:nowrap}
+.rh-bobot{display:block;font-size:12px;line-height:1.6;color:var(--ink-soft);white-space:nowrap}
+.rh-bobot b{font-weight:600;color:var(--ink)}
+.rh-rapi .hr-tabel-rinci .rh-panah{width:56px;padding:0 16px 0 0;text-align:right}
+.rh-panah button{display:inline-grid;place-items:center;width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--ink-soft);cursor:pointer}
+.rh-panah button:hover{background:var(--line-soft)}
+.rh-panah button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rh-panah svg{transition:transform .15s}
+.rh-panah button[aria-expanded=true] svg{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){.rh-panah svg{transition:none}}
+.rh-rapi .rh-banded > td{background:#F8FAFC}
+.rh-rapi .rh-pita{max-width:600px;padding:12px 20px 18px}
+.rh-rapi .rh-band{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
+.rh-rapi .rh-band th,.rh-rapi .rh-band td{padding:8px 14px!important;text-align:left;border-bottom:1px solid var(--line-soft)}
+.rh-rapi .rh-band th{font-size:12px;font-weight:600;color:var(--ink-soft);background:#fff;text-transform:none;letter-spacing:0}
+.rh-rapi .rh-band .r{text-align:right}
+.rh-rapi .rh-band tr:last-child td{border-bottom:0}
+.rh-rapi .rh-band .kini td{background:var(--accent-soft);font-weight:600;color:var(--ink)}
+.rh-posisi{display:inline-block;margin-left:10px;padding:1px 8px;border-radius:999px;background:#fff;color:var(--accent);font-size:12px;font-weight:600;white-space:nowrap}
+/* Insentif BTC per PIC */
+.bt-bucket{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0;padding:16px 20px;list-style:none}
+.bt-bucket li{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:var(--ink-soft)}
+.bt-bucket b{font-size:16px;font-weight:600;color:var(--ink)}
+.bt-bucket b small{font-size:12px;font-weight:400;color:var(--ink-soft)}
+.bt-scroll{margin:0 -20px}
+@media (max-width:760px){.bt-bucket{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bt-bucket li>small{font-size:12px;line-height:1.5}
+.rh-rapi .tabel-scroll{position:relative}
+.rh-rapi .rh-band{min-width:0}
+/* Ponsel: tiap indikator menjadi satu blok berlabel, bukan tabel yang digeser. */
+@media (max-width:620px){
+  .rh-rapi .hr-tabel-rinci,.rh-rapi .hr-tabel-rinci>tbody{display:block;min-width:0}
+  .rh-rapi .hr-tabel-rinci>thead{display:none}
+  .rh-rapi .hr-tabel-rinci>tbody>tr{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;padding:16px 20px;border-bottom:1px solid var(--line)}
+  .rh-rapi .hr-tabel-rinci>tbody>tr:last-child{border-bottom:0}
+  .rh-rapi .hr-tabel-rinci>tbody>tr>td{display:block!important;width:auto;padding:0!important;border:0;text-align:left}
+  .rh-rapi .hr-tabel-rinci>tbody>tr>td:first-child{grid-column:1/-1;padding-right:44px!important}
+  .rh-rapi .hr-tabel-rinci>tbody>tr>td[data-l]::before{content:attr(data-l);display:block;margin-bottom:2px;font-family:inherit;font-size:12px;font-weight:400;color:var(--ink-soft)}
+  .rh-rapi .hr-tabel-rinci>tbody>tr>td.rh-panah{position:absolute;top:10px;right:12px}
+  .rh-panah button{width:44px;height:44px}
+  .rh-rapi .hr-tabel-rinci>tbody>tr.rh-banded{display:block;padding:0;background:#F8FAFC}
+  .rh-rapi .hr-tabel-rinci>tbody>tr.rh-banded>td{padding:0!important}
+  .rh-rapi .rh-pita{max-width:none}
+  .rh-posisi{display:block;width:max-content;margin:4px 0 0}
+}
+.rk-kiri>.hr-grup.rh-rapi{margin-bottom:0}
+.rh-saldo{color:var(--ink-soft)}
+.ps-kartu .bt-kabar{margin-top:0;margin-bottom:16px}

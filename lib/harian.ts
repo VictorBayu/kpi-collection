@@ -158,8 +158,7 @@ export async function karyawanHarian(cabang: string) {
  * kalau dicampur dalam satu tabel membuat pembacanya salah menyimpulkan
  * indikator mana yang perlu dikejar.
  */
-export async function progresNik(nik: string) {
-  const periode = periodeHarian();
+export async function progresNik(nik: string, periode = periodeHarian()) {
   const rows = await q<any>(
     `SELECT k.indikator, k.indikator_id, k.jabatan, k.produk, k.satuan,
             k.pencapaian, k.skor_kpi,
@@ -248,6 +247,7 @@ export async function progresNik(nik: string) {
   };
 
   return rows.map((r) => ({
+    indikatorId: r.indikator_id as string | null,
     indikator: r.indikator as string,
     produk: r.produk as string | null,
     satuan: r.satuan as string | null,

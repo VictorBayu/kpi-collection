@@ -11,8 +11,12 @@ import KartuEfek from "@/components/KartuEfek";
 import PerformaPic from "@/components/PerformaPic";
 import { performaPic } from "@/lib/performance";
 import PenyelesaianPic from "@/components/PenyelesaianPic";
+import BtcPic from "@/components/BtcPic";
+import { btcPic } from "@/lib/insentif-btc";
 import { penyelesaianPic } from "@/lib/penyelesaian-pic";
 import Ikon from "@/components/Ikon";
+import { KelompokPeran, type BarisTabel } from "@/components/RincianHarian";
+import { progresNik } from "@/lib/harian";
 import { q } from "@/lib/db";
 import { rp, rpSingkat, angka, nilai, namaPeriode, toISODate, tebakSatuan, satuanBaris, nilaiBanding } from "@/lib/format";
 
@@ -61,9 +65,9 @@ export default async function DetailKpi({
     trenKpi(nik),
     periode ? efekNik(nik, periode) : Promise.resolve([]),
   ]);
-  const [performa, penyelesaian] = periode ? await Promise.all([
-    performaPic(nik, periode, periode === toISODate(daftar[0].periode)), penyelesaianPic(nik, periode),
-  ]) : [null, null];
+  const [performa, penyelesaian, btc, api] = periode ? await Promise.all([
+    performaPic(nik, periode, periode === toISODate(daftar[0].periode)), penyelesaianPic(nik, periode), btcPic(nik, periode), progresNik(nik, periode),
+  ]) : [null, null, null, []];
 
   const totalIns = ins.reduce((a, b) => a + b.nominal, 0);
   const lv = tingkat(ring.skor, 3, 4, 5);
@@ -94,6 +98,18 @@ export default async function DetailKpi({
   const pendukungLain = olah.filter((x) =>
     x.d.peran === "pendukung" && !(x.d.indikator_id && rujukan.has(x.d.indikator_id)));
 
+  // Band nilai dan bobot hanya milik baris hasil mesin API; baris Excel tampil tanpa rincian band.
+  const barisTabel = utama.map(({ d, satuanTampil, skor }): BarisTabel => {
+    const a = d.sumber === "api" ? api.find((x) => x.indikatorId === d.indikator_id && x.produk === d.produk) : undefined;
+    return {
+      indikator: d.indikator, produk: d.produk, satuan: a?.satuan ?? null, persenSudah: a?.persenSudah ?? false,
+      pencapaian: d.pencapaian, skorKpi: skor, bobot: a?.bobot ?? null, bobotInsentif: a?.bobotInsentif ?? null,
+      peran: d.peran ?? "kpi", nominalBaris: d.nominal_baris ?? null, gerbangGagal: d.gerbang_gagal ?? null,
+      pita: a?.pita ?? [], infoTarget: a?.infoTarget ?? null,
+      teksPencapaian: nilai(d.pencapaian, satuanTampil), saldo: d.saldo_awal ? nilai(d.saldo_awal, (d.saldo_satuan ?? satuanTampil) as any) : "—",
+    };
+  });
+  const dinilai = barisTabel.filter((b) => b.peran !== "nominal"), bersyarat = barisTabel.filter((b) => b.peran === "nominal");
   const kurang = utama.filter((x) => x.tk === 0).length;
   const insBerpengaruh = ins.filter((r) => r.nominal !== 0);
   const gerbangGagal = efek.length
@@ -185,93 +201,13 @@ export default async function DetailKpi({
 
             <div className="rk-isi">
               <div className="rk-kiri">
-                {/* Indikator — tabel padat, satu baris satu indikator supaya
-                    angkanya sejajar dan mudah dibandingkan. */}
-                <section className="card rk-kartu">
-                  <div className="rk-kartu-kepala">
-                    <span className="km-ikon accent"><Ikon nama="chart" ukuran={20} /></span>
-                    <div>
-                      <h2>Rincian indikator evaluasi</h2>
-                      <p className="muted small">{utama.length} indikator dinilai · yang bermasalah di atas</p>
-                    </div>
-                    {kurang > 0 && <span className="chip k0">{kurang} di bawah target</span>}
-                  </div>
-                  <div className="tabel-scroll">
-                    <table className="rk-tabel">
-                      <thead>
-                        <tr>
-                          <th>Indikator</th>
-                          <th className="r">Pencapaian</th>
-                          <th className="r">Saldo awal</th>
-                          <th className="r">Skor</th>
-                          <th style={{ width: 170 }}>Posisi target (1–5)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {utama.map(({ d, satuanTampil, tk, skor }, i) => {
-                          // Bilah digambar pada skala skor 1–5 — skala yang sama
-                          // dengan angka di kolom sebelahnya. Tanda di 50% dan
-                          // 75% adalah ambang KPI 3 dan KPI 4.
-                          const persen = skor === null ? 0
-                            : Math.max(2, Math.min(100, ((skor - 1) / 4) * 100));
-                          const nada = skor === null ? "kosong" : tk === 0 ? "bad" : tk !== null && tk >= 4 ? "good" : "mid";
-                          return (
-                            <tr key={i} className={"rk-baris " + nada}>
-                              <td>
-                                <div className="rk-ind">
-                                  <span>{d.indikator}</span>
-                                  {tk === 0 && <span className="rk-tag bad">Kritis</span>}
-                                  {tk === 5 && <span className="rk-tag good">Optimal</span>}
-                                </div>
-                                {d.produk && <div className="rk-produk">{d.produk}</div>}
-                                {/* Nominal nol tanpa penjelasan adalah keluhan yang
-                                    pasti datang; sebabnya sudah tersimpan sejak
-                                    angkanya dihitung, jadi tinggal ditampilkan. */}
-                                {d.peran === "nominal" && (
-                                  d.gerbang_gagal
-                                    ? <div className="rk-gerbang gagal" title={d.gerbang_gagal}>
-                                        <b>Tidak cair — syarat gagal</b>
-                                        <span>{d.gerbang_gagal}</span>
-                                      </div>
-                                    : d.nominal_baris
-                                    ? <div className="rk-gerbang lolos">
-                                        <b>Semua syarat lolos</b> <span className="num">{rp(d.nominal_baris)}</span>
-                                      </div>
-                                    : null
-                                )}
-                              </td>
-                              <td className="r num rk-nilai">{nilai(d.pencapaian, satuanTampil)}</td>
-                              <td className="r num faint">
-                                {d.saldo_awal ? nilai(d.saldo_awal, (d.saldo_satuan ?? satuanTampil) as any) : "—"}
-                              </td>
-                              <td className="r">
-                                <b className={"num rk-skor " + nada}>{skor === null ? "—" : angka(skor)}</b>
-                              </td>
-                              <td>
-                                <div className="rk-meter"
-                                     title={skor === null ? "Skor belum terhitung"
-                                            : tk === 0 ? `Skor ${angka(skor)} — di bawah KPI 3`
-                                            : `Skor ${angka(skor)} — setara KPI ${tk}`}>
-                                  {skor !== null && <i className={nada} style={{ width: `${persen}%` }} />}
-                                  <em style={{ left: "50%" }} />
-                                  <em style={{ left: "75%" }} />
-                                </div>
-                                <div className="rk-meter-x">
-                                  <span style={{ left: 0, transform: "none" }}>1</span>
-                                  <span style={{ left: "50%" }}>3</span>
-                                  <span style={{ left: "75%" }}>4</span>
-                                  <span style={{ left: "100%", transform: "translateX(-100%)" }}>5</span>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
+                {dinilai.length > 0 && <KelompokPeran peran="kpi" isi={dinilai} judul="Rincian indikator evaluasi"
+                  ket={`${dinilai.length} indikator dinilai · yang bermasalah di atas`}
+                  lencana={kurang > 0 ? <span className="chip k0">{kurang} di bawah target</span> : undefined} />}
+                {bersyarat.length > 0 && <KelompokPeran peran="nominal" isi={bersyarat} />}
 
                 <KartuEfek efek={efek} />
+                <BtcPic data={btc} />
                 <PenyelesaianPic data={penyelesaian} />
                 {performa && <PerformaPic data={performa} />}
 

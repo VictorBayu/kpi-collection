@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { rp, angka, nilai, tebakSatuan } from "@/lib/format";
 import type { progresNik, ringkasHarian } from "@/lib/harian";
 import Ikon from "./Ikon";
@@ -10,6 +10,9 @@ import type { Efek } from "@/lib/efek";
 type Baris = Awaited<ReturnType<typeof progresNik>>[number];
 type Ringkas = Awaited<ReturnType<typeof ringkasHarian>>;
 type Pita = Baris["pita"][number];
+/** Yang dibutuhkan tabel; Data KPI mengirim teks jadi karena baris Excel lama satuannya beda. */
+export type BarisTabel = Pick<Baris, "indikator" | "produk" | "satuan" | "pencapaian" | "skorKpi" | "bobot" | "bobotInsentif" | "peran" | "nominalBaris" | "gerbangGagal" | "persenSudah" | "pita" | "infoTarget">
+  & { teksPencapaian?: string; saldo?: string };
 
 /**
  * Format pencapaian yang paham apakah nilainya sudah berupa persen.
@@ -39,49 +42,26 @@ function ambangTampil(v: number | null, satuan: string, persenSudah: boolean): s
 }
 
 /**
- * Target tingkat berikutnya dari pita: ambang yang perlu dilewati untuk
- * naik satu tingkat, plus perkiraan nilai KPI di tingkat itu. Mengembalikan
- * null bila sudah di pita teratas (tak ada lagi yang bisa dikejar) atau
- * indikatornya memang tidak memakai pita.
+ * Target tingkat berikutnya: tepi pita terdekat yang nilai KPI-nya lebih
+ * tinggi dari skor sekarang. Tiap pita punya dua tepi (min → poinMin,
+ * max → poinMax), jadi aturan ini berlaku untuk indikator biasa, terbalik
+ * (makin kecil makin baik), maupun bertangga. Null bila sudah maksimal.
  */
-function targetBerikut(
-  pita: Pita[], pencapaian: number | null,
-): { ambang: number | null; poin: number | null } | null {
-  if (!pita.length || pencapaian === null) return null;
-  // Pita saat ini: yang memuat nilai pencapaian sekarang.
-  const kini = pita.find(
-    (b) =>
-      (b.min === null || pencapaian >= b.min) &&
-      (b.max === null || pencapaian < b.max),
-  );
-  if (!kini || kini.poinMin === null || kini.poinMax === null) return null;
-
-  // Arah perbaikan tergantung apakah skor naik atau turun terhadap nilai.
-  // Indikator biasa: skor naik saat nilai naik → kejar batas atas band.
-  // Indikator terbalik (Repeat Roll, NPL, dsb.): skor naik saat nilai
-  // turun → kejar batas bawah band. Band datar (skor sama) tidak punya
-  // target berikutnya di dalam dirinya.
-  if (kini.poinMax > kini.poinMin) {
-    if (kini.max === null) return null; // sudah di band teratas terbuka
-    return { ambang: kini.max, poin: kini.poinMax };
-  }
-  if (kini.poinMin > kini.poinMax) {
-    if (kini.min === null) return null; // sudah di band terbaik (terbuka bawah)
-    return { ambang: kini.min, poin: kini.poinMin };
-  }
-  // Band datar (bertangga, mis. Target Tier): cari band terdekat yang
-  // poinnya lebih tinggi, lalu ambang yang harus dilewati menuju ke sana.
-  const lebih = pita
-    .filter((b) => b.poinMin !== null && b.poinMin > (kini.poinMin as number))
-    .sort((a, b) => (a.poinMin as number) - (b.poinMin as number))[0];
-  if (!lebih) return null;
-  if (lebih.max !== null && kini.min !== null && lebih.max <= kini.min) {
-    return { ambang: kini.min, poin: lebih.poinMin };
-  }
-  if (lebih.min !== null && kini.max !== null && lebih.min >= kini.max) {
-    return { ambang: kini.max, poin: lebih.poinMin };
-  }
-  return null;
+function targetBerikut(pita: Pita[], pencapaian: number | null, skor: number | null) {
+  if (pencapaian === null || skor === null) return null;
+  const tepi = pita.flatMap((b) => {
+    const datar = b.poinMin === b.poinMax;
+    return [
+      { ambang: b.min, poin: b.poinMin, bawah: false },
+      // Tepi atas tidak termasuk pitanya: pada pita bertangga harus benar-benar di bawahnya.
+      { ambang: b.max, poin: b.poinMax, bawah: datar },
+    ];
+  }).filter((t): t is { ambang: number; poin: number; bawah: boolean } => t.ambang !== null && t.poin !== null && t.poin > skor + 0.005);
+  tepi.sort((x, y) => x.poin - y.poin || Math.abs(x.ambang - pencapaian) - Math.abs(y.ambang - pencapaian) || Number(x.bawah) - Number(y.bawah));
+  const t = tepi[0];
+  if (!t) return null;
+  const turun = t.ambang <= pencapaian;
+  return { ...t, turun, bawah: t.bawah && turun };
 }
 
 /**
@@ -206,28 +186,31 @@ export default function RincianHarian({
   );
 }
 
-function KelompokPeran({ peran, isi }: { peran: string; isi: Baris[] }) {
-  const info = JUDUL[peran] ?? { judul: peran, ket: "" };
+export function KelompokPeran({ peran, isi, judul, ket, lencana }: { peran: string; isi: BarisTabel[]; judul?: string; ket?: string; lencana?: React.ReactNode }) {
+  const bawaan = JUDUL[peran] ?? { judul: peran, ket: "" };
+  const info = { judul: judul ?? bawaan.judul, ket: ket ?? bawaan.ket };
+  const adaSaldo = isi.some((b) => b.saldo !== undefined);
   const nominalPeran = peran === "nominal";
   // Sebagian indikator memakai pita; kalau ada satu saja, kolom "Target
   // berikutnya" ditampilkan untuk seluruh kelompok agar rata.
   const adaPita = !nominalPeran && isi.some((b) => b.pita.length > 0);
 
   return (
-    <section className={"card mb rh-grup hr-grup rh-" + peran}>
+    <section className="card mb hr-grup rh-rapi">
       <div className="hr-grup-kepala">
         <span className={"hr-grup-ikon ik-" + peran}><Ikon nama={IKON_PERAN[peran] ?? "table"} ukuran={18} /></span>
         <div>
           <h3>{info.judul}</h3>
           <p className="muted small">{info.ket}</p>
         </div>
-        <span className="hr-grup-jml num">{isi.length} indikator</span>
+        {lencana ?? <span className="hr-grup-jml num">{isi.length} indikator</span>}
       </div>
       <div className="tabel-scroll">
       <table className="dk-tabel rh-tabel hr-tabel-rinci">
         <thead>
           <tr>
             <th>Indikator</th>
+            {adaSaldo && <th className="r">Saldo awal</th>}
             <th className="r">Pencapaian</th>
             {nominalPeran ? (
               <th className="r">Nominal</th>
@@ -236,13 +219,14 @@ function KelompokPeran({ peran, isi }: { peran: string; isi: Baris[] }) {
                 <th className="r">Nilai KPI</th>
                 {adaPita && <th className="r rh-col-target">Target berikutnya</th>}
                 <th className="r">Bobot</th>
+                {adaPita && <th className="rh-panah"><span className="sr-only">Rincian</span></th>}
               </>
             )}
           </tr>
         </thead>
         <tbody>
           {isi.map((b, i) => (
-            <BarisIndikator key={i} b={b} nominalPeran={nominalPeran} adaPita={adaPita} />
+            <BarisIndikator key={i} b={b} nominalPeran={nominalPeran} adaPita={adaPita} adaSaldo={adaSaldo} />
           ))}
         </tbody>
       </table>
@@ -252,19 +236,20 @@ function KelompokPeran({ peran, isi }: { peran: string; isi: Baris[] }) {
 }
 
 function BarisIndikator({
-  b, nominalPeran, adaPita,
-}: { b: Baris; nominalPeran: boolean; adaPita: boolean }) {
+  b, nominalPeran, adaPita, adaSaldo,
+}: { b: BarisTabel; nominalPeran: boolean; adaPita: boolean; adaSaldo: boolean }) {
   const [buka, setBuka] = useState(false);
   const satuan = b.satuan ?? tebakSatuan(b.indikator, b.pencapaian);
   const persenSudah = b.persenSudah ?? false;
   const lv = b.skorKpi === null ? null : b.skorKpi >= 4 ? 4 : b.skorKpi >= 3 ? 3 : 0;
   const punyaPita = b.pita.length > 0;
-  const next = punyaPita ? targetBerikut(b.pita, b.pencapaian) : null;
-  const kolom = nominalPeran ? 3 : adaPita ? 5 : 4;
+  const next = punyaPita ? targetBerikut(b.pita, b.pencapaian, b.skorKpi) : null;
+  const kolom = (nominalPeran ? 3 : adaPita ? 6 : 4) + (adaSaldo ? 1 : 0);
+  const id = useId();
 
   return (
     <>
-      <tr className={lv === 0 ? "kurang" : ""}>
+      <tr className={punyaPita && !nominalPeran ? "bisa-buka" : undefined} onClick={punyaPita && !nominalPeran ? () => setBuka((v) => !v) : undefined}>
         <td>
           <div className="dk-nama">{b.indikator}</div>
           {b.produk && <div className="dk-produk">{b.produk}</div>}
@@ -276,57 +261,49 @@ function BarisIndikator({
               : null
           )}
         </td>
-        <td className="r num dk-nilai">{pencapaianTampil(b.pencapaian, satuan, persenSudah)}</td>
+        {adaSaldo && <td className="r num rh-saldo" data-l="Saldo awal">{b.saldo ?? "—"}</td>}
+        <td className="r num dk-nilai" data-l="Pencapaian">{b.teksPencapaian ?? pencapaianTampil(b.pencapaian, satuan, persenSudah)}</td>
         {nominalPeran ? (
-          <td className="r num">
+          <td className="r num" data-l="Nominal">
             <b className={b.nominalBaris ? "" : "faint"}>{rp(b.nominalBaris ?? 0)}</b>
           </td>
         ) : (
           <>
-            <td className="r">
-              {punyaPita ? (
-                <button type="button"
-                        className={"rh-kpi" + (buka ? " on" : "") +
-                                   (lv === 0 ? " bahaya" : lv === 4 ? " baik" : "")}
-                        onClick={() => setBuka((v) => !v)}
-                        aria-expanded={buka}
-                        title="Lihat seluruh ambang target">
-                  {b.skorKpi === null ? "—" : angka(b.skorKpi)}
-                  <span className="rh-caret" aria-hidden>{buka ? "▴" : "▾"}</span>
-                </button>
-              ) : (
-                <b className={"dk-skor" + (lv === 0 ? " bahaya" : lv === 4 ? " baik" : "")}>
-                  {b.skorKpi === null ? "—" : angka(b.skorKpi)}
-                </b>
-              )}
+            <td className="r" data-l="Nilai KPI">
+              <b className={"rh-nilai num" + (lv === 0 ? " bahaya" : lv === 4 ? " baik" : "")}>{b.skorKpi === null ? "—" : angka(b.skorKpi)}</b>
+              {lv === 0 && <small className="rh-sub">di bawah KPI 3</small>}
             </td>
             {adaPita && (
-              <td className="r rh-col-target">
-                {next && next.ambang !== null ? (
+              <td className="r rh-col-target" data-l="Target berikutnya">
+                {next ? (
                   <>
-                    <b className="rh-chase">{ambangTampil(next.ambang, satuan, persenSudah)}</b>
-                    {next.poin !== null && (
-                      <div className="faint small">→ KPI {angka(next.poin, 0)}</div>
-                    )}
+                    <b className="num">{next.bawah ? "Di bawah" : next.turun ? "Turun ke" : "Naik ke"} {ambangTampil(next.ambang, satuan, persenSudah)}</b>
+                    <small className="rh-sub">untuk KPI {angka(next.poin, next.poin % 1 ? 2 : 0)}</small>
                   </>
-                ) : punyaPita ? (
-                  <span className="rh-max"><Ikon nama="check" ukuran={13} tebal={2.4} /> tercapai maks</span>
-                ) : (
-                  <span className="faint">—</span>
-                )}
+                ) : punyaPita && b.skorKpi !== null ? (
+                  <span className="rh-max"><Ikon nama="check" ukuran={13} tebal={2.4} /> Sudah maksimal</span>
+                ) : <span className="faint">—</span>}
               </td>
             )}
-            <td className="r num faint">
-              {[b.bobot !== null && `KPI ${b.bobot}%`,
-                b.bobotInsentif !== null && `Ins ${b.bobotInsentif}%`]
-                .filter(Boolean).join(" · ") || "—"}
+            <td className="r num" data-l="Bobot">
+              {b.bobot === null && b.bobotInsentif === null ? "—" : <>
+                {b.bobot !== null && <span className="rh-bobot">KPI <b>{b.bobot}%</b></span>}
+                {b.bobotInsentif !== null && <span className="rh-bobot">Insentif <b>{b.bobotInsentif}%</b></span>}</>}
             </td>
+            {adaPita && (
+              <td className="rh-panah">
+                {punyaPita && (
+                  <button type="button" aria-expanded={buka} aria-controls={id} aria-label={`Band nilai ${b.indikator}`}
+                          onClick={(e) => { e.stopPropagation(); setBuka((v) => !v); }}>
+                    <Ikon nama="chevronRight" ukuran={16} />
+                  </button>)}
+              </td>)}
           </>
         )}
       </tr>
 
       {punyaPita && buka && (
-        <tr className="rh-banded">
+        <tr className="rh-banded" id={id}>
           <td colSpan={kolom}>
             <PitaTabel b={b} satuan={satuan} persenSudah={persenSudah} />
           </td>
@@ -338,7 +315,7 @@ function BarisIndikator({
 
 function PitaTabel({
   b, satuan, persenSudah,
-}: { b: Baris; satuan: string; persenSudah: boolean }) {
+}: { b: BarisTabel; satuan: string; persenSudah: boolean }) {
   const p = b.pencapaian;
   return (
     <div className="rh-pita">
@@ -358,39 +335,23 @@ function PitaTabel({
           )}
         </div>
       )}
-      <div className="rh-pita-head">
-        <span>Band pencapaian</span>
-        <span className="r">Batas atas</span>
-        <span className="r">Nilai KPI</span>
-      </div>
-      {b.pita.map((band, i) => {
-        const kini =
-          p !== null &&
-          (band.min === null || p >= band.min) &&
-          (band.max === null || p < band.max);
-        const bawah = band.min === null
-          ? `< ${ambangTampil(band.max, satuan, persenSudah)}`
-          : `${ambangTampil(band.min, satuan, persenSudah)} – ${ambangTampil(band.max, satuan, persenSudah)}`;
-        const poin = band.poinMin === band.poinMax
-          ? angka(band.poinMin, 0)
-          : `${angka(band.poinMin, 0)}–${angka(band.poinMax, 0)}`;
-        return (
-          <div className={"rh-pita-baris" + (kini ? " kini" : "")} key={i}>
-            <span>
-              {bawah}
-              {kini && (
-                <span className="rh-here">
-                  {" "}← posisi Anda ({pencapaianTampil(p, satuan, persenSudah)})
-                </span>
-              )}
-            </span>
-            <span className="r">
-              {band.max === null ? "∞" : ambangTampil(band.max, satuan, persenSudah)}
-            </span>
-            <span className="r">{poin}</span>
-          </div>
-        );
-      })}
+      <table className="rh-band">
+        <thead><tr><th>Pencapaian</th><th className="r">Nilai KPI</th></tr></thead>
+        <tbody>
+          {b.pita.map((band, i) => {
+            const kini = p !== null && (band.min === null || p >= band.min) && (band.max === null || p < band.max);
+            const t = (v: number | null) => ambangTampil(v, satuan, persenSudah);
+            const rentang = band.min === null ? (band.max === null ? "Semua nilai" : `Di bawah ${t(band.max)}`)
+              : band.max === null ? `${t(band.min)} ke atas` : `${t(band.min)} – ${t(band.max)}`;
+            return (
+              <tr key={i} className={kini ? "kini" : undefined} aria-current={kini || undefined}>
+                <td className="num">{rentang}{kini && <span className="rh-posisi">Posisi sekarang {pencapaianTampil(p, satuan, persenSudah)}</span>}</td>
+                <td className="r num">{band.poinMin === band.poinMax ? angka(band.poinMin, 0) : `${angka(band.poinMin, 0)} – ${angka(band.poinMax, 0)}`}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

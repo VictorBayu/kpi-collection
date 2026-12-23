@@ -8,6 +8,8 @@ import { statusHarian, progresNik, ringkasHarian, timHarian, periodeHarian } fro
 import { efekNik } from "@/lib/efek";
 import { rp, angka } from "@/lib/format";
 import PenyelesaianPic from "@/components/PenyelesaianPic";
+import BtcPic from "@/components/BtcPic";
+import { btcPic } from "@/lib/insentif-btc";
 import SiapDiajukan from "@/components/SiapDiajukan";
 import { penyelesaianPic } from "@/lib/penyelesaian-pic";
 import JudulHalaman from "@/components/JudulHalaman";
@@ -27,13 +29,14 @@ export default async function HarianSaya() {
   if (!s) redirect("/login");
   if (s.peran === "admin") redirect("/admin/harian");
 
-  const [status, baris, ringkas, tim, efek, penyelesaian] = await Promise.all([
+  const [status, baris, ringkas, tim, efek, penyelesaian, btc] = await Promise.all([
     statusHarian(),
     progresNik(s.nik),
     ringkasHarian(s.nik),
     s.peran === "atasan" ? timHarian(s.nik) : Promise.resolve([]),
     efekNik(s.nik, periodeHarian()),
     penyelesaianPic(s.nik, periodeHarian()),
+    btcPic(s.nik, periodeHarian()),
   ]);
 
   const punyaSendiri = baris.length > 0;
@@ -51,7 +54,7 @@ export default async function HarianSaya() {
         <div className="mt" />
 
         {punyaSendiri && <RincianHarian ringkas={ringkas} baris={baris} efek={efek} />}
-        {penyelesaian && <div className="ps-tumpuk mb"><PenyelesaianPic data={penyelesaian} ajukan /></div>}
+        {(penyelesaian || btc) && <div className="ps-tumpuk mb"><BtcPic data={btc} /><PenyelesaianPic data={penyelesaian} ajukan /></div>}
 
         {tim.length > 0 && (
           <section className="card mb">
@@ -95,7 +98,7 @@ export default async function HarianSaya() {
           </section>
         )}
 
-        {!punyaSendiri && !tim.length && !penyelesaian && (
+        {!punyaSendiri && !tim.length && !penyelesaian && !btc && (
           <div className="card card-pad narrow">
             <h3>Belum ada progres</h3>
             <p className="muted">

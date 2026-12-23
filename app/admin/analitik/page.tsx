@@ -14,6 +14,7 @@ import PilihPeriode from "@/components/PilihPeriode";
 import AnalitikClient from "./AnalitikClient";
 import InsightCollector from "./InsightCollector";
 import { insightCollector } from "@/lib/analitik-collector";
+import { totalBtc } from "@/lib/insentif-btc";
 import { muatKonfigDiagram } from "@/lib/diagram-db";
 import TombolCetak from "./TombolCetak";
 import Ikon from "@/components/Ikon";
@@ -55,7 +56,7 @@ export default async function Page({
   // Dijalankan berbarengan; tidak ada yang bergantung hasil yang lain, dan
   // berurutan berarti pembaca menunggu penjumlahan lima kali lebih lama.
   const [komposisi, radar, jabatan, ringkas, area,
-         rincian, tren, sebaran, ujung, biaya, cabangSemua, evaluasi, konfigDiagram] = await Promise.all([
+         rincian, tren, sebaran, ujung, biaya, cabangSemua, evaluasi, konfigDiagram, btc] = await Promise.all([
     komposisiJabatan(periode),
     radarIndikator(periode),
     jabatanBerdata(periode),
@@ -69,6 +70,7 @@ export default async function Page({
     semuaCabang(periode),
     insightCollector(periode),
     muatKonfigDiagram(),
+    totalBtc(periode).catch(() => null),
   ]);
 
   // Radar per jabatan disiapkan di server sekaligus, bukan diambil ulang
@@ -91,6 +93,7 @@ export default async function Page({
   const jumlahAreaCakupan = new Set(cabangSemua.map((c) => c.area)).size;
 
   const sisaEstimasi = Math.max(0, rincian.penyelesaian - rincian.penyelesaianDisetujui);
+  const belumMasuk = [sisaEstimasi > 0 && "penyelesaian", !!btc?.total && "BTC"].filter(Boolean).join(" dan ");
   return (
     <AppShell>
       <main className="shell">
@@ -155,6 +158,7 @@ export default async function Page({
                 <li><span>Reguler</span><b className="num">{rp(rincian.dasar)}</b></li>
                 {rincian.penyelesaianDisetujui > 0 && <li><span>Penyelesaian</span><b className="num">{rp(rincian.penyelesaianDisetujui)}</b></li>}
                 {sisaEstimasi > 0 && <li className="estimasi"><span>Penyelesaian <em>estimasi</em></span><b className="num">{rp(sisaEstimasi)}</b></li>}
+                {!!btc?.total && <li className="estimasi"><span>BTC &amp; Partial <em>estimasi</em></span><b className="num">{rp(btc.total)}</b></li>}
               </ul>
             </div>
             <span className="an-tanda" aria-hidden>+</span>
@@ -173,7 +177,7 @@ export default async function Page({
             <div className="an-pos total">
               <span><Ikon nama="checkCircle" ukuran={15} />Dibayarkan</span>
               <b className="num">{rp(rincian.total + rincian.penyelesaianDisetujui)}</b>
-              <small>{rincian.penerimaGabung.toLocaleString("id-ID")} penerima · net{sisaEstimasi > 0 ? " · belum termasuk estimasi penyelesaian" : ""}</small>
+              <small>{rincian.penerimaGabung.toLocaleString("id-ID")} penerima · net{belumMasuk ? ` · belum termasuk estimasi ${belumMasuk}` : ""}</small>
             </div>
           </div>
           {rincian.tanpaRincian > 0 && (
