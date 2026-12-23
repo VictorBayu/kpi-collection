@@ -214,7 +214,8 @@ export async function cekNamaCollector(periode: string) {
        SELECT norm_nama(collector_name) AS nama_norm, min(collector_name) AS nama,
               bool_or(upper(ral_type) = 'EXTERNAL') AS ada_eksternal,
               bool_or(upper(ral_type) <> 'EXTERNAL') AS ada_internal,
-              count(DISTINCT agreement_no)::int AS kontrak
+              count(DISTINCT agreement_no)::int AS kontrak,
+              string_agg(DISTINCT vendor_name, ', ') AS vendor
          FROM penyelesaian_ral
         WHERE unggah_id = ${UNGGAH_AKTIF("ral")} AND start_date BETWEEN $2::date AND $3::date
           AND norm_nama(collector_name) IS NOT NULL
@@ -243,7 +244,7 @@ export async function cekNamaCollector(periode: string) {
     else if (r.ada_eksternal && !r.ada_internal) status = "eksternal_baru";
     else status = "tidak_dikenal";
     return {
-      namaNorm: r.nama_norm, nama: r.nama, kontrak: r.kontrak, adaEksternal: r.ada_eksternal, adaInternal: r.ada_internal,
+      namaNorm: r.nama_norm, nama: r.nama, vendor: r.vendor as string | null, kontrak: r.kontrak, adaEksternal: r.ada_eksternal, adaInternal: r.ada_internal,
       status, nik: r.nik_peta ?? (r.jml_calon === 1 ? r.calon[0].nik : null), namaPeta: r.nama_peta,
       calon: (r.calon ?? []) as { nik: string; nama: string; jabatan: string | null; cabang: string | null }[],
     };

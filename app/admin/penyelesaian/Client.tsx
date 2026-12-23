@@ -16,7 +16,7 @@ type Ringkas = {
 };
 type Calon = { nik: string; nama: string; jabatan: string | null; cabang: string | null };
 type Nama = {
-  namaNorm: string; nama: string; kontrak: number; adaEksternal: boolean; adaInternal: boolean;
+  namaNorm: string; nama: string; vendor: string | null; kontrak: number; adaEksternal: boolean; adaInternal: boolean;
   status: "dipetakan" | "cocok" | "eksternal" | "ganda" | "tidak_dikenal" | "eksternal_baru";
   nik: string | null; namaPeta: string | null; calon: Calon[];
 };
@@ -273,7 +273,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
         {r?.ral.unggah && (
           <div className="pr-scroll pn-scroll">
             <table className="pa-tabel pr-tbl">
-              <thead><tr><th>Nama di RAL</th><th className="r">Kontrak</th><th>Tipe RAL</th><th>Status</th><th className="pr-lebar">Karyawan</th><th aria-label="Aksi" /></tr></thead>
+              <thead><tr><th>Nama di RAL</th><th>Vendor Name</th><th className="r">Kontrak</th><th>Tipe RAL</th><th>Status</th><th className="pr-lebar">Karyawan</th><th aria-label="Aksi" /></tr></thead>
               <tbody>
                 {daftarNama.map((x) => {
                   const st = STATUS[x.status];
@@ -281,6 +281,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
                   return (
                     <tr key={x.namaNorm}>
                       <td><b>{x.nama}</b></td>
+                      <td>{x.vendor ?? <span className="muted">—</span>}</td>
                       <td className="r num">{n(x.kontrak)}</td>
                       <td>{x.adaInternal && x.adaEksternal ? "Internal & Eksternal" : x.adaEksternal ? "Eksternal" : "Internal"}</td>
                       <td><span className={`pa-status ${st.nada}`}>{st.label}</span></td>
@@ -306,7 +307,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
                     </tr>
                   );
                 })}
-                {!daftarNama.length && <tr><td colSpan={6} className="empty">{saring === "perlu" ? "Tidak ada nama yang perlu ditindaklanjuti." : "Belum ada nama collector."}</td></tr>}
+                {!daftarNama.length && <tr><td colSpan={7} className="empty">{saring === "perlu" ? "Tidak ada nama yang perlu ditindaklanjuti." : "Belum ada nama collector."}</td></tr>}
               </tbody>
             </table>
           </div>

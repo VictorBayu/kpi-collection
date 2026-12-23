@@ -110,6 +110,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 
 - **Fungsi menu:** Bahan insentif penyelesaian Tarik & Lunas. Unggah RAL, Biaya, dan Litigasi per periode; sistem menyaring sesuai ketentuan dan menggabungkannya lewat Agreement No.
 - RAL: Start Date 17 hari sebelum awal bulan s.d. akhir bulan, dipakai RAL terbaru per kontrak. Biaya: hanya status Finish dan Submit. Litigasi: Tipe Biaya dan Budget disimpan sebagai dua angka terpisah.
+- Kolom Vendor Name di daftar Nama collector diambil dari berkas RAL, untuk membantu mengenali collector eksternal. Tanda "—" berarti kosong di RAL.
 - Penerima ditentukan dari collector di RAL. Nama dicocokkan ke Pengguna & Akses; pemetaan manual diingat untuk periode berikutnya. Bila satu kontrak punya RAL internal lalu RAL eksternal, karyawan di RAL internal yang diperhitungkan.
 - **Yang dihitung Tarik:** OD Movement Tarik, atau unit yang sudah Inventory (OD Movement, status kontrak INV, atau status asset Inventory), dengan syarat Tanggal Tarik jatuh di tanggal 1 s.d. akhir bulan periode.
 - **Yang dihitung Lunas:** OD Movement Lunas dengan status kontrak sesuai pengaturan (RRD/EXP). Pelunasan bertanggal bulan sebelumnya yang baru muncul di LOC bulan ini tetap dibayar, kecuali tanggalnya sebelum “Pelunasan dihitung mulai” (1 Desember 2026).
