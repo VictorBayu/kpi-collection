@@ -17,7 +17,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - **Insentif per orang dibanding skor:** satu titik satu cabang. Titik di kiri-atas (insentif tinggi, skor di bawah ambang) paling perlu ditanyakan.
 - **Evaluasi collector:** tingkat nasional dibandingkan per area; pilih area untuk turun ke cabang. Rasio dihitung dari total, bukan rata-rata rasio, supaya cabang kecil tidak berbobot sama.
 - Heatmap: jingga = di bawah acuan, nila = di atas; baris diurutkan dari yang terlemah; sel pudar = kurang dari 3 orang.
-- Corong LKH: dari kontrak yang ditugaskan sampai pembayaran setelah kunjungan, bulan berjalan. Konversi: kolom paling jingga adalah tahap yang bocor.
+- Funnel LKH: dari kontrak yang ditugaskan sampai pembayaran setelah kunjungan, bulan berjalan. Konversi: kolom paling jingga adalah tahap yang bocor.
 - Sebaran collector: kotak = 50% collector di tengah, garis tebal = median, tiap titik = satu orang. Kotak tinggi berarti hasil tidak merata.
 - Kuadran: garis pembagi memisahkan empat kelompok tindakan; ukuran gelembung mengikuti Pengaturan Diagram.
 - **Rincian insentif:** insentif penyelesaian tampil sebagai estimasi dan tidak masuk Dibayarkan sampai pengajuan PIC disetujui HO. Baris lama dari Excel tidak punya rincian reguler/reward/penalty; hilang sendiri setelah periode itu dihitung ulang dari API.
@@ -242,7 +242,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - **Fungsi menu:** Atur sumbu, ukuran, judul, dan tampilan diagram Dashboard tanpa mengubah kode. Rumus tiap ukuran tetap dikunci di katalog.
 - Diagram bersumbu terkunci hanya bisa diubah judul, deskripsi, dan tampil/sembunyinya.
 - Heatmap mode indikator: kolom = indikator KPI jabatan terpilih, diurutkan dari yang paling banyak dinilai; warna dibanding ambang KPI 3.
-- Corong: urutan tahap tetap dari luas ke sempit. Ubin angka di bawahnya mengikuti kolom diagram Konversi tiap tahap.
+- Corong: urutan tahap tetap dari luas ke sempit. Ubin angka di bawahnya mengikuti kolom diagram Funnel LKH Detail Area.
 
 ## Pengaturan Kebijakan
 
