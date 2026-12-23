@@ -63,7 +63,7 @@ export default function PenyelesaianPic({ data, bentang = false, ajukan = false,
           : <p className="ps-kosong muted">{data.dihitungPada ? "Belum ada penyelesaian yang berhasil di periode ini." : "Insentif penyelesaian periode ini belum dihitung."}</p>}
         {!ajukan && lepas.length > 0 && (
           <details className="rk-nol">
-            <summary><Ikon nama="chevronRight" ukuran={14} className="rk-nol-panah" />{lepas.length} kontrak tidak dipilih PIC</summary>
+            <summary><Ikon nama="chevronRight" ukuran={14} className="rk-nol-panah" />{lepas.length} kontrak tidak ikut tahap ini</summary>
             <div className="ps-daftar dalam">{lepas.map((k) => <Kontrak key={k.agreement_no} k={k} />)}</div>
           </details>
         )}

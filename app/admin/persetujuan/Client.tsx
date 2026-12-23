@@ -6,6 +6,7 @@ import JudulHalaman from "@/components/JudulHalaman";
 import KotakCari from "@/components/KotakCari";
 import { BarisKontrak, type KontrakAjuan } from "@/components/TabelPengajuan";
 import DialogAlasan from "@/components/DialogAlasan";
+import DialogKeluar, { type Keluar } from "@/components/DialogKeluar";
 import PenyelesaianPic from "@/components/PenyelesaianPic";
 import { STATUS_PERIODE } from "@/components/PenyelesaianRincian";
 import { namaTahap, rentangTgl, rp } from "@/lib/format";
@@ -34,6 +35,9 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
   const [per, setPer] = useState(10);
   const gulir = useRef<HTMLDivElement>(null);
   const [pilih, setPilih] = useState<Set<string>>(new Set());
+  // Kontrak yang centangnya dilepas HO, sebagai "nik|tahap|kontrak".
+  const [lepas, setLepas] = useState<Set<string>>(new Set());
+  const [tanya, setTanya] = useState<Baris[] | null>(null);
   const [buka, setBuka] = useState<string | null>(null);
   const [rinci, setRinci] = useState<{ pic: DataPic | null; riwayat: Riwayat[] } | null>(null);
   const [sibuk, setSibuk] = useState(false);
@@ -57,7 +61,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
   useEffect(() => {
     if (!daftar) return;
     let usang = false;
-    setIsi(null);
+    setIsi(null); setLepas(new Set());
     fetch(`/api/admin/persetujuan?periode=${periode}&kontrak=${tab}`, { cache: "no-store" }).then(async (r) => {
       const j = await r.json().catch(() => ({}));
       if (usang) return;
@@ -108,11 +112,20 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
   const bisaPilih = saya.boleh && (tab === "diajukan" || tab === "disetujui");
   const layak = tampil.filter((r) => r.nik !== saya.nik && Number(r.total) > 0);
   const terpilih = tampil.filter((r) => pilih.has(kunci(r)));
-  const totalPilih = terpilih.reduce((a, r) => a + Number(r.total), 0);
+  const dilepas = (r: Baris) => (perAjuan.get(kunci(r)) ?? []).filter((x) => lepas.has(`${kunci(r)}|${x.agreement_no}`));
+  const disetujui = (r: Baris) => Number(r.total) - dilepas(r).reduce((a, x) => a + Number(x.bayar), 0);
+  const totalPilih = terpilih.reduce((a, r) => a + (tab === "diajukan" ? disetujui(r) : Number(r.total)), 0);
   const aktif = (daftar ?? []).find((r) => kunci(r) === buka);
   const bisaPutus = !!aktif && saya.boleh && aktif.nik !== saya.nik;
 
+  async function setujuiSebagian(rows: Baris[], keluar: Keluar[]) {
+    const isian = rows.map((r) => ({ nik: r.nik, tahap: r.tahap, total: Number(r.total), keluar: keluar.filter((x) => x.nik === r.nik && x.tahap === r.tahap) }));
+    await kirim({ aksi: "setujui", pic: isian }, `${rows.length} pengajuan disetujui; ${keluar.length} kontrak tidak ikut.`);
+    setTanya(null); setBuka(null);
+  }
+
   async function proses(aksi: "setujui" | "bayar", rows: Baris[]) {
+    if (aksi === "setujui" && rows.some((r) => dilepas(r).length)) { setTanya(rows); return; }
     const total = rows.reduce((a, r) => a + Number(r.total), 0);
     const siapa = rows.length === 1 ? `${rows[0].nama}${berTahap ? ` ${labelTahap(rows[0])}` : ""}` : `${rows.length} pengajuan`;
     if (!confirm(aksi === "setujui" ? `Setujui insentif ${siapa} sebesar ${rp(total)}?` : `Tandai insentif ${siapa} sebesar ${rp(total)} sudah dibayar? Status ini tidak bisa dikembalikan.`)) return;
@@ -203,11 +216,21 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
                       <td className="r num pj-akhir">
                         <div className="pj-total">
                           <button type="button" className="btn ghost sm" aria-label={`Periksa pengajuan ${r.nama}`} onClick={() => muatRinci(kunci(r))}>Periksa</button>
-                          <span><b>{rp(Number(r.total))}</b><small className="pn-sub">{r.kontrak} kontrak</small></span>
+                          <span><b>{rp(disetujui(r))}</b><small className="pn-sub">{dilepas(r).length ? `${r.kontrak - dilepas(r).length} dari ${r.kontrak} kontrak` : `${r.kontrak} kontrak`}</small></span>
                         </div>
                       </td>
                     </tr>
-                    {isi === null ? <tr><td className="pj-cek" /><td colSpan={9} className="muted">Memuat kontrak…</td></tr> : (perAjuan.get(kunci(r)) ?? []).map((x) => <BarisKontrak key={x.agreement_no} k={x} />)}
+                    {isi === null ? <tr><td className="pj-cek" /><td colSpan={9} className="muted">Memuat kontrak…</td></tr> : (perAjuan.get(kunci(r)) ?? []).map((x) => {
+                      const id = `${kunci(r)}|${x.agreement_no}`;
+                      return <BarisKontrak key={x.agreement_no} k={x} centang={tab === "diajukan" && saya.boleh && r.nik !== saya.nik && !x.ditolak && Number(x.bayar) > 0
+                        ? <input type="checkbox" aria-label={`Setujui kontrak ${x.agreement_no}`} disabled={sibuk} checked={!lepas.has(id)} onChange={(e) => {
+                            const ambil = e.target.checked;
+                            setLepas((p) => { const b = new Set(p); if (ambil) b.delete(id); else b.add(id); return b; });
+                            // Melepas satu kontrak berarti pengajuannya sedang diputuskan, jadi ikut terpilih.
+                            if (!ambil) setPilih((p) => new Set(p).add(kunci(r)));
+                          }} />
+                        : undefined} />;
+                    })}
                   </tbody>))}
               </table>
             </div>)}
@@ -225,6 +248,10 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
             </nav>)}
         </section>
       )}
+      {tanya && <DialogKeluar sibuk={sibuk} onTutup={() => setTanya(null)} total={tanya.reduce((a, r) => a + disetujui(r), 0)}
+        jumlah={tanya.reduce((a, r) => a + r.kontrak - dilepas(r).length, 0)}
+        daftar={tanya.flatMap((r) => dilepas(r).map((x) => ({ nik: r.nik, tahap: r.tahap, nama: r.nama, agreement_no: x.agreement_no, nominal: Number(x.bayar) })))}
+        onKirim={(keluar) => void setujuiSebagian(tanya, keluar)} />}
       {alasan && buka && <DialogAlasan judul={alasan.aksi === "tolak" ? `Tolak kontrak ${alasan.agreement_no}` : `Kembalikan pengajuan ${aktif?.nama ?? ""}`}
         tombol={alasan.aksi === "tolak" ? "Tolak kontrak" : "Kembalikan"} sibuk={sibuk} onTutup={() => setAlasan(null)}
         onKirim={async (a) => {

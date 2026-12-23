@@ -6127,3 +6127,12 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 
 /* Layar sempit: kolom kanan tidak dibekukan supaya sisa ruang gulirnya cukup. */
 @media (max-width:760px){.pj-tabel .pj-akhir{position:static}.pj-tabel thead .pj-akhir{position:sticky;right:auto}.pj-col-kontrak{width:150px!important}.pj-ket>span{position:static}}
+
+.pv-dialog.lebar{width:min(560px,calc(100vw - 32px))}
+.pk-daftar{max-height:50vh;overflow:auto;margin:0;padding:0;list-style:none}
+.pk-daftar li{padding:12px 0;border-top:1px solid var(--line-soft)}
+.pk-kepala{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--ink)}
+.pk-kepala small{display:block;color:var(--ink-soft);font-size:12px}
+.pk-daftar fieldset{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0;padding:0;border:0}
+.pv-dialog .pk-daftar fieldset label{flex-direction:row;align-items:center;gap:6px;min-height:28px;color:var(--ink)}
+.pk-daftar input[type=text]{width:100%;min-height:36px;border:1px solid var(--line-strong);border-radius:10px;padding:6px 12px;font:inherit;font-size:14px}

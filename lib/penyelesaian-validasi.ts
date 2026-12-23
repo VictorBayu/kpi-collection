@@ -1,4 +1,4 @@
-import { q } from "./db";
+import { q, sql } from "./db";
 import { HttpError } from "./auth";
 import { hitungPenyelesaian, pastikanBisaDihitung } from "./penyelesaian-hitung";
 
@@ -60,12 +60,7 @@ function bukanSendiri(nik: string, oleh: string) {
   if (nik === oleh) throw new HttpError(403, "Tidak bisa memutuskan insentif milik sendiri.");
 }
 
-/** Menyetujui satu PIC: semua kontrak yang tidak ditolak dicatat valid. */
-export async function setujui(periode: string, nik: string, tahap: number, total: number, oleh: string) {
-  bukanSendiri(nik, oleh);
-  if (!(total > 0)) throw new HttpError(409, "Semua kontrak ditolak. Kembalikan pengajuan ini.");
-  const r = await q(
-    `WITH u AS (
+const sqlSetujui = `WITH u AS (
        UPDATE penyelesaian_pengajuan SET status = 'disetujui', total_disetujui = $3::numeric, disetujui_oleh = $5::text, disetujui_pada = now()
         WHERE periode = $1::date AND nik = $2::text AND tahap = $6::smallint AND status = 'diajukan'
           AND (SELECT sum(bayar) FROM v_penyelesaian WHERE periode = $1::date AND nik = $2::text AND tahap = $6::smallint) = $3::numeric
@@ -76,8 +71,62 @@ export async function setujui(periode: string, nik: string, tahap: number, total
          FROM v_penyelesaian h JOIN u ON u.periode = h.periode AND u.nik = h.nik AND u.tahap = h.tahap
         WHERE h.sah AND h.dipilih AND h.insentif_akhir > 0
        ON CONFLICT (periode, agreement_no, tahap) DO UPDATE SET keputusan = 'valid', alasan = NULL, nik = EXCLUDED.nik, nominal = EXCLUDED.nominal, oleh = EXCLUDED.oleh, pada = now())
-     ${log("u", "disetujui")}`, [periode, nik, total, null, oleh, tahap]);
-  if (!r.length) throw new HttpError(409, "Status atau nominalnya baru saja berubah. Muat ulang halaman.");
+     ${log("u", "disetujui")}`;
+
+/** Kontrak yang tidak dicentang HO: ditolak, atau ditunda ke pengajuan akhir bulan. */
+export type Keluar = { agreement_no: string; cara: "tolak" | "tunda"; alasan: string | null };
+
+/**
+ * Menyetujui satu PIC: semua kontrak yang tidak ditolak atau ditunda dicatat valid.
+ * `total` = nominal pengajuan sebelum ada yang dikeluarkan.
+ * Mengembalikan pesan bila pengajuannya belum bisa langsung disetujui.
+ */
+export async function setujui(periode: string, nik: string, tahap: number, total: number, oleh: string, keluar: Keluar[] = []): Promise<string | null> {
+  bukanSendiri(nik, oleh);
+  if (!(total > 0)) throw new HttpError(409, "Semua kontrak ditolak. Kembalikan pengajuan ini.");
+  const basi = "Status atau nominalnya baru saja berubah. Muat ulang halaman.";
+  if (!keluar.length) {
+    const r = await q(sqlSetujui, [periode, nik, total, null, oleh, tahap]);
+    if (!r.length) throw new HttpError(409, basi);
+    return null;
+  }
+
+  const daftar = keluar.map((x) => x.agreement_no);
+  if (new Set(daftar).size !== daftar.length) throw new HttpError(400, "Kontrak yang sama terkirim dua kali.");
+  if (keluar.some((x) => x.cara === "tolak" && !x.alasan)) throw new HttpError(400, "Alasan penolakan wajib diisi.");
+  if (!tahap && keluar.some((x) => x.cara !== "tolak")) throw new HttpError(400, "Pengajuan akhir bulan tidak bisa ditunda. Pilih tolak.");
+  const rows = await q<any>(
+    `SELECT h.agreement_no, h.bayar, g.status FROM v_penyelesaian h JOIN penyelesaian_pengajuan g ON g.periode = h.periode AND g.nik = h.nik AND g.tahap = h.tahap
+      WHERE h.periode = $1::date AND h.nik = $2 AND h.tahap = $3 AND h.bayar > 0`, [periode, nik, tahap]);
+  const nominal = new Map(rows.map((x: any) => [x.agreement_no, Number(x.bayar)]));
+  if (rows[0]?.status !== "diajukan" || rows.reduce((a: number, x: any) => a + Number(x.bayar), 0) !== total || daftar.some((a) => !nominal.has(a))) throw new HttpError(409, basi);
+  const sisa = total - daftar.reduce((a, x) => a + nominal.get(x)!, 0);
+  if (sisa <= 0) throw new HttpError(409, "Tidak ada kontrak yang disetujui. Pakai Kembalikan.");
+  if (!tahap) await pastikanBisaDihitung(periode);
+
+  const masih = `EXISTS (SELECT 1 FROM penyelesaian_pengajuan g WHERE g.periode = $1::date AND g.nik = $2::text AND g.tahap = ${Math.trunc(tahap)} AND g.status = 'diajukan')`;
+  const ubah = keluar.flatMap((x) => [
+    x.cara === "tolak"
+      ? sql(`INSERT INTO penyelesaian_validasi (periode, agreement_no, tahap, keputusan, alasan, nik, nominal, oleh)
+             SELECT h.periode, h.agreement_no, h.tahap, 'tolak', $4::text, h.nik, h.insentif_akhir, $5::text FROM penyelesaian_hasil h
+              WHERE h.periode = $1::date AND h.nik = $2::text AND h.agreement_no = $3::text AND h.tahap = ${Math.trunc(tahap)} AND ${masih}
+             ON CONFLICT (periode, agreement_no, tahap) DO UPDATE SET keputusan = 'tolak', alasan = EXCLUDED.alasan, nik = EXCLUDED.nik, nominal = EXCLUDED.nominal, oleh = EXCLUDED.oleh, pada = now()`,
+          [periode, nik, x.agreement_no, x.alasan, oleh])
+      : sql(`UPDATE penyelesaian_hasil h SET dipilih = false WHERE h.periode = $1::date AND h.nik = $2::text AND h.agreement_no = $3::text AND h.tahap = ${Math.trunc(tahap)} AND ${masih}`,
+          [periode, nik, x.agreement_no]),
+    sql(`INSERT INTO penyelesaian_pengajuan_log (periode, nik, aksi, alasan, oleh, tahap) VALUES ($1::date, $2, $3, $4, $5, $6)`,
+      [periode, nik, `${x.cara} kontrak ${x.agreement_no}`, x.alasan, oleh, tahap]),
+  ]);
+
+  // Akhir bulan: penolakan mengubah jumlah progresif, jadi totalnya harus dilihat HO lagi sebelum disetujui.
+  if (!tahap) {
+    await sql.transaction(ubah);
+    await hitungPenyelesaian(periode, nik);
+    return "Kontrak ditolak dan insentifnya dihitung ulang. Periksa total barunya, lalu setujui.";
+  }
+  const hasil: any = await sql.transaction([...ubah, sql(sqlSetujui, [periode, nik, sisa, null, oleh, tahap])]);
+  if (!hasil[hasil.length - 1]?.length) throw new HttpError(409, basi);
+  return null;
 }
 
 export async function bayar(periode: string, nik: string, tahap: number, total: number, oleh: string) {

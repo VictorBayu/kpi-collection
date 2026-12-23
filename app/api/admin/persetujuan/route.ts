@@ -4,7 +4,7 @@ import { menuSesi } from "@/lib/menu";
 import { periodeSah } from "@/lib/periode-indikator";
 import { TidakBisaDihitung } from "@/lib/penyelesaian-hitung";
 import { penyelesaianPic } from "@/lib/penyelesaian-pic";
-import { bayar, daftarPengajuan, kembalikan, kontrakPengajuan, putuskanKontrak, riwayatPengajuan, setujui } from "@/lib/penyelesaian-validasi";
+import { bayar, daftarPengajuan, kembalikan, kontrakPengajuan, putuskanKontrak, riwayatPengajuan, setujui, type Keluar } from "@/lib/penyelesaian-validasi";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export const GET = handler(async (req: Request) => {
 });
 
 /**
- * POST { periode, aksi: "setujui" | "bayar", pic: [{ nik, tahap, total }] }
+ * POST { periode, aksi: "setujui" | "bayar", pic: [{ nik, tahap, total, keluar?: [{ agreement_no, cara, alasan }] }] }
  * POST { periode, aksi: "kembalikan", nik, tahap, alasan }
  * POST { periode, aksi: "tolak" | "batal_tolak", nik, tahap, agreement_no, alasan? }
  */
@@ -58,7 +58,13 @@ export const POST = handler(async (req: Request) => {
   try {
     if (b.aksi === "setujui" || b.aksi === "bayar") {
       for (const p of (Array.isArray(b.pic) ? b.pic : []).slice(0, 500)) {
-        try { await (b.aksi === "setujui" ? setujui : bayar)(periode, String(p?.nik ?? ""), bacaTahap(p?.tahap), Number(p?.total) || 0, s.nik); berhasil++; }
+        const isian = [periode, String(p?.nik ?? ""), bacaTahap(p?.tahap), Number(p?.total) || 0, s.nik] as const;
+        const keluar: Keluar[] = (Array.isArray(p?.keluar) ? p.keluar : []).slice(0, 500).map((x: any) => ({
+          agreement_no: String(x?.agreement_no ?? ""), cara: x?.cara === "tunda" ? "tunda" : "tolak", alasan: String(x?.alasan ?? "").trim().slice(0, 300) || null }));
+        try {
+          const belum = b.aksi === "setujui" ? await setujui(...isian, keluar) : (await bayar(...isian), null);
+          if (belum) gagal.push({ nik: isian[1], pesan: belum }); else berhasil++;
+        }
         catch (e) { if (!(e instanceof HttpError)) throw e; gagal.push({ nik: String(p?.nik), pesan: e.message }); }
       }
     } else if (b.aksi === "kembalikan") { await kembalikan(periode, nik, tahap, alasan, s.nik); berhasil = 1; }

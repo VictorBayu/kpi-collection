@@ -143,6 +143,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Tabel Persetujuan Insentif menampilkan kontrak per pengajuan: tipe, tanggal (Tarik = Tanggal Tarik, Lunas = bayar terakhir), Cash In, Outstanding Principal, OVD, RAL, dan perhitungannya. Persetujuan tetap per pengajuan; saringan tipe menampilkan pengajuan yang memuat tipe itu beserta seluruh kontraknya.
 - Pelunasan khusus: insentif × (Cash In ÷ Outstanding Principal), maksimal 100%.
 - **Approval HO** memeriksa di menu Persetujuan Insentif. Kontrak yang bermasalah bisa ditolak satu per satu (wajib alasan); insentif PIC itu dihitung ulang karena jumlah progresifnya berubah. Menyetujui berarti semua kontrak yang tidak ditolak dianggap sah.
+- **Centang per kontrak:** semua kontrak tercentang sejak awal. Saat menyetujui, kontrak yang dilepas diputuskan satu per satu: **Tolak** (wajib alasan, tidak dibayar) atau **Tunda ke akhir bulan** (hanya tahap tengah bulan). Pengajuan akhir bulan yang memuat penolakan dihitung ulang dulu, lalu disetujui setelah total barunya diperiksa.
 - **Kembalikan** (wajib alasan) mengirim pengajuan ke PIC untuk diajukan lagi. Bisa dilakukan sampai sebelum Dibayar.
 - **Dibayar** final. Nominal masuk Dibayarkan di Dashboard sejak Disetujui.
 - Hak menyetujui mengikuti menu Persetujuan Insentif di Peran & Menu (role bawaan alur ini: Approval HO). Admin (superadmin) juga bisa memutuskan. Tidak ada yang bisa menyetujui insentifnya sendiri.

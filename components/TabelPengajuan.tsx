@@ -10,11 +10,11 @@ export type KontrakAjuan = {
 };
 
 /** Baris kontrak di bawah satu pengajuan: tipe, tanggal, nilai, dan asal nominalnya. */
-export function BarisKontrak({ k }: { k: KontrakAjuan }) {
+export function BarisKontrak({ k, centang }: { k: KontrakAjuan; centang?: React.ReactNode }) {
   const cek = (k.alasan ?? "").split("; ").filter((x) => x.startsWith("catatan: ")).map((x) => x.slice(9));
   return (
     <tr className={k.ditolak ? "ditolak" : undefined}>
-      <td className="pj-cek" />
+      <td className="pj-cek">{centang}</td>
       <td className="pj-kontrak-kol"><b className="num">{k.agreement_no}</b><small className="pn-sub">{[k.produk, `skema ${k.skema}`].filter(Boolean).join(" · ")}</small></td>
       <td><span className={"pn-kat " + k.kategori}>{k.kategori === "tarik" ? "Tarik" : "Lunas"}</span></td>
       <td className="num">{tgl(k.tanggal)}<small className="pn-sub">status {k.status_kontrak ?? "—"}</small></td>
