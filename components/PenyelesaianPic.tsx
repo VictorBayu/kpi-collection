@@ -86,7 +86,7 @@ export default function PenyelesaianPic({ data, bentang = false, ajukan = false,
         {data.ral.length ? (
           <div className="ps-scroll" tabIndex={0} role="region" aria-label="Daftar RAL aktif">
             <table className="ps-tabel">
-              <thead><tr><th>Kontrak</th><th>RAL</th><th className="r">Umur RAL</th><th className="r">OVD awal</th><th>OD Movement</th><th className="r">OSP</th></tr></thead>
+              <thead><tr><th>Kontrak</th><th>RAL</th><th className="r">Umur RAL</th><th className="r">OVD awal</th><th>OD Movement</th><th className="r">Outstanding Principal</th></tr></thead>
               <tbody>
                 {data.ral.map((r) => (
                   <tr key={r.agreement_no}>

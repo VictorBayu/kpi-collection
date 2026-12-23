@@ -5892,6 +5892,22 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .ps-luar[open] .rk-nol-panah{transform:rotate(90deg)}
 .ps-luar ul{list-style:none;margin:6px 0 0 20px;padding:0;display:grid;gap:4px;color:#334155}
 .ps-luar li{display:flex;flex-wrap:wrap;gap:4px 12px}
+/* Tabel persetujuan HO: kontrak dikelompokkan per pengajuan */
+.pj-tabel{min-width:1180px}
+.pj-tabel .pj-cek{width:44px;padding:0 0 0 16px;vertical-align:middle}
+.pj-tabel .pj-cek input{width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
+.pj-tabel tbody td{border-bottom:1px solid var(--line-soft)}
+.pj-tabel tbody:not(:last-child) tr:last-child td{border-bottom:1px solid var(--line)}
+.pj-grup>td,.pj-tabel .pj-grup>th{position:static;padding:10px 12px;background:#F8FAFC;border-bottom:1px solid var(--line-soft);font-weight:400;white-space:normal;vertical-align:middle}
+.pj-orang{display:flex;align-items:center;gap:16px}
+.pj-orang>span:first-child{flex:1;min-width:0}
+.pj-orang b{display:block;font-size:14px;font-weight:600;color:var(--ink)}
+.pj-orang small{font-size:12px;line-height:1.5;color:var(--ink-soft)}
+.pj-jejak{text-align:right}
+.pj-grup>td b{font-size:14px}
+.pj-tabel .pj-hitung{min-width:220px;white-space:normal;line-height:1.5;color:var(--ink-soft)}
+.pj-tabel tr.ditolak td{color:var(--ink-soft);background:#FEF7F7}
+.pj-tolak{color:var(--bad-ink)}
 /* Pengajuan PIC (.pp-*): tahap sebagai tab, kontrak dipilih dengan centang */
 .pp-tab{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;padding:16px 20px 0}
 .pp-tab button{display:grid;gap:2px;min-height:64px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-size:13px;color:var(--ink-soft);text-align:left;cursor:pointer}

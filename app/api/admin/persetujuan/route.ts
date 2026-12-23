@@ -4,7 +4,7 @@ import { menuSesi } from "@/lib/menu";
 import { periodeSah } from "@/lib/periode-indikator";
 import { TidakBisaDihitung } from "@/lib/penyelesaian-hitung";
 import { penyelesaianPic } from "@/lib/penyelesaian-pic";
-import { bayar, daftarPengajuan, kembalikan, putuskanKontrak, riwayatPengajuan, setujui } from "@/lib/penyelesaian-validasi";
+import { bayar, daftarPengajuan, kembalikan, kontrakPengajuan, putuskanKontrak, riwayatPengajuan, setujui } from "@/lib/penyelesaian-validasi";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,12 +19,17 @@ const bacaTahap = (v: unknown) => {
   return t;
 };
 
-/** GET ?periode= → daftar pengajuan; &nik=&tahap= → rincian satu pengajuan. */
+/** GET ?periode= → daftar pengajuan; &kontrak=<status> → kontraknya; &nik=&tahap= → rincian satu pengajuan. */
 export const GET = handler(async (req: Request) => {
   const s = await requireMenu("admin_persetujuan");
   const u = new URL(req.url);
   const periode = periodeSah(u.searchParams.get("periode"));
   if (!periode) throw new HttpError(400, "Periode tidak sah.");
+  const status = u.searchParams.get("kontrak");
+  if (status) {
+    if (status !== "estimasi" && status !== "diajukan" && status !== "disetujui" && status !== "dibayar") throw new HttpError(400, "Status tidak dikenal.");
+    return Response.json({ kontrak: await kontrakPengajuan(periode, status) });
+  }
   const nik = u.searchParams.get("nik");
   if (nik) {
     const tahap = bacaTahap(u.searchParams.get("tahap"));

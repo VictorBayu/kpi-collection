@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Ikon from "@/components/Ikon";
 import JudulHalaman from "@/components/JudulHalaman";
 import KotakCari from "@/components/KotakCari";
+import { BarisKontrak, type KontrakAjuan } from "@/components/TabelPengajuan";
 import DialogAlasan from "@/components/DialogAlasan";
 import PenyelesaianPic from "@/components/PenyelesaianPic";
 import { STATUS_PERIODE } from "@/components/PenyelesaianRincian";
@@ -15,6 +16,7 @@ type Baris = { nik: string; tahap: number; dari: string | null; sampai: string |
   status: Status; disetujui_oleh: string | null; disetujui_pada: string | null; dibayar_oleh: string | null; total_diajukan: string | null; diajukan_pada: string | null; alasan_kembali: string | null };
 type Riwayat = { aksi: string; alasan: string | null; total: string | null; pada: string; nama: string };
 const TAB: [Status, string][] = [["diajukan", "Perlu disetujui"], ["disetujui", "Siap dibayar"], ["dibayar", "Dibayar"], ["estimasi", "Belum diajukan"]];
+const PER = 25;
 const kunci = (r: { nik: string; tahap: number }) => `${r.nik}|${r.tahap}`;
 const labelTahap = (r: Pick<Baris, "tahap" | "dari" | "sampai">) => namaTahap(r.tahap) + (r.dari && r.sampai ? ` · ${rentangTgl(r.dari, r.sampai)}` : "");
 const waktu = (s: string | null) => (s ? new Date(s).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "—");
@@ -26,6 +28,9 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
   const [tab, setTab] = useState<Status>("diajukan");
   const [cari, setCari] = useState("");
   const [tahap, setTahap] = useState("");
+  const [tipe, setTipe] = useState<"" | "tarik" | "lunas">("");
+  const [isi, setIsi] = useState<KontrakAjuan[] | null>(null);
+  const [hal, setHal] = useState(0);
   const [pilih, setPilih] = useState<Set<string>>(new Set());
   const [buka, setBuka] = useState<string | null>(null);
   const [rinci, setRinci] = useState<{ pic: DataPic | null; riwayat: Riwayat[] } | null>(null);
@@ -45,6 +50,19 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
     }).catch(() => { if (!usang) { setPesan({ t: "Gagal terhubung ke server.", nada: "bad" }); setDaftar([]); } });
     return () => { usang = true; };
   }, [periode]);
+
+  // Kontrak dimuat per status, dan dimuat ulang tiap daftar berubah setelah keputusan.
+  useEffect(() => {
+    if (!daftar) return;
+    let usang = false;
+    setIsi(null);
+    fetch(`/api/admin/persetujuan?periode=${periode}&kontrak=${tab}`, { cache: "no-store" }).then(async (r) => {
+      const j = await r.json().catch(() => ({}));
+      if (usang) return;
+      if (r.ok) setIsi(j.kontrak); else { setIsi([]); setPesan({ t: j.error ?? "Gagal memuat kontrak.", nada: "bad" }); }
+    }).catch(() => { if (!usang) { setIsi([]); setPesan({ t: "Gagal terhubung ke server.", nada: "bad" }); } });
+    return () => { usang = true; };
+  }, [daftar, tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function muatRinci(k: string) {
     const [nik, t] = k.split("|");
@@ -69,7 +87,14 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
   }
 
   const k = cari.trim().toLowerCase();
-  const tampil = useMemo(() => (daftar ?? []).filter((r) => r.status === tab && (!tahap || r.tahap === Number(tahap)) && (!k || `${r.nik} ${r.nama} ${r.jabatan ?? ""} ${r.cabang ?? ""} ${r.area ?? ""}`.toLowerCase().includes(k))), [daftar, tab, k, tahap]);
+  const perAjuan = useMemo(() => { const m = new Map<string, KontrakAjuan[]>(); for (const x of isi ?? []) { const y = kunci(x); if (!m.has(y)) m.set(y, []); m.get(y)!.push(x); } return m; }, [isi]);
+  // Pengajuan disetujui utuh, jadi saringan tipe dan pencarian kontrak menyaring pengajuannya, bukan menyembunyikan kontrak di dalamnya.
+  const tampil = useMemo(() => (daftar ?? []).filter((r) => r.status === tab && (!tahap || r.tahap === Number(tahap)) 
+    && (!tipe || (perAjuan.get(kunci(r)) ?? []).some((x) => x.kategori === tipe))
+    && (!k || `${r.nik} ${r.nama} ${r.jabatan ?? ""} ${r.cabang ?? ""} ${r.area ?? ""}`.toLowerCase().includes(k) || (perAjuan.get(kunci(r)) ?? []).some((x) => x.agreement_no.includes(k)))), [daftar, tab, k, tahap, tipe, perAjuan]);
+  const totalHal = Math.max(1, Math.ceil(tampil.length / PER)), halIni = Math.min(hal, totalHal - 1);
+  const halaman = tampil.slice(halIni * PER, halIni * PER + PER);
+  const kosong = !tampil.length;
   const tahapAda = [...new Map((daftar ?? []).map((r) => [r.tahap, r])).values()].sort((a, b) => (a.dari ?? "9").localeCompare(b.dari ?? "9"));
   const berTahap = tahapAda.some((r) => r.tahap > 0);
   const jumlah = (s: Status) => (daftar ?? []).filter((r) => r.status === s && (!tahap || r.tahap === Number(tahap)));
@@ -132,41 +157,52 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
         <section className="card pn-hasil">
           <div className="pj-tab" role="tablist" aria-label="Status pengajuan">
             {TAB.map(([s, l]) => (
-              <button key={s} type="button" role="tab" aria-selected={tab === s} className={tab === s ? "on" : ""} onClick={() => { setTab(s); setPilih(new Set()); }}>
+              <button key={s} type="button" role="tab" aria-selected={tab === s} className={tab === s ? "on" : ""} onClick={() => { if (s === tab) return; setTab(s); setPilih(new Set()); setHal(0); setIsi(null); }}>
                 <span>{l}</span><b className="num">{jumlah(s).length}</b><small className="num">{rp(nominal(s))}</small>
               </button>))}
           </div>
           <div className="ti-alat pn-alat">
-            <KotakCari nilai={cari} onUbah={(v) => { setCari(v); setPilih(new Set()); }} placeholder="Cari NIK, nama, cabang" lebar={260} />
-            {berTahap && <select value={tahap} aria-label="Saring tahap" onChange={(e) => { setTahap(e.target.value); setPilih(new Set()); }}>
+            <KotakCari nilai={cari} onUbah={(v) => { setCari(v); setPilih(new Set()); setHal(0); }} placeholder="Cari kontrak, NIK, nama, cabang" lebar={280} />
+            {berTahap && <select value={tahap} aria-label="Saring tahap" onChange={(e) => { setTahap(e.target.value); setPilih(new Set()); setHal(0); }}>
               <option value="">Semua tahap</option>{tahapAda.map((r) => <option key={r.tahap} value={r.tahap}>{labelTahap(r)}</option>)}</select>}
+            <div className="wz-segmen" role="group" aria-label="Saring tipe">
+              {([["", "Semua"], ["tarik", "Tarik"], ["lunas", "Lunas"]] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={tipe === v} className={tipe === v ? "on" : ""} onClick={() => { setTipe(v); setPilih(new Set()); setHal(0); }}>{l}</button>)}
+            </div>
             {bisaPilih && terpilih.length > 0 && (
               <button type="button" className="btn primary pj-massal" disabled={sibuk} onClick={() => proses(tab === "diajukan" ? "setujui" : "bayar", terpilih)}>
                 {sibuk ? "Memproses…" : `${tab === "diajukan" ? "Setujui" : "Tandai dibayar"} ${terpilih.length} pengajuan · ${rp(totalPilih)}`}</button>)}
           </div>
-          <div className="ps-scroll pj-scroll">
-            <table className="ps-tabel">
-              <thead><tr>
-                {bisaPilih && <th><input type="checkbox" aria-label="Pilih semua pengajuan" checked={layak.length > 0 && terpilih.length === layak.length} onChange={(e) => setPilih(new Set(e.target.checked ? layak.map(kunci) : []))} /></th>}
-                <th>PIC</th><th>Jabatan · cabang</th>{berTahap && <th>Tahap</th>}<th className="r">Kontrak</th><th className="r">Insentif</th><th>Status</th><th>Diajukan</th>{tab !== "diajukan" && tab !== "estimasi" && <th>{tab === "dibayar" ? "Disetujui · dibayar oleh" : "Disetujui oleh"}</th>}<th aria-label="Rincian" /></tr></thead>
-              <tbody>
-                {tampil.map((r) => (
-                  <tr key={kunci(r)}>
-                    {bisaPilih && <td><input type="checkbox" aria-label={`Pilih ${r.nama}`} disabled={r.nik === saya.nik || Number(r.total) <= 0} checked={pilih.has(kunci(r))}
-                      onChange={(e) => setPilih((p) => { const b = new Set(p); if (e.target.checked) b.add(kunci(r)); else b.delete(kunci(r)); return b; })} /></td>}
-                    <td><b>{r.nama}</b><small className="pn-sub">{r.nik}</small></td>
-                    <td>{r.jabatan ?? "—"}<small className="pn-sub">{r.cabang ?? ""}</small></td>
-                    {berTahap && <td>{namaTahap(r.tahap)}<small className="pn-sub">{r.dari && r.sampai ? rentangTgl(r.dari, r.sampai) : ""}</small></td>}
-                    <td className="r num">{r.kontrak}</td><td className="r num"><b>{rp(Number(r.total))}</b></td>
-                    <td><span className={"pa-status " + STATUS_PERIODE[r.status].nada}>{r.status === "estimasi" && r.alasan_kembali ? "Dikembalikan" : STATUS_PERIODE[r.status].label}</span></td>
-                    <td className="num">{r.status === "estimasi" ? "—" : waktu(r.diajukan_pada)}</td>
-                    {tab !== "diajukan" && tab !== "estimasi" && <td><span className="num">{r.disetujui_oleh ?? "—"}</span><small className="pn-sub">{tab === "dibayar" ? `dibayar oleh ${r.dibayar_oleh ?? "—"}` : waktu(r.disetujui_pada)}</small></td>}
-                    <td className="r"><button type="button" className="btn ghost sm" onClick={() => muatRinci(kunci(r))}>Periksa</button></td>
-                  </tr>))}
-                {!tampil.length && <tr><td colSpan={10} className="empty">{daftar === null ? "Memuat…" : "Tidak ada pengajuan di status ini."}</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          {kosong ? <p className="ps-kosong muted">{daftar === null ? "Memuat…" : "Tidak ada pengajuan yang cocok."}</p> : (
+            <div className="ps-scroll pj-scroll" tabIndex={0} role="region" aria-label="Kontrak per pengajuan">
+              <table className="ps-tabel pj-tabel">
+                <thead><tr>
+                  <th className="pj-cek">{bisaPilih && <input type="checkbox" aria-label="Pilih semua pengajuan" checked={layak.length > 0 && terpilih.length === layak.length} onChange={(e) => setPilih(new Set(e.target.checked ? layak.map(kunci) : []))} />}</th>
+                  <th>Kontrak</th><th>Tipe</th><th>Tanggal</th><th className="r">Cash In</th><th className="r">Outstanding Principal</th><th className="r">OVD awal</th><th>RAL</th><th>Perhitungan</th><th className="r">Insentif</th></tr></thead>
+                {halaman.map((r) => (
+                  <tbody key={kunci(r)}>
+                    <tr className="pj-grup">
+                      <td className="pj-cek">{bisaPilih && <input type="checkbox" aria-label={`Pilih pengajuan ${r.nama}`} disabled={r.nik === saya.nik || Number(r.total) <= 0} checked={pilih.has(kunci(r))}
+                        onChange={(e) => setPilih((p) => { const b = new Set(p); if (e.target.checked) b.add(kunci(r)); else b.delete(kunci(r)); return b; })} />}</td>
+                      <th scope="rowgroup" colSpan={8}>
+                        <div className="pj-orang">
+                          <span><b>{r.nama}</b><small>{[r.nik, r.jabatan, r.cabang, berTahap ? labelTahap(r) : null].filter(Boolean).join(" · ")}</small></span>
+                          {r.status === "estimasi" && r.alasan_kembali && <span className="pa-status warn">Dikembalikan</span>}
+                          {r.status !== "estimasi" && <small className="pj-jejak">{r.status === "diajukan" ? <>Diajukan {waktu(r.diajukan_pada)}</> : <>Disetujui {r.disetujui_oleh ?? "—"}, {waktu(r.disetujui_pada)}{r.status === "dibayar" && <><br />Dibayar {r.dibayar_oleh ?? "—"}</>}</>}</small>}
+                          <button type="button" className="btn ghost sm" aria-label={`Periksa pengajuan ${r.nama}`} onClick={() => muatRinci(kunci(r))}>Periksa</button>
+                        </div>
+                      </th>
+                      <td className="r num"><b>{rp(Number(r.total))}</b><small className="pn-sub">{r.kontrak} kontrak</small></td>
+                    </tr>
+                    {isi === null ? <tr><td /><td colSpan={9} className="muted">Memuat kontrak…</td></tr> : (perAjuan.get(kunci(r)) ?? []).map((x) => <BarisKontrak key={x.agreement_no} k={x} />)}
+                  </tbody>))}
+              </table>
+            </div>)}
+          {totalHal > 1 && (
+            <div className="ti-halaman">
+              <button type="button" className="btn ghost sm" disabled={halIni === 0} onClick={() => setHal(halIni - 1)}>Sebelumnya</button>
+              <span className="muted">Halaman {halIni + 1} dari {totalHal} · {tampil.length.toLocaleString("id-ID")} pengajuan</span>
+              <button type="button" className="btn ghost sm" disabled={halIni + 1 >= totalHal} onClick={() => setHal(halIni + 1)}>Berikutnya</button>
+            </div>)}
         </section>
       )}
       {alasan && buka && <DialogAlasan judul={alasan.aksi === "tolak" ? `Tolak kontrak ${alasan.agreement_no}` : `Kembalikan pengajuan ${aktif?.nama ?? ""}`}

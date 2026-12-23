@@ -148,6 +148,17 @@ export async function daftarPengajuan(periode: string) {
       ORDER BY MAX(g.diajukan_pada) NULLS LAST, total DESC`, [periode]);
 }
 
+/** Kontrak di dalam pengajuan berstatus tertentu, untuk tabel persetujuan. */
+export const kontrakPengajuan = (periode: string, status: StatusPengajuan) => q<any>(
+  `SELECT h.nik, h.tahap::int AS tahap, h.agreement_no, h.kategori, h.produk, to_char(h.tanggal, 'YYYY-MM-DD') AS tanggal, h.status_kontrak, h.cash_in, h.osp, h.ovd_awal, h.angke_awal, h.skema,
+          h.ral_no, h.ral_status, to_char(h.ral_tanggal, 'YYYY-MM-DD') AS ral_tanggal, h.persen, h.maks, h.insentif_awal, h.rasio_khusus, h.nominal_biaya, h.faktor_biaya, h.tambahan_pd,
+          h.porsi, h.insentif_akhir, h.dibayar_awal, h.bayar, h.alasan, x.tolak AS ditolak
+     FROM v_penyelesaian h
+     LEFT JOIN penyelesaian_pengajuan g ON g.periode = h.periode AND g.nik = h.nik AND g.tahap = h.tahap
+     CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM penyelesaian_validasi v WHERE v.periode = h.periode AND v.agreement_no = h.agreement_no AND v.tahap = h.tahap AND v.keputusan = 'tolak') AS tolak) x
+    WHERE h.periode = $1::date AND h.nik IS NOT NULL AND h.dipilih AND COALESCE(g.status, 'estimasi') = $2 AND (h.bayar > 0 OR x.tolak)
+    ORDER BY h.nik, h.tahap, h.kategori DESC, h.tanggal, h.agreement_no`, [periode, status]);
+
 export const riwayatPengajuan = (periode: string, nik: string, tahap: number) => q<any>(
   `SELECT l.aksi, l.alasan, l.total, l.pada, CASE WHEN l.oleh IS NULL THEN NULL ELSE l.oleh || COALESCE(' - ' || u.nama, '') END AS nama FROM penyelesaian_pengajuan_log l
      LEFT JOIN app_user u ON u.nik = l.oleh WHERE l.periode = $1::date AND l.nik = $2 AND l.tahap = $3 ORDER BY l.pada DESC LIMIT 50`, [periode, nik, tahap]);

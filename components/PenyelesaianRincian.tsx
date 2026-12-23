@@ -18,10 +18,22 @@ export const tgl = (s: string | null) => { if (!s) return "—"; const [y, m, d]
 export const jam = (s: string | null) => (s ? new Date(s).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }) : "");
 export const n = (v: unknown) => Number(v) || 0;
 
+const persenRasio = (v: unknown) => `${(n(v) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`;
+type Hitung = Pick<KontrakPic, "kategori" | "persen" | "maks" | "insentif_awal" | "rasio_khusus" | "faktor_biaya" | "tambahan_pd" | "porsi" | "dibayar_awal">;
+/** Perhitungan satu kontrak dalam satu baris, untuk tabel. */
+export const ringkasHitung = (k: Hitung) => [
+  k.kategori === "lunas" ? `${n(k.persen)}% × Cash In${k.maks !== null ? ` (maks ${rp(n(k.maks))})` : ""}` : `Nominal tetap ${rp(n(k.insentif_awal))}`,
+  k.rasio_khusus !== null && n(k.rasio_khusus) < 1 && `× ${persenRasio(k.rasio_khusus)} pelunasan khusus`,
+  k.faktor_biaya !== null && `× ${n(k.faktor_biaya)}% faktor biaya`,
+  n(k.tambahan_pd) > 0 && `+ ${rp(n(k.tambahan_pd))} PD`,
+  n(k.porsi) !== 100 && `× ${n(k.porsi)}% porsi RAL internal`,
+  n(k.dibayar_awal) > 0 && `− ${rp(n(k.dibayar_awal))} tahap sebelumnya`,
+].filter(Boolean).join(" ");
+
 /** Rantai perhitungan satu kontrak: realisasi → penerima → tarif → nominal → validasi. */
 export function LangkahPenyelesaian({ k }: { k: KontrakPic }) {
   const ubah: { label: string; ket: string; nilai: string }[] = [];
-  if (k.rasio_khusus !== null && n(k.rasio_khusus) < 1) ubah.push({ label: "Pelunasan khusus", ket: "Cash In ÷ OSP", nilai: `× ${(n(k.rasio_khusus) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` });
+  if (k.rasio_khusus !== null && n(k.rasio_khusus) < 1) ubah.push({ label: "Pelunasan khusus", ket: `Cash In ${rp(n(k.cash_in))} ÷ Outstanding Principal ${rp(n(k.osp))}`, nilai: `× ${persenRasio(k.rasio_khusus)}` });
   if (k.faktor_biaya !== null) ubah.push({ label: "Faktor biaya", ket: `total biaya ${rp(n(k.nominal_biaya))}`, nilai: `× ${n(k.faktor_biaya)}%` });
   if (n(k.tambahan_pd) > 0) ubah.push({ label: "Tambahan PD", ket: `Collection Score ${k.collection_score ?? "—"}`, nilai: `+ ${rp(n(k.tambahan_pd))}` });
   if (n(k.porsi) !== 100) ubah.push({ label: "Porsi RAL internal", ket: "RAL terakhir eksternal", nilai: `× ${n(k.porsi)}%` });
@@ -33,6 +45,10 @@ export function LangkahPenyelesaian({ k }: { k: KontrakPic }) {
         <span className="ps-l">Realisasi</span>
         <span>OD Movement <b>{k.od_movement ?? "—"}</b>
           {k.kategori === "tarik" ? <> · Tanggal Tarik <b>{tgl(k.tgl_tarik)}</b></> : k.tanggal ? <> · bayar terakhir <b>{tgl(k.tanggal)}</b></> : null} · status kontrak <b>{k.status_kontrak ?? "—"}</b></span>
+      </li>
+      <li>
+        <span className="ps-l">{k.kategori === "lunas" ? "Nilai pelunasan" : "Nilai kontrak"}</span>
+        <span>{k.kategori === "lunas" && <>Cash In <b className="num">{k.cash_in === null ? "—" : rp(n(k.cash_in))}</b> · </>}Outstanding Principal <b className="num">{k.osp === null ? "—" : rp(n(k.osp))}</b></span>
       </li>
       {k.tgl_klaim && <li className="gagal"><span className="ps-l">Klaim asuransi</span><span>Tanggal klaim <b>{tgl(k.tgl_klaim)}</b></span></li>}
       {k.funding_kontrak && <li className="gagal"><span className="ps-l">Potong funding</span><span>Unit yang sama dibiayai lagi di kontrak <b className="num">{k.funding_kontrak}</b> · cair <b>{tgl(k.funding_tgl)}</b></span></li>}

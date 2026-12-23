@@ -138,6 +138,8 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Alur per PIC per tahap pembayaran: Estimasi → Diajukan (oleh PIC) → Disetujui (oleh Approval HO) → Dibayar (oleh Approval HO).
 - **PIC mengajukan** insentifnya sendiri dari Dasbor saya. Untuk akhir bulan, tombol Ajukan ke HO terbuka setelah data EOM periode itu diterbitkan di Rekon Data EOM dan admin menjalankan Hitung ulang sesudahnya. Pengingat muncul di Dasbor saya dan Progres harian.
 - Sejak diajukan, angka PIC itu terkunci. Hitung ulang tetap berjalan untuk PIC lain.
+- Tabel Persetujuan Insentif menampilkan kontrak per pengajuan: tipe, tanggal (Tarik = Tanggal Tarik, Lunas = bayar terakhir), Cash In, Outstanding Principal, OVD, RAL, dan perhitungannya. Persetujuan tetap per pengajuan; saringan tipe menampilkan pengajuan yang memuat tipe itu beserta seluruh kontraknya.
+- Pelunasan khusus: insentif × (Cash In ÷ Outstanding Principal), maksimal 100%.
 - **Approval HO** memeriksa di menu Persetujuan Insentif. Kontrak yang bermasalah bisa ditolak satu per satu (wajib alasan); insentif PIC itu dihitung ulang karena jumlah progresifnya berubah. Menyetujui berarti semua kontrak yang tidak ditolak dianggap sah.
 - **Kembalikan** (wajib alasan) mengirim pengajuan ke PIC untuk diajukan lagi. Bisa dilakukan sampai sebelum Dibayar.
 - **Dibayar** final. Nominal masuk Dibayarkan di Dashboard sejak Disetujui.
