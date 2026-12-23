@@ -14,8 +14,8 @@ export function BarisKontrak({ k }: { k: KontrakAjuan }) {
   const cek = (k.alasan ?? "").split("; ").filter((x) => x.startsWith("catatan: ")).map((x) => x.slice(9));
   return (
     <tr className={k.ditolak ? "ditolak" : undefined}>
-      <td />
-      <td><b className="num">{k.agreement_no}</b><small className="pn-sub">{[k.produk, `skema ${k.skema}`].filter(Boolean).join(" · ")}</small></td>
+      <td className="pj-cek" />
+      <td className="pj-kontrak-kol"><b className="num">{k.agreement_no}</b><small className="pn-sub">{[k.produk, `skema ${k.skema}`].filter(Boolean).join(" · ")}</small></td>
       <td><span className={"pn-kat " + k.kategori}>{k.kategori === "tarik" ? "Tarik" : "Lunas"}</span></td>
       <td className="num">{tgl(k.tanggal)}<small className="pn-sub">status {k.status_kontrak ?? "—"}</small></td>
       <td className="r num">{k.kategori === "lunas" && k.cash_in !== null ? rp(n(k.cash_in)) : "—"}</td>
@@ -23,7 +23,7 @@ export function BarisKontrak({ k }: { k: KontrakAjuan }) {
       <td className="r num">{k.ovd_awal ?? "—"}<small className="pn-sub">angsuran ke-{k.angke_awal ?? "—"}</small></td>
       <td className="num">{k.ral_no ?? "—"}<small className="pn-sub">{[k.ral_status, tgl(k.ral_tanggal)].filter(Boolean).join(" · ")}</small></td>
       <td className="pj-hitung">{ringkasHitung(k)}{cek.map((c) => <small className="pn-sub pn-cek" key={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</small>)}</td>
-      <td className="r num"><b>{rp(k.ditolak ? 0 : n(k.bayar))}</b>{k.ditolak && <small className="pn-sub pj-tolak">Ditolak</small>}</td>
+      <td className="r num pj-akhir"><b>{rp(k.ditolak ? 0 : n(k.bayar))}</b>{k.ditolak && <small className="pn-sub pj-tolak">Ditolak</small>}</td>
     </tr>
   );
 }

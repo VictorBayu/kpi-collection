@@ -1,5 +1,6 @@
 import { tarikSemua } from "@/lib/tarik-api";
 import { hitungSemuaIndikator } from "@/lib/hitung-indikator";
+import { hitungPenyelesaianOtomatis } from "@/lib/penyelesaian-hitung";
 import { sinkronAkunDariApi } from "@/lib/akun-otomatis";
 
 export const runtime = "nodejs";
@@ -60,5 +61,6 @@ export async function GET(req: Request) {
   // Kegagalannya tidak boleh menghentikan penghitungan KPI.
   const akun = await sinkronAkunDariApi().catch(() => null);
   const hitung = await hitungSemuaIndikator();
-  return Response.json({ tahap: "selesai", tarik, hitung, akun });
+  const penyelesaian = await hitungPenyelesaianOtomatis();
+  return Response.json({ tahap: "selesai", tarik, hitung, akun, penyelesaian });
 }

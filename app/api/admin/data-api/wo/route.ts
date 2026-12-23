@@ -1,6 +1,7 @@
 import { requireMenu, handler, HttpError } from "@/lib/auth";
 import { q, auditLog } from "@/lib/db";
 import { tarikSemua } from "@/lib/tarik-api";
+import { hitungPenyelesaianOtomatis } from "@/lib/penyelesaian-hitung";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,6 +32,7 @@ export const POST = handler(async () => {
   const s = await requireMenu("admin_data_api");
   const tarik = await tarikSemua("manual", "wo");
   await auditLog(s.sub, "data_api.tarik_wo", undefined, { berhasil: tarik.berhasil, baris: tarik.jumlahBaris });
+  if (tarik.berhasil) await hitungPenyelesaianOtomatis();
   return Response.json({ tarik });
 });
 

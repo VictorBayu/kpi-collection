@@ -128,6 +128,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Kontrak yang tidak dipilih di tengah bulan pindah ke akhir bulan. Kontrak yang tidak dipilih di akhir bulan tidak dibayarkan untuk periode itu, kecuali HO mengembalikan pengajuannya. HO melihat daftar yang tidak dipilih.
 - Tahap tengah bulan memakai tarif dasar (pita terendah). Progresif dihitung setelah data EOM terbit, dari seluruh kontrak sebulan.
 - **Akhir bulan** otomatis: kontrak yang belum diajukan dibayar penuh, kontrak yang sudah disetujui di tengah bulan dibayar kekurangannya saja. Kontrak yang ditolak HO di tengah bulan tetap ditolak, kecuali HO membatalkannya di pengajuan akhir bulan.
+- Insentif penyelesaian bulan berjalan dihitung ulang otomatis setiap tarikan LOC atau WO (terjadwal maupun manual), jadi tahap terbuka sendiri pada tarikan pertama sesudah tanggal akhirnya. Tombol Hitung ulang tetap dipakai setelah mengubah tarif, pengaturan, atau pemetaan nama.
 - Pengajuan satu tahap terbuka setelah tanggal akhirnya lewat dan Hitung ulang dijalankan, lalu ditutup saat data EOM terbit. Tahap yang tidak sempat diajukan ikut akhir bulan.
 - Pengajuan akhir bulan baru bisa dikirim bila semua pengajuan tahap sebelumnya sudah diputuskan HO.
 - Range yang sudah ada pengajuannya terkunci.
@@ -138,6 +139,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Alur per PIC per tahap pembayaran: Estimasi → Diajukan (oleh PIC) → Disetujui (oleh Approval HO) → Dibayar (oleh Approval HO).
 - **PIC mengajukan** insentifnya sendiri dari Dasbor saya. Untuk akhir bulan, tombol Ajukan ke HO terbuka setelah data EOM periode itu diterbitkan di Rekon Data EOM dan admin menjalankan Hitung ulang sesudahnya. Pengingat muncul di Dasbor saya dan Progres harian.
 - Sejak diajukan, angka PIC itu terkunci. Hitung ulang tetap berjalan untuk PIC lain.
+- Kolom Kontrak dan Insentif pada tabel Persetujuan tetap terlihat saat tabel digeser; halaman dibagi per pengajuan (10/25/50).
 - Tabel Persetujuan Insentif menampilkan kontrak per pengajuan: tipe, tanggal (Tarik = Tanggal Tarik, Lunas = bayar terakhir), Cash In, Outstanding Principal, OVD, RAL, dan perhitungannya. Persetujuan tetap per pengajuan; saringan tipe menampilkan pengajuan yang memuat tipe itu beserta seluruh kontraknya.
 - Pelunasan khusus: insentif × (Cash In ÷ Outstanding Principal), maksimal 100%.
 - **Approval HO** memeriksa di menu Persetujuan Insentif. Kontrak yang bermasalah bisa ditolak satu per satu (wajib alasan); insentif PIC itu dihitung ulang karena jumlah progresifnya berubah. Menyetujui berarti semua kontrak yang tidak ditolak dianggap sah.

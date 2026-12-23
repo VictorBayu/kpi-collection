@@ -437,6 +437,20 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
 }
 
 /**
+ * Dipanggil setelah data ditarik, supaya tahap pembayaran terbuka sendiri dan
+ * angkanya mengikuti data terbaru. Kegagalannya tidak boleh menggagalkan tarikan.
+ */
+export async function hitungPenyelesaianOtomatis() {
+  try {
+    const h = await hitungPenyelesaian(periodeBerjalan());
+    return { berhak: h.berhak, total: h.total, pic: h.pic };
+  } catch (e: any) {
+    console.error("Hitung ulang penyelesaian otomatis gagal:", e);
+    return { galat: String(e?.message ?? e) };
+  }
+}
+
+/**
  * Status validasi efektif satu kontrak. Keputusan "valid" hanya berlaku untuk
  * nik & nominal yang dipotret; bila hasil hitung bergeser → cek_ulang.
  */

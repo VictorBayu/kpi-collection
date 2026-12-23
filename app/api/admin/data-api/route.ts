@@ -1,3 +1,4 @@
+import { hitungPenyelesaianOtomatis } from "@/lib/penyelesaian-hitung";
 import { requireMenu, handler, HttpError } from "@/lib/auth";
 import { q, auditLog } from "@/lib/db";
 import { tarikSemua } from "@/lib/tarik-api";
@@ -130,6 +131,7 @@ export const PATCH = handler(async (req) => {
   // Kegagalannya tidak boleh menghentikan penghitungan KPI.
   const akun = await sinkronAkunDariApi().catch(() => null);
   const hitung = await hitungSemuaIndikator();
+  await hitungPenyelesaianOtomatis();
   return Response.json({ tarik, hitung, akun });
 });
 
