@@ -23,7 +23,7 @@ export default function PerformaPic({ data }: { data: Data }) {
     const b: { k: Bagian; l: string }[] = [];
     if (review) b.push({ k: "review", l: "Performance Review" });
     if (hm.baris.length) b.push({ k: "hm", l: "Half Month" });
-    if (progresif) b.push({ k: "progresif", l: "Progresif BTC" });
+    if (progresif) b.push({ k: "progresif", l: "Insentif BTC" });
     if (reg && data.adaLkh) b.push({ k: "reg", l: "Regularity" });
     if (otong) b.push({ k: "otong", l: "OTONG to Champion" });
     if (champion.length) b.push({ k: "champion", l: "Collection Champion" });
@@ -60,7 +60,7 @@ export default function PerformaPic({ data }: { data: Data }) {
           <span className={`pr-kat ${WARNA[review.kategori]}`}>{review.kategori}</span>,
           `KPI ${review.kpi.toFixed(2)} · bulan ke-${review.bulanKe}`)}
         {ubin("hm", "Half Month", <>{hmCapai}<small> / {hm.baris.length}</small></>, hm.tgl ? `indikator tercapai · snapshot ${hm.tgl}` : "indikator tercapai")}
-        {progresif && ubin("progresif", "Progresif BTC", rp(progresif.insentif), "proyeksi bulan berjalan")}
+        {progresif && ubin("progresif", "Insentif BTC", rp(progresif.insentif), "proyeksi bulan berjalan")}
         {reg && data.adaLkh && ubin("reg", "Penalty regularity",
           <span className={reg.totalPenalty ? "pr-bad" : ""}>{reg.totalPenalty ? `−${reg.totalPenalty.toFixed(2)}` : "0"}</span>,
           "pengurang KPI, maks. 1,00")}
@@ -107,12 +107,27 @@ export default function PerformaPic({ data }: { data: Data }) {
         {aktif === "progresif" && progresif && (
           <>
             <div className="md-ringkas">
-              {[["BTC 1-30", progresif.b130, "≥30 / 40"], ["31-60", progresif.b3160, "≥5 / 8"], ["61-90", progresif.b6190, "≥2 / 4"], ["91+", progresif.b91, "≥2 / 4"]].map(([l, n, t]) => (
+              {[["BTC R2 1-30", progresif.b130, "≥30 / 40"], ["31-60", progresif.b3160, "≥5 / 8"], ["61-90", progresif.b6190, "≥2 / 4"], ["91+", progresif.b91, "≥2 / 4"]].map(([l, n, t]) => (
                 <div key={l as string}><span>{l} · ambang {t}</span><b>{n as number} <small className="muted">kontrak</small></b></div>
               ))}
             </div>
-            <div className="pp-baris"><span className="muted">Insentif progresif</span><b>{rp(progresif.insentif)}</b></div>
-            {progresif.rincian && <p className="muted pp-cat">{progresif.rincian}</p>}
+            <div className="pp-baris"><span className="muted">Dasar · {progresif.btc} kontrak BTC, {progresif.partial} kontrak Partial</span><b>{rp(progresif.dasar)}</b></div>
+            <div className="pp-baris"><span className="muted">Progresif{progresif.rincian ? ` · ${progresif.rincian}` : ""}</span><b>{rp(progresif.progresif)}</b></div>
+            <div className="pp-baris"><span className="muted">Total</span><b>{rp(progresif.insentif)}</b></div>
+            {!!progresif.kontrak?.length && (
+              <div className="pr-scroll pp-tabel">
+                <table className="pa-tabel pr-tbl">
+                  <thead><tr><th>Kontrak</th><th>Jenis</th><th>Bucket awal</th><th className="r">Angsuran dibayar</th><th className="r">Outstanding Principal</th><th>PD</th><th className="r">Tarif</th><th className="r">Dasar</th></tr></thead>
+                  <tbody>{progresif.kontrak.map((k) => (
+                    <tr key={k.agreement_no}>
+                      <td className="num">{k.agreement_no} <span className="muted">{k.produk}</span></td><td>{k.jenis}</td><td>{k.bucket}</td>
+                      <td className="r num">{k.angsuran.toLocaleString("id-ID")}</td><td className="r num">{rp(k.osp)}</td><td>{k.pd ?? "—"}</td>
+                      <td className="r num">{rp(k.tarif)}{k.kali > 1 ? ` × ${k.kali}` : ""}</td><td className="r num"><b>{rp(k.nominal)}</b></td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
           </>
         )}
 
@@ -178,7 +193,7 @@ export default function PerformaPic({ data }: { data: Data }) {
           </div>
         )}
       </div>
-      {!berjalan && <p className="muted pp-cat pp-catatan-bawah">Progresif BTC dan Regularity hanya tersedia untuk periode berjalan.</p>}
+      {!berjalan && <p className="muted pp-cat pp-catatan-bawah">Insentif BTC dan Regularity hanya tersedia untuk periode berjalan.</p>}
       {sel && <ModalRegularity sel={sel} periode={data.periode} onTutup={() => setSel(null)} />}
     </section>
   );

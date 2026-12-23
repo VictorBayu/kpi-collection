@@ -12,7 +12,7 @@ const TAB = [
   { k: "otong", l: "From OTONG to Champion" },
   { k: "champion", l: "Collection Champion" },
   { k: "hm", l: "Half Month" },
-  { k: "progresif", l: "Progresif BTC" },
+  { k: "progresif", l: "Insentif BTC" },
   { k: "reg", l: "Regularity (LKH)" },
 ] as const;
 const WARNA: Record<string, string> = { OTONG: "bad", HUNTER: "warn", CHAMPION: "good" };
@@ -265,19 +265,27 @@ export default function Client({ periode, nasional, areaUser, areaMap, review, c
       {tab === "progresif" && (
         <section className="card card-pad mt">
           {progresif === null ? <p className="muted">Hanya tersedia untuk periode berjalan (data tarikan API terakhir).</p> : (
-            <Tabel kelompok={kelompok} baris={progTampil} kolom={8} cabangDari={byCab}
-              kepala={<tr><th className="pr-pic">PIC</th><th>Jabatan</th>
-                <th className="r">BTC 1-30<br /><span className="muted">≥30 / 40</span></th>
-                <th className="r">31-60<br /><span className="muted">≥5 / 8</span></th>
-                <th className="r">61-90<br /><span className="muted">≥2 / 4</span></th>
-                <th className="r">91+<br /><span className="muted">≥2 / 4</span></th>
-                <th className="r">Insentif progresif</th><th className="pr-lebar">Rincian</th></tr>}
+            <Tabel kelompok={kelompok} baris={progTampil} kolom={13} cabangDari={byCab}
+              kepala={<>
+                <tr>
+                  <th className="pr-pic" rowSpan={2}>PIC</th><th rowSpan={2}>Jabatan</th>
+                  <th className="r" rowSpan={2}>Total insentif</th>
+                  <th colSpan={4} className="pr-minggu">Dasar, kontrak menurut angsuran dibayar</th>
+                  <th colSpan={6} className="pr-minggu">Progresif, kontrak BTC R2 per bucket</th>
+                </tr>
+                <tr className="pr-sub">
+                  <th className="r pr-minggu">Bayar 1</th><th className="r">Bayar 1,5</th><th className="r">Bayar ≥ 2</th><th className="r">Nominal</th>
+                  <th className="r pr-minggu">1-30 (30 / 40)</th><th className="r">31-60 (5 / 8)</th><th className="r">61-90 (2 / 4)</th><th className="r">91+ (2 / 4)</th>
+                  <th className="r">Nominal</th><th>Rincian</th>
+                </tr>
+              </>}
               render={(b) => (
                 <tr key={b.nik}>
                   <Pic nik={b.nik} nama={b.nama} /><td>{b.jabatan ?? "—"}</td>
-                  <td className="r num">{b.b130}</td><td className="r num">{b.b3160}</td>
-                  <td className="r num">{b.b6190}</td><td className="r num">{b.b91}</td>
-                  <td className="r num"><b>{rp(b.insentif)}</b></td><td className="muted pr-lebar">{b.rincian}</td>
+                  <td className="r num"><b>{rp(b.insentif)}</b></td>
+                  <td className="r num pr-minggu">{b.bayar1}</td><td className="r num">{b.bayar15}</td><td className="r num">{b.bayar2}</td><td className="r num">{rp(b.dasar)}</td>
+                  <td className="r num pr-minggu">{b.b130}</td><td className="r num">{b.b3160}</td><td className="r num">{b.b6190}</td><td className="r num">{b.b91}</td>
+                  <td className="r num">{rp(b.progresif)}</td><td className="muted">{b.rincian || "—"}</td>
                 </tr>
               )} />
           )}

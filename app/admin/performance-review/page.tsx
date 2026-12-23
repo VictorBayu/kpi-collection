@@ -6,7 +6,8 @@ import { readSession } from "@/lib/auth";
 import { menuSesi } from "@/lib/menu";
 import { periodeTersedia } from "@/lib/kpi";
 import { toISODate } from "@/lib/format";
-import { performanceReview, collectionChampion, otongToChampion, halfMonth, progresifBtc, regularity, cakupanArea, areaPerNik } from "@/lib/performance";
+import { performanceReview, collectionChampion, otongToChampion, halfMonth, regularity, cakupanArea, areaPerNik } from "@/lib/performance";
+import { insentifBtc } from "@/lib/insentif-btc";
 import Client from "./Client";
 
 export const metadata = { title: "Performance Review" };
@@ -29,7 +30,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const [lingkup, areaMap] = await Promise.all([cakupanArea(s.nik, s.peran), areaPerNik()]);
   const [review0, champion0, otong0, hm0, progresif0, reg0] = await Promise.all([
     performanceReview(periode), collectionChampion(periode), otongToChampion(periode),
-    halfMonth(periode), berjalan ? progresifBtc() : Promise.resolve(null),
+    halfMonth(periode), berjalan ? insentifBtc() : Promise.resolve(null),
     berjalan ? regularity(periode) : Promise.resolve(null),
   ]);
 

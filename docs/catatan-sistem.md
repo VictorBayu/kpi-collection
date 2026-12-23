@@ -271,6 +271,11 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 
 ## Performance Review & Regularity
 
+- **Insentif BTC (SE Rev 26 skema A):** kontrak yang bucket awal bulannya 1-30 ke atas. Total = dasar + progresif. Angkanya proyeksi dari tarikan API terakhir, hanya untuk periode berjalan, dan belum masuk Dibayarkan.
+- Dasar per kontrak ditentukan PD (Collection Score di bawah atau mulai 60%), Outstanding Principal, dan angsuran yang dibayar. Bayar 1 dan 1,5 = nominal tetap; bayar 2 ke atas = nominal × jumlah angsuran penuh. Berlaku untuk BTC maupun Partial (membayar minimal 1 angsuran tetapi OD Movement-nya bukan BTC).
+- Angsuran yang dibayar = kenaikan angsuran ke- sejak awal bulan, ditambah 0,5 bila prepaid minimal setengah angsuran. Kontrak Lunas, Lunas Pokok, dan Tarik dihitung di Insentif Penyelesaian.
+- Progresif hanya kontrak BTC R2, per bucket: +15.000 atau +25.000 untuk semua kontrak BTC di bucket yang ambangnya tercapai (1-30: 30/40, 31-60: 5/8, 61-90: 2/4, 91+: 2/4).
+- Penerimanya staf PIC di LOC (nik_staff). Syarat input LKH belum diterapkan.
 - OTONG = KPI < 3, HUNTER = 3–3,99, CHAMPION = ≥ 4. “Bulan ke” menghitung bulan berturut-turut di kategori yang sama.
 - TT (Tagihan Turun) = kontrak bucket awal bulan Current. SA = bucket 1-30 dan 31-60.
 - TT Visit: % kontrak Current yang sudah dikunjungi (aktivitas bertipe Visit), target 90%. TT Interaksi: % yang sudah bertemu debitur, pasangan, atau keluarga, target 75%.

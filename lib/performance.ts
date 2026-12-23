@@ -8,6 +8,7 @@
  */
 import { q } from "./db";
 import { toISODate } from "./format";
+import { insentifBtc, type BarisProgresif } from "./insentif-btc";
 
 export type Kategori = "OTONG" | "HUNTER" | "CHAMPION";
 
@@ -306,49 +307,7 @@ export async function halfMonth(periode: string): Promise<{ tgl: string | null; 
   };
 }
 
-export type BarisProgresif = {
-  nik: string; nama: string | null; jabatan: string | null; cabang: string | null;
-  b130: number; b3160: number; b6190: number; b91: number; insentif: number; rincian: string;
-};
-
-/**
- * Insentif progresif BTC kontrak R2 (bab VII.A): bila jumlah kontrak BTC
- * per bucket mencapai ambang, seluruh kontrak BTC di bucket itu mendapat
- * tambahan +15.000 (ambang 1) atau +25.000 (ambang 2) per kontrak.
- * Data dari tarikan API terakhir (data_mentah), jadi hanya untuk periode
- * berjalan. Syarat input LKH H-0 s.d. H+2 belum diterapkan.
- */
-export const AMBANG_PROGRESIF = {
-  "1-30": [30, 40], "31-60": [5, 8], "61-90": [2, 4], "91+": [2, 4],
-} as const;
-
-export async function progresifBtc(): Promise<BarisProgresif[]> {
-  const rows = await q<any>(
-    `SELECT d.nik_staff AS nik, MAX(u.nama) AS nama, MAX(u.jabatan) AS jabatan, norm_wilayah(MAX(u.cabang)) AS cabang,
-            COUNT(*) FILTER (WHERE d.bucket_awal_bulan = '1-30')::int  AS b130,
-            COUNT(*) FILTER (WHERE d.bucket_awal_bulan = '31-60')::int AS b3160,
-            COUNT(*) FILTER (WHERE d.bucket_awal_bulan = '61-90')::int AS b6190,
-            COUNT(*) FILTER (WHERE d.bucket_awal_bulan NOT IN ('Current','1-30','31-60','61-90'))::int AS b91
-       FROM data_mentah d
-       LEFT JOIN app_user u ON u.nik = d.nik_staff
-      WHERE d.product = 'R2' AND d.od_movement = 'BTC' AND d.bucket_awal_bulan <> 'Current'
-        AND d.nik_staff IS NOT NULL
-      GROUP BY d.nik_staff`);
-  const nilai = (n: number, [a1, a2]: readonly [number, number]) => (n >= a2 ? 25000 : n >= a1 ? 15000 : 0);
-  return rows.map((r) => {
-    const bagian: [string, number, readonly [number, number]][] = [
-      ["1-30", r.b130, AMBANG_PROGRESIF["1-30"]], ["31-60", r.b3160, AMBANG_PROGRESIF["31-60"]],
-      ["61-90", r.b6190, AMBANG_PROGRESIF["61-90"]], ["91+", r.b91, AMBANG_PROGRESIF["91+"]],
-    ];
-    let total = 0; const rinci: string[] = [];
-    for (const [nama, n, amb] of bagian) {
-      const per = nilai(n, amb);
-      if (per) { total += per * n; rinci.push(`${nama}: ${n} × ${per.toLocaleString("id-ID")}`); }
-    }
-    return { nik: r.nik, nama: r.nama, jabatan: r.jabatan, cabang: r.cabang,
-             b130: r.b130, b3160: r.b3160, b6190: r.b6190, b91: r.b91, insentif: total, rincian: rinci.join(" · ") };
-  }).sort((a, b) => b.insentif - a.insentif || b.b130 - a.b130);
-}
+export type { BarisProgresif } from "./insentif-btc";
 
 export type BarisRegularity = {
   nik: string; nama: string | null; jabatan: string | null; cabang: string | null;
@@ -505,13 +464,13 @@ export type PerformaPic = {
 
 /**
  * Semua bagian Performance Review untuk satu PIC, dipakai di halaman rincian
- * Data KPI dan KPI Harian. Progresif BTC dan Regularity hanya untuk periode
+ * Data KPI dan KPI Harian. Insentif BTC dan Regularity hanya untuk periode
  * berjalan (bergantung tarikan API & LKH bulan ini).
  */
 export async function performaPic(nik: string, periode: string, berjalan: boolean): Promise<PerformaPic> {
   const [review, champion, otong, hm, prog, reg] = await Promise.all([
     performanceReview(periode), collectionChampion(periode), otongToChampion(periode), halfMonth(periode),
-    berjalan ? progresifBtc() : Promise.resolve(null),
+    berjalan ? insentifBtc(nik) : Promise.resolve(null),
     berjalan ? regularity(periode) : Promise.resolve(null),
   ]);
   return {
@@ -520,7 +479,7 @@ export async function performaPic(nik: string, periode: string, berjalan: boolea
     otong: otong.find((o) => o.nik === nik) ?? null,
     champion: champion.filter((c) => c.nik === nik),
     hm: { tgl: hm.tgl, baris: hm.baris.filter((b) => b.nik === nik) },
-    progresif: prog?.find((b) => b.nik === nik) ?? null,
+    progresif: prog?.[0] ?? null,
     regularity: reg?.baris.find((b) => b.nik === nik) ?? null,
     adaLkh: reg?.adaLkh ?? false,
   };
