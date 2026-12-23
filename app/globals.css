@@ -6218,3 +6218,23 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
   .rh-tangga li.lewat{border-top-color:var(--line);border-left-color:var(--accent)}
   .rh-tangga small{flex-basis:100%}
 }
+
+/* Data Penyelesaian: nama collector di RAL */
+.nc-alat{display:flex;align-items:center;flex-wrap:nowrap;gap:10px}
+@media (max-width:760px){.nc-alat{flex-wrap:wrap}}
+.nc-scroll{max-height:62vh;border:1px solid var(--line);border-radius:12px}
+.nc-tabel{table-layout:fixed;min-width:1080px}
+.nc-tabel td{white-space:normal;vertical-align:middle;overflow-wrap:anywhere}
+.nc-tabel td b{font-weight:600;color:var(--ink)}
+.nc-tabel td small{display:block;margin-top:2px;font-size:12px;line-height:1.4;color:var(--ink-soft)}
+.nc-tabel .pa-status{white-space:nowrap}
+.nc-orang+.nc-orang{margin-top:8px}
+.nc-orang em{font-style:normal;color:var(--ink-soft)}
+.nc-tabel .nc-aksi{text-align:right;white-space:nowrap}
+.nc-aksi .btn+.btn{margin-left:8px}
+.nc-tabel td{line-height:1.45}
+.nc-tabel .nc-terbuka td{border-bottom-color:transparent;background:#F8FAFC}
+.nc-tabel .nc-panel td{padding:0 20px 16px;background:#F8FAFC}
+.nc-panel>td>div{display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px 24px}
+.nc-panel .pn-pilih{flex:1;max-width:520px}
+.nc-panel p{display:flex;align-items:center;gap:10px;min-height:34px;margin:0;font-size:13px;color:var(--ink-soft)}

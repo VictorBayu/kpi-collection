@@ -2,6 +2,7 @@ import { q, sql } from "./db";
 import { sumberUntukPeriode } from "./arsip-mentah";
 import { periodeBerjalan } from "./hitung-indikator";
 import { jendelaRal } from "./penyelesaian";
+import { muatPencocok } from "./collector";
 import { daftarTahap } from "./penyelesaian-tahap";
 import { namaTahap, rentangTgl } from "./format";
 
@@ -16,7 +17,8 @@ import { namaTahap, rentangTgl } from "./format";
  *     Angsuran ke awal bulan ≥ 7 → "ge7", 1–6 → "1_6". R4/HE = mobil, R2 = motor.
  *  3. Penerima dari RAL dalam jendela (tgl 1 − 17 hari s.d. EOM): RAL terbaru.
  *     RAL terbaru eksternal → karyawan di RAL internal sebelumnya, porsi sesuai
- *     pengaturan (sementara 50%). Nama → NIK lewat pemetaan / nama unik.
+ *     pengaturan (sementara 50%). Nama + Collection Group → NIK
+ *     (lib/collector.ts).
  *  4. Syarat: Lunas wajib status kontrak di daftar (RRD/EXP); biaya Reason
  *     pihak ketiga (mis. Pendampingan) → tidak berhak (E.2k). Klaim asuransi
  *     (E.2h) dan potong funding (E.2i) juga tidak berhak.
@@ -221,7 +223,7 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
   const [idRal, idBiaya, idLit] = await Promise.all([unggah("ral"), unggah("biaya"), unggah("litigasi")]);
   if (!idRal) catatan.push("Data RAL periode ini belum diunggah — penerima tidak bisa ditentukan.");
   const ral = idRal ? await q<any>(
-    `SELECT agreement_no AS ag, collector_name, norm_nama(collector_name) AS nn, upper(ral_type) AS tipe, upper(ral_status) AS status, to_char(start_date, 'YYYY-MM-DD') AS start_date, ral_no
+    `SELECT agreement_no AS ag, collector_name, collection_group AS cg, norm_nama(collector_name) AS nn, upper(ral_type) AS tipe, upper(ral_status) AS status, to_char(start_date, 'YYYY-MM-DD') AS start_date, ral_no
        FROM penyelesaian_ral WHERE unggah_id = $1 AND start_date BETWEEN $2::date AND $3::date
       ORDER BY penyelesaian_ral.agreement_no, penyelesaian_ral.start_date DESC, ral_no DESC`, [idRal, dari, sampai]) : [];
   const biaya = idBiaya ? await q<any>(
@@ -231,24 +233,20 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
     `SELECT agreement_no AS ag, tipe, total_amount FROM penyelesaian_litigasi WHERE unggah_id = $1 AND tipe IN ('Biaya', 'Budget')`, [idLit]) : [];
 
   // 3. Nama → NIK.
-  const [peta, eks, usr, tolakan] = await Promise.all([
-    q<any>(`SELECT nama_norm, nik FROM collector_peta`),
+  const [pencocok, eks, tolakan] = await Promise.all([
+    muatPencocok(),
     q<any>(`SELECT nama_norm FROM collector_eksternal`),
-    q<any>(`SELECT norm_nama(nama) AS nn, min(nik) AS nik, count(DISTINCT nik)::int AS jml FROM app_user WHERE nama IS NOT NULL GROUP BY 1`),
     // Kontrak yang ditolak saat validasi keluar dari hitungan, termasuk dari
     // jumlah progresif — kalau tidak, ia tetap menaikkan tarif kontrak lain.
     q<any>(`SELECT agreement_no, alasan FROM penyelesaian_validasi WHERE periode = $1::date AND keputusan = 'tolak'`, [periode]),
   ]);
   const mTolak = new Map<string, string | null>(tolakan.map((r: any) => [r.agreement_no, r.alasan]));
-  const mPeta = new Map(peta.map((r: any) => [r.nama_norm, r.nik]));
   const sEks = new Set(eks.map((r: any) => r.nama_norm));
-  const mUsr = new Map(usr.map((r: any) => [r.nn, r]));
-  const nikDari = (nn: string | null): { nik: string | null; alasan: string | null } => {
-    if (!nn) return { nik: null, alasan: "nama collector kosong" };
-    if (mPeta.has(nn)) return { nik: mPeta.get(nn)!, alasan: null };
-    const u: any = mUsr.get(nn);
-    if (u?.jml === 1) return { nik: u.nik, alasan: null };
-    return { nik: null, alasan: u ? `nama collector "${nn}" dipakai ${u.jml} karyawan — petakan di Data Penyelesaian` : `nama collector "${nn}" belum dikenali — petakan di Data Penyelesaian` };
+  const nikDari = (r: any): { nik: string | null; alasan: string | null } => {
+    if (!r.nn) return { nik: null, alasan: "nama collector kosong" };
+    const { nik, calon } = pencocok.cocokkan(r.collector_name, r.cg);
+    if (nik) return { nik, alasan: null };
+    return { nik: null, alasan: calon.length > 1 ? `nama collector "${r.nn}" dipakai ${calon.length} karyawan dan tidak bisa dipastikan dari ${r.cg ?? "cabangnya"} — petakan di Data Penyelesaian` : `nama collector "${r.nn}" belum dikenali — petakan di Data Penyelesaian` };
   };
   const ralPer = new Map<string, any[]>();
   for (const r of ral) { if (!ralPer.has(r.ag)) ralPer.set(r.ag, []); ralPer.get(r.ag)!.push(r); }
@@ -302,7 +300,7 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
       if (pakai) {
         b.nama_collector = pakai.collector_name;
         b.ral_no = pakai.ral_no; b.ral_status = pakai.status; b.ral_tanggal = pakai.start_date;
-        const { nik, alasan } = nikDari(pakai.nn);
+        const { nik, alasan } = nikDari(pakai);
         b.nik = nik;
         if (!nik) tolak(alasan!);
         if (b.kategori === "tarik" && !["REPOSSESSED", "ACTIVE"].includes(pakai.status)) b.alasan.push(`catatan: status RAL ${pakai.status}`);

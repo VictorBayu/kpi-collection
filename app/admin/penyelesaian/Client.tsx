@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Ikon from "@/components/Ikon";
 import JudulHalaman from "@/components/JudulHalaman";
+import KotakCari from "@/components/KotakCari";
 import HasilPanel from "./HasilPanel";
 import PengaturanPanel from "./PengaturanPanel";
 import TahapPanel from "./TahapPanel";
@@ -16,11 +17,11 @@ type Ringkas = {
 };
 type Calon = { nik: string; nama: string; jabatan: string | null; cabang: string | null };
 type Nama = {
-  namaNorm: string; nama: string; vendor: string | null; kontrak: number; adaEksternal: boolean; adaInternal: boolean;
-  status: "dipetakan" | "cocok" | "eksternal" | "ganda" | "tidak_dikenal" | "eksternal_baru";
-  nik: string | null; namaPeta: string | null; calon: Calon[];
+  namaNorm: string; nama: string; vendor: string | null; cabang: string[]; kontrak: number; kontrakPerlu: number; adaEksternal: boolean; adaInternal: boolean;
+  status: "dipetakan" | "cocok" | "cabang" | "eksternal" | "ganda" | "tidak_dikenal" | "eksternal_baru";
+  penerima: (Calon & { kontrak: number })[]; calon: Calon[]; saran: Calon | null;
 };
-type DataNama = { nama: Nama[]; ringkas: { total: number; beres: number; perlu: number } };
+type DataNama = { nama: Nama[]; ringkas: { total: number; beres: number; perlu: number; kontrakPerlu: number } };
 
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const tgl = (s: string | null | undefined) => {
@@ -40,12 +41,16 @@ const n = (v: number | undefined) => (v ?? 0).toLocaleString("id-ID");
 
 const STATUS: Record<Nama["status"], { label: string; nada: string }> = {
   cocok: { label: "Cocok otomatis", nada: "good" },
+  cabang: { label: "Cocok lewat cabang", nada: "good" },
   dipetakan: { label: "Dipetakan", nada: "good" },
   eksternal: { label: "Collector eksternal", nada: "netral" },
   ganda: { label: "Nama ganda", nada: "warn" },
   tidak_dikenal: { label: "Tidak dikenal", nada: "bad" },
   eksternal_baru: { label: "Eksternal belum terdaftar", nada: "warn" },
 };
+
+const PERLU = new Set<Nama["status"]>(["ganda", "tidak_dikenal", "eksternal_baru"]);
+const orang = (c: Calon) => [c.nik, c.jabatan, c.cabang].filter(Boolean).join(" · ");
 
 /* ------------------------------------------------------------------ */
 function KartuData({ jenis, judul, aturan, ikon, unggah, angka, sibuk, onUnggah }: {
@@ -120,6 +125,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
   const [pesan, setPesan] = useState<{ t: string; nada: "good" | "bad" | "warn" } | null>(null);
   const [saring, setSaring] = useState<"perlu" | "semua">("perlu");
   const [buka, setBuka] = useState<string | null>(null);
+  const [cariNama, setCariNama] = useState("");
   const [eksternal, setEksternal] = useState<{ nama: string }[]>([]);
   const [tempel, setTempel] = useState("");
   const refEks = useRef<HTMLInputElement>(null);
@@ -187,10 +193,11 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
     await muat();
   }
 
-  const daftarNama = useMemo(() => (nama?.nama ?? []).filter((x) =>
-    saring === "semua" || ["ganda", "tidak_dikenal", "eksternal_baru"].includes(x.status)), [nama, saring]);
-  const kontrakPerlu = useMemo(() => (nama?.nama ?? []).filter((x) => ["ganda", "tidak_dikenal", "eksternal_baru"].includes(x.status))
-    .reduce((a, x) => a + x.kontrak, 0), [nama]);
+  const daftarNama = useMemo(() => {
+    const k = cariNama.trim().toLowerCase();
+    return (nama?.nama ?? []).filter((x) => (saring === "semua" || PERLU.has(x.status))
+      && (!k || [x.nama, x.vendor, ...x.cabang, ...x.penerima.flatMap((p) => [p.nik, p.nama])].join(" ").toLowerCase().includes(k)));
+  }, [nama, saring, cariNama]);
   const r = ringkas;
 
   return (
@@ -254,60 +261,70 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
         <header className="pn-nama-kepala">
           <div>
             <h3>Nama collector di RAL</h3>
+            {nama && r?.ral.unggah && <p className="muted">{n(nama.ringkas.beres)} dari {n(nama.ringkas.total)} nama sudah dikenali</p>}
           </div>
-          <div className="wz-segmen" role="radiogroup" aria-label="Saring nama">
-            <button type="button" role="radio" aria-checked={saring === "perlu"} className={saring === "perlu" ? "on" : ""} onClick={() => setSaring("perlu")}>Perlu tindakan{nama ? ` (${nama.ringkas.perlu})` : ""}</button>
-            <button type="button" role="radio" aria-checked={saring === "semua"} className={saring === "semua" ? "on" : ""} onClick={() => setSaring("semua")}>Semua{nama ? ` (${nama.ringkas.total})` : ""}</button>
-          </div>
+          {r?.ral.unggah && <div className="nc-alat">
+            <KotakCari nilai={cariNama} onUbah={setCariNama} placeholder="Cari nama, cabang, vendor, NIK" lebar={260} />
+            <div className="wz-segmen" role="radiogroup" aria-label="Saring nama">
+              <button type="button" role="radio" aria-checked={saring === "perlu"} className={saring === "perlu" ? "on" : ""} onClick={() => setSaring("perlu")}>Perlu tindakan{nama ? ` (${nama.ringkas.perlu})` : ""}</button>
+              <button type="button" role="radio" aria-checked={saring === "semua"} className={saring === "semua" ? "on" : ""} onClick={() => setSaring("semua")}>Semua{nama ? ` (${nama.ringkas.total})` : ""}</button>
+            </div>
+          </div>}
         </header>
 
         {!r?.ral.unggah ? (
           <p className="pn-kosong-teks">Unggah data RAL periode ini untuk memeriksa nama collector.</p>
         ) : nama && nama.ringkas.perlu > 0 ? (
           <div className="pn-notif warn" role="alert"><Ikon nama="alert" ukuran={16} />
-            <span><b>{nama.ringkas.perlu} nama collector</b> ({n(kontrakPerlu)} kontrak) belum bisa dipastikan siapa karyawannya. Kontrak mereka tidak akan dibayarkan sampai nama dipetakan atau ditandai eksternal.</span></div>
-        ) : nama ? (
-          <div className="pn-notif good"><Ikon nama="check" ukuran={16} /><span>Semua {nama.ringkas.total} nama collector sudah dikenali.</span></div>
+            <span><b>{n(nama.ringkas.kontrakPerlu)} kontrak dari {nama.ringkas.perlu} nama</b> belum punya penerima dan tidak dibayarkan sampai namanya dipetakan atau ditandai eksternal.</span></div>
         ) : null}
 
         {r?.ral.unggah && (
-          <div className="pr-scroll pn-scroll">
-            <table className="pa-tabel pr-tbl">
-              <thead><tr><th>Nama di RAL</th><th>Vendor Name</th><th className="r">Kontrak</th><th>Tipe RAL</th><th>Status</th><th className="pr-lebar">Karyawan</th><th aria-label="Aksi" /></tr></thead>
+          <div className="ps-scroll nc-scroll" tabIndex={0} role="region" aria-label="Nama collector di RAL">
+            <table className="ps-tabel nc-tabel">
+              <colgroup><col style={{ width: "20%" }} /><col style={{ width: "13%" }} /><col style={{ width: "11%" }} /><col style={{ width: "7%" }} /><col style={{ width: "13%" }} /><col /><col style={{ width: 176 }} /></colgroup>
+              <thead><tr><th>Nama di RAL</th><th>Cabang</th><th>Vendor Name</th><th className="r">Kontrak</th><th>Status</th><th>Karyawan</th><th><span className="sr-only">Tindakan</span></th></tr></thead>
               <tbody>
                 {daftarNama.map((x) => {
                   const st = STATUS[x.status];
                   const sedang = sibuk === "peta:" + x.nama;
+                  const terbuka = buka === x.namaNorm;
                   return (
-                    <tr key={x.namaNorm}>
-                      <td><b>{x.nama}</b></td>
-                      <td>{x.vendor ?? <span className="muted">—</span>}</td>
-                      <td className="r num">{n(x.kontrak)}</td>
-                      <td>{x.adaInternal && x.adaEksternal ? "Internal & Eksternal" : x.adaEksternal ? "Eksternal" : "Internal"}</td>
-                      <td><span className={`pa-status ${st.nada}`}>{st.label}</span></td>
-                      <td className="pr-lebar">
-                        {x.status === "cocok" || x.status === "dipetakan" ? (
-                          <span>{x.status === "dipetakan" ? x.namaPeta : x.calon[0]?.nama} <span className="muted">· {x.nik}{x.status === "cocok" && x.calon[0]?.jabatan ? ` · ${x.calon[0].jabatan}` : ""}</span></span>
-                        ) : x.status === "eksternal" ? <span className="muted">Tidak menerima insentif</span>
-                          : buka === x.namaNorm ? <PilihKaryawan calon={x.calon} sibuk={sedang} onPilih={(nik) => petakan(x.nama, nik)} />
-                          : x.status === "ganda" ? <span className="muted">{x.calon.length} karyawan bernama sama</span>
-                          : <span className="muted">—</span>}
-                      </td>
-                      <td className="r pn-aksi">
-                        {x.status === "dipetakan" && <button type="button" className="btn ghost sm" disabled={sedang} onClick={() => hapusPeta(x.nama)}>Hapus pemetaan</button>}
-                        {["ganda", "tidak_dikenal", "eksternal_baru", "cocok"].includes(x.status) && (
-                          <button type="button" className="btn ghost sm" onClick={() => setBuka(buka === x.namaNorm ? null : x.namaNorm)}>
-                            {buka === x.namaNorm ? "Tutup" : x.status === "cocok" ? "Ganti" : "Petakan"}
-                          </button>
-                        )}
-                        {["tidak_dikenal", "eksternal_baru"].includes(x.status) && (
-                          <button type="button" className="btn ghost sm" disabled={sibuk === "eks"} onClick={() => tambahEksternal([x.nama])}>Tandai eksternal</button>
-                        )}
-                      </td>
-                    </tr>
+                    <Fragment key={x.namaNorm}>
+                      <tr className={terbuka ? "nc-terbuka" : undefined}>
+                        <td><b>{x.nama}</b><small>RAL {x.adaInternal && x.adaEksternal ? "internal & eksternal" : x.adaEksternal ? "eksternal" : "internal"}</small></td>
+                        <td>{x.cabang.length ? <span title={x.cabang.join(", ")}>{x.cabang.slice(0, 2).join(", ")}{x.cabang.length > 2 && <small>+{x.cabang.length - 2} cabang lain</small>}</span> : "—"}</td>
+                        <td>{x.vendor ?? <span className="muted">—</span>}</td>
+                        <td className="r num">{n(x.kontrak)}</td>
+                        <td><span className={`pa-status ${st.nada}`}>{st.label}</span></td>
+                        <td>
+                          {x.penerima.map((p) => <div key={p.nik} className="nc-orang">{p.nama}<small className="num">{orang(p)}{x.penerima.length > 1 || x.kontrakPerlu ? ` · ${n(p.kontrak)} kontrak` : ""}</small></div>)}
+                          {x.saran && <div className="nc-orang"><em>Mirip:</em> {x.saran.nama}<small className="num">{orang(x.saran)}</small></div>}
+                          {x.status === "ganda" && <small>{x.calon.length} karyawan bernama sama, {n(x.kontrakPerlu)} kontrak belum pasti</small>}
+                          {x.status === "eksternal" && <span className="muted">Tidak menerima insentif</span>}
+                          {!x.penerima.length && !x.saran && x.status !== "ganda" && x.status !== "eksternal" && <span className="muted">Tidak ditemukan</span>}
+                        </td>
+                        <td className="nc-aksi">
+                          {x.saran && !terbuka && <button type="button" className="btn sm" disabled={sedang} onClick={() => petakan(x.nama, x.saran!.nik)}>Pakai</button>}
+                          {x.status === "dipetakan" && <button type="button" className="btn ghost sm" disabled={sedang} onClick={() => hapusPeta(x.nama)}>Hapus pemetaan</button>}
+                          {(PERLU.has(x.status) || x.status === "cocok") && (
+                            <button type="button" className="btn ghost sm" aria-expanded={terbuka} onClick={() => setBuka(terbuka ? null : x.namaNorm)}>
+                              {terbuka ? "Tutup" : x.status === "cocok" ? "Ganti" : x.saran ? "Lainnya" : "Petakan"}
+                            </button>)}
+                        </td>
+                      </tr>
+                      {terbuka && (
+                        <tr className="nc-panel"><td colSpan={7}>
+                          <div>
+                            <PilihKaryawan calon={x.saran ? [x.saran] : x.calon} sibuk={sedang} onPilih={(nik) => petakan(x.nama, nik)} />
+                            {(x.status === "tidak_dikenal" || x.status === "eksternal_baru") && (
+                              <p>Bukan karyawan? <button type="button" className="btn ghost sm" disabled={sibuk === "eks"} onClick={() => tambahEksternal([x.nama])}>Tandai eksternal</button></p>)}
+                          </div>
+                        </td></tr>)}
+                    </Fragment>
                   );
                 })}
-                {!daftarNama.length && <tr><td colSpan={7} className="empty">{saring === "perlu" ? "Tidak ada nama yang perlu ditindaklanjuti." : "Belum ada nama collector."}</td></tr>}
+                {!daftarNama.length && <tr><td colSpan={7} className="empty">{!nama ? "Memuat…" : cariNama.trim() ? "Tidak ada nama yang cocok dengan pencarian." : saring === "perlu" ? "Semua nama sudah dikenali." : "Belum ada nama collector."}</td></tr>}
               </tbody>
             </table>
           </div>

@@ -2,6 +2,7 @@ import { q } from "./db";
 import { sumberUntukPeriode } from "./arsip-mentah";
 import { periodeBerjalan } from "./hitung-indikator";
 import { jendelaRal } from "./penyelesaian";
+import { muatPencocok, SQL_KUNCI_NAMA } from "./collector";
 import { JOIN_VALIDASI, SQL_BATAS_SP, SQL_VALIDASI } from "./penyelesaian-hitung";
 import { SQL_SIAP } from "./penyelesaian-validasi";
 
@@ -39,7 +40,8 @@ const iso = (d: any) => (d ? new Date(d).toISOString() : null);
 export async function penyelesaianPic(nik: string, periode: string, tahap = 0): Promise<PenyelesaianPic | null> {
   if (!periode) return null;
   const { dari, sampai } = jendelaRal(periode);
-  const [baris, st, ral] = await Promise.all([
+  const pencocok = await muatPencocok();
+  const [baris, st, ralNama] = await Promise.all([
     q<any>(`SELECT h.*, to_char(h.tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik, to_char(h.ral_tanggal, 'YYYY-MM-DD') AS ral_tanggal, to_char(h.tanggal, 'YYYY-MM-DD') AS tanggal,
                    ${SQL_BATAS_SP} AS batas_sp, ${SQL_VALIDASI} AS validasi, v.alasan AS alasan_validasi, CASE WHEN v.oleh IS NULL THEN NULL ELSE v.oleh || COALESCE(' - ' || p.nama, '') END AS validasi_oleh
               FROM v_penyelesaian h
@@ -56,32 +58,26 @@ export async function penyelesaianPic(nik: string, periode: string, tahap = 0): 
               LEFT JOIN penyelesaian_pengajuan g ON g.periode = $1::date AND g.nik = $2 AND g.tahap = x.tahap
               LEFT JOIN app_user p ON p.nik = g.disetujui_oleh LEFT JOIN app_user b ON b.nik = g.dibayar_oleh
              ORDER BY x.dari NULLS FIRST`, [periode, nik]),
-    // Nama milik NIK ini: pemetaan manual menang; nama karyawan hanya dipakai
-    // bila tidak ada orang lain bernama sama dan tidak dipetakan ke NIK lain.
-    q<any>(`WITH nm AS (
-              SELECT nama_norm FROM collector_peta WHERE nik = $1
-              UNION
-              SELECT norm_nama(u.nama) FROM app_user u
-               WHERE u.nik = $1 AND u.nama IS NOT NULL
-                 AND NOT EXISTS (SELECT 1 FROM app_user x WHERE x.nik <> $1 AND norm_nama(x.nama) = norm_nama(u.nama))
-                 AND NOT EXISTS (SELECT 1 FROM collector_peta c WHERE c.nama_norm = norm_nama(u.nama) AND c.nik <> $1)
-            ), semua AS (
+    // Semua RAL dengan ejaan nama milik NIK ini; pemilik pastinya disaring di bawah.
+    q<any>(`WITH semua AS (
               SELECT r.* FROM penyelesaian_ral r JOIN penyelesaian_unggah g ON g.id = r.unggah_id
                WHERE g.jenis = 'ral' AND g.periode = $2::date AND g.aktif AND r.start_date BETWEEN $3::date AND $4::date
             ), akhir AS (
               SELECT DISTINCT ON (agreement_no) * FROM semua
-               WHERE agreement_no IN (SELECT agreement_no FROM semua WHERE norm_nama(collector_name) IN (SELECT nama_norm FROM nm))
+               WHERE agreement_no IN (SELECT agreement_no FROM semua WHERE ${SQL_KUNCI_NAMA("collector_name")} = ANY($1::text[]))
                ORDER BY agreement_no, start_date DESC, ral_no DESC
             )
             SELECT a.agreement_no, a.ral_no, to_char(a.start_date, 'YYYY-MM-DD') AS tanggal,
-                   (LEAST((now() AT TIME ZONE 'Asia/Jakarta')::date, $4::date) - a.start_date::date)::int AS hari, a.asset_name AS asset
+                   (LEAST((now() AT TIME ZONE 'Asia/Jakarta')::date, $4::date) - a.start_date::date)::int AS hari, a.asset_name AS asset,
+                   a.collector_name, a.collection_group
               FROM akhir a
              WHERE upper(a.ral_status) = 'ACTIVE' AND upper(a.ral_type) <> 'EXTERNAL'
-               AND norm_nama(a.collector_name) IN (SELECT nama_norm FROM nm)
+               AND ${SQL_KUNCI_NAMA("a.collector_name")} = ANY($1::text[])
                AND norm_nama(a.collector_name) NOT IN (SELECT nama_norm FROM collector_eksternal)
                AND NOT EXISTS (SELECT 1 FROM penyelesaian_hasil h WHERE h.periode = $2::date AND h.agreement_no = a.agreement_no)
-             ORDER BY a.start_date, a.agreement_no`, [nik, periode, dari, sampai]),
+             ORDER BY a.start_date, a.agreement_no`, [pencocok.ejaan(nik), periode, dari, sampai]),
   ]);
+  const ral = ralNama.filter((r: any) => pencocok.cocokkan(r.collector_name, r.collection_group).nik === nik);
   if (!baris.length && !ral.length) return null;
 
   // Keadaan terkini kontrak ber-RAL. Dicari lewat nomor mentah (dengan nol di
@@ -117,6 +113,6 @@ export async function penyelesaianPic(nik: string, periode: string, tahap = 0): 
   const ini = semua.find((t) => t.tahap === tahap) ?? semua[0];
   return {
     ...ini, periode, eom: !!st[0]?.eom, dihitungPada: iso(st[0]?.dihitung), tahapan: semua.filter((t) => t.tahap > 0),
-    ral: ral.map((r: any) => { const d = kini.get(r.agreement_no); return { ...r, produk: d?.product ?? null, od_movement: d?.od_movement ?? null, ovd: d?.ovd_awal_bulan ?? null, osp: d?.outstanding_principal ?? null }; }),
+    ral: ral.map(({ collector_name, collection_group, ...r }: any) => { const d = kini.get(r.agreement_no); return { ...r, produk: d?.product ?? null, od_movement: d?.od_movement ?? null, ovd: d?.ovd_awal_bulan ?? null, osp: d?.outstanding_principal ?? null }; }),
   };
 }

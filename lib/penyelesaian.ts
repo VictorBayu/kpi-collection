@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { q, sql } from "./db";
+import { muatPencocok, type Karyawan } from "./collector";
 
 /**
  * Data Penyelesaian (Tarik & Lunas) — unggahan RAL, Biaya, Litigasi.
@@ -202,59 +203,53 @@ export async function ringkasPeriode(periode: string) {
   };
 }
 
+export type StatusNama = "dipetakan" | "cocok" | "cabang" | "eksternal" | "ganda" | "tidak_dikenal" | "eksternal_baru";
+const PERLU: StatusNama[] = ["ganda", "tidak_dikenal", "eksternal_baru"];
+
 /**
- * Pencocokan nama collector RAL (jendela periode) ke NIK.
- * Urutan: pemetaan manual (collector_peta) → daftar eksternal → nama unik di
- * Pengguna & Akses. Yang tidak tuntas dikembalikan sebagai notifikasi.
+ * Status tiap nama collector RAL (jendela periode), memakai aturan yang sama
+ * dengan mesin hitung (lib/collector.ts). Nama yang dipakai beberapa karyawan
+ * diputuskan per cabang, jadi satu nama bisa punya lebih dari satu penerima.
  */
 export async function cekNamaCollector(periode: string) {
   const { dari, sampai } = jendelaRal(periode);
-  const rows = await q<any>(
-    `WITH r AS (
-       SELECT norm_nama(collector_name) AS nama_norm, min(collector_name) AS nama,
-              bool_or(upper(ral_type) = 'EXTERNAL') AS ada_eksternal,
-              bool_or(upper(ral_type) <> 'EXTERNAL') AS ada_internal,
-              count(DISTINCT agreement_no)::int AS kontrak,
-              string_agg(DISTINCT vendor_name, ', ') AS vendor
+  const [rows, eks, cocok] = await Promise.all([
+    q<any>(
+      `SELECT norm_nama(collector_name) AS nama_norm, min(collector_name) AS nama, collection_group AS cg,
+              bool_or(upper(ral_type) = 'EXTERNAL') AS ada_eksternal, bool_or(upper(ral_type) <> 'EXTERNAL') AS ada_internal,
+              array_agg(DISTINCT agreement_no) AS kontrak, string_agg(DISTINCT vendor_name, ', ') AS vendor
          FROM penyelesaian_ral
-        WHERE unggah_id = ${UNGGAH_AKTIF("ral")} AND start_date BETWEEN $2::date AND $3::date
-          AND norm_nama(collector_name) IS NOT NULL
-        GROUP BY 1
-     ),
-     u AS (
-       SELECT norm_nama(nama) AS nama_norm,
-              json_agg(json_build_object('nik', nik, 'nama', nama, 'jabatan', jabatan, 'cabang', cabang) ORDER BY nik) AS calon,
-              count(DISTINCT nik)::int AS jml
-         FROM app_user WHERE norm_nama(nama) IN (SELECT nama_norm FROM r) GROUP BY 1
-     )
-     SELECT r.*, p.nik AS nik_peta, pu.nama AS nama_peta, (e.nama_norm IS NOT NULL) AS eksternal_terdaftar,
-            u.calon, COALESCE(u.jml, 0) AS jml_calon
-       FROM r
-       LEFT JOIN collector_peta p ON p.nama_norm = r.nama_norm
-       LEFT JOIN LATERAL (SELECT nama FROM app_user WHERE nik = p.nik LIMIT 1) pu ON true
-       LEFT JOIN collector_eksternal e ON e.nama_norm = r.nama_norm
-       LEFT JOIN u ON u.nama_norm = r.nama_norm
-      ORDER BY r.kontrak DESC, r.nama`, [periode, dari, sampai]);
-  const hasil = rows.map((r) => {
-    let status: "dipetakan" | "cocok" | "eksternal" | "ganda" | "tidak_dikenal" | "eksternal_baru";
-    if (r.nik_peta) status = "dipetakan";
-    else if (r.eksternal_terdaftar) status = "eksternal";
-    else if (r.jml_calon === 1) status = "cocok";
-    else if (r.jml_calon > 1) status = "ganda";
-    else if (r.ada_eksternal && !r.ada_internal) status = "eksternal_baru";
-    else status = "tidak_dikenal";
+        WHERE unggah_id = ${UNGGAH_AKTIF("ral")} AND start_date BETWEEN $2::date AND $3::date AND norm_nama(collector_name) IS NOT NULL
+        GROUP BY 1, 3`, [periode, dari, sampai]),
+    q<any>(`SELECT nama_norm FROM collector_eksternal`),
+    muatPencocok(),
+  ]);
+  const terdaftar = new Set(eks.map((e) => e.nama_norm));
+  const perNama = new Map<string, any[]>();
+  for (const x of rows) perNama.set(x.nama_norm, [...(perNama.get(x.nama_norm) ?? []), x]);
+
+  const jumlah = (l: any[]) => new Set(l.flatMap((x) => x.kontrak)).size;
+  const hasil = [...perNama].map(([namaNorm, isi]) => {
+    const nama: string = isi[0].nama;
+    const tiap = isi.map((x) => ({ x, c: cocok.cocokkan(nama, x.cg) }));
+    const buntu = tiap.filter((t) => !t.c.nik).map((t) => t.x);
+    const adaEksternal = isi.some((x) => x.ada_eksternal), adaInternal = isi.some((x) => x.ada_internal);
+    const status: StatusNama = terdaftar.has(namaNorm) ? "eksternal"
+      : !buntu.length ? tiap.some((t) => t.c.cara === "peta") ? "dipetakan" : tiap.some((t) => t.c.cara === "cabang") ? "cabang" : "cocok"
+      : tiap[0].c.calon.length > 1 ? "ganda" : adaEksternal && !adaInternal ? "eksternal_baru" : "tidak_dikenal";
+    const penerima = new Map<string, any[]>();
+    for (const t of tiap) if (t.c.nik) penerima.set(t.c.nik, [...(penerima.get(t.c.nik) ?? []), t.x]);
+    const cabang = isi.map((x) => String(x.cg ?? "").replace(/^CG[_ ]+/i, "")).filter(Boolean).sort();
+    const perlu = PERLU.includes(status);
     return {
-      namaNorm: r.nama_norm, nama: r.nama, vendor: r.vendor as string | null, kontrak: r.kontrak, adaEksternal: r.ada_eksternal, adaInternal: r.ada_internal,
-      status, nik: r.nik_peta ?? (r.jml_calon === 1 ? r.calon[0].nik : null), namaPeta: r.nama_peta,
-      calon: (r.calon ?? []) as { nik: string; nama: string; jabatan: string | null; cabang: string | null }[],
+      namaNorm, nama, status, cabang, adaEksternal, adaInternal,
+      vendor: [...new Set(isi.map((x) => x.vendor).filter(Boolean))].join(", ") || null,
+      kontrak: jumlah(isi), kontrakPerlu: perlu ? jumlah(buntu) : 0,
+      penerima: status === "eksternal" ? [] : [...penerima].map(([nik, l]) => ({ ...(cocok.karyawan(nik) ?? { nik, nama: nik, jabatan: null, cabang: null }), kontrak: jumlah(l) })),
+      calon: tiap[0].c.calon as Karyawan[],
+      saran: status === "tidak_dikenal" ? cocok.saran(nama, isi.map((x) => x.cg)) : null,
     };
-  });
-  return {
-    nama: hasil,
-    ringkas: {
-      total: hasil.length,
-      beres: hasil.filter((x) => ["dipetakan", "cocok", "eksternal"].includes(x.status)).length,
-      perlu: hasil.filter((x) => ["ganda", "tidak_dikenal", "eksternal_baru"].includes(x.status)).length,
-    },
-  };
+  }).sort((a, b) => b.kontrak - a.kontrak || a.nama.localeCompare(b.nama));
+  const perlu = hasil.filter((x) => PERLU.includes(x.status));
+  return { nama: hasil, ringkas: { total: hasil.length, beres: hasil.length - perlu.length, perlu: perlu.length, kontrakPerlu: perlu.reduce((a, x) => a + x.kontrakPerlu, 0) } };
 }
