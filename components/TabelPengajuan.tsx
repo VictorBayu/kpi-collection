@@ -1,5 +1,5 @@
 import { n, ringkasHitung, tgl } from "./PenyelesaianRincian";
-import { rp } from "@/lib/format";
+import { perluSpPercepatan, rp } from "@/lib/format";
 
 export type KontrakAjuan = {
   nik: string; tahap: number; agreement_no: string; kategori: "tarik" | "lunas"; produk: string | null; tanggal: string | null; status_kontrak: string | null;
@@ -12,6 +12,7 @@ export type KontrakAjuan = {
 /** Baris kontrak di bawah satu pengajuan: tipe, tanggal, nilai, dan asal nominalnya. */
 export function BarisKontrak({ k, centang }: { k: KontrakAjuan; centang?: React.ReactNode }) {
   const cek = (k.alasan ?? "").split("; ").filter((x) => x.startsWith("catatan: ")).map((x) => x.slice(9));
+  if (perluSpPercepatan(k)) cek.unshift("OVD di bawah 15 hari, cek SP percepatan");
   return (
     <tr className={k.ditolak ? "ditolak" : undefined}>
       <td className="pj-cek">{centang}</td>

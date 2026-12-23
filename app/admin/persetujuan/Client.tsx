@@ -9,7 +9,7 @@ import DialogAlasan from "@/components/DialogAlasan";
 import DialogKeluar, { type Keluar } from "@/components/DialogKeluar";
 import PenyelesaianPic from "@/components/PenyelesaianPic";
 import { STATUS_PERIODE } from "@/components/PenyelesaianRincian";
-import { namaTahap, rentangTgl, rp } from "@/lib/format";
+import { namaTahap, perluSpPercepatan, rentangTgl, rp } from "@/lib/format";
 import type { PenyelesaianPic as DataPic } from "@/lib/penyelesaian-pic";
 
 type Status = "estimasi" | "diajukan" | "disetujui" | "dibayar";
@@ -35,8 +35,9 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
   const [per, setPer] = useState(10);
   const gulir = useRef<HTMLDivElement>(null);
   const [pilih, setPilih] = useState<Set<string>>(new Set());
-  // Kontrak yang centangnya dilepas HO, sebagai "nik|tahap|kontrak".
-  const [lepas, setLepas] = useState<Set<string>>(new Set());
+  // Kontrak yang dicentang HO untuk disetujui, sebagai "nik|tahap|kontrak". Centang PIC mengikuti ini.
+  const [centang, setCentang] = useState<Set<string>>(new Set());
+  const [ovd, setOvd] = useState("");
   const [tanya, setTanya] = useState<Baris[] | null>(null);
   const [buka, setBuka] = useState<string | null>(null);
   const [rinci, setRinci] = useState<{ pic: DataPic | null; riwayat: Riwayat[] } | null>(null);
@@ -61,7 +62,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
   useEffect(() => {
     if (!daftar) return;
     let usang = false;
-    setIsi(null); setLepas(new Set());
+    setIsi(null); setCentang(new Set());
     fetch(`/api/admin/persetujuan?periode=${periode}&kontrak=${tab}`, { cache: "no-store" }).then(async (r) => {
       const j = await r.json().catch(() => ({}));
       if (usang) return;
@@ -96,8 +97,8 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
   const perAjuan = useMemo(() => { const m = new Map<string, KontrakAjuan[]>(); for (const x of isi ?? []) { const y = kunci(x); if (!m.has(y)) m.set(y, []); m.get(y)!.push(x); } return m; }, [isi]);
   // Pengajuan disetujui utuh, jadi saringan tipe dan pencarian kontrak menyaring pengajuannya, bukan menyembunyikan kontrak di dalamnya.
   const tampil = useMemo(() => (daftar ?? []).filter((r) => r.status === tab && (!tahap || r.tahap === Number(tahap)) 
-    && (!tipe || (perAjuan.get(kunci(r)) ?? []).some((x) => x.kategori === tipe))
-    && (!k || `${r.nik} ${r.nama} ${r.jabatan ?? ""} ${r.cabang ?? ""} ${r.area ?? ""}`.toLowerCase().includes(k) || (perAjuan.get(kunci(r)) ?? []).some((x) => x.agreement_no.includes(k)))), [daftar, tab, k, tahap, tipe, perAjuan]);
+    && ((!tipe && !ovd) || (perAjuan.get(kunci(r)) ?? []).some((x) => (!tipe || x.kategori === tipe) && (!ovd || perluSpPercepatan(x))))
+    && (!k || `${r.nik} ${r.nama} ${r.jabatan ?? ""} ${r.cabang ?? ""} ${r.area ?? ""}`.toLowerCase().includes(k) || (perAjuan.get(kunci(r)) ?? []).some((x) => x.agreement_no.includes(k)))), [daftar, tab, k, tahap, tipe, ovd, perAjuan]);
   const totalHal = Math.max(1, Math.ceil(tampil.length / per)), halIni = Math.min(hal, totalHal - 1);
   const halaman = tampil.slice(halIni * per, halIni * per + per);
   const jumlahKontrak = tampil.reduce((a, r) => a + Number(r.kontrak), 0);
@@ -111,10 +112,21 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
   const nominal = (s: Status) => jumlah(s).filter((r) => s !== "estimasi" || tahap || r.tahap === 0).reduce((a, r) => a + Number(r.total), 0);
   const bisaPilih = saya.boleh && (tab === "diajukan" || tab === "disetujui");
   const layak = tampil.filter((r) => r.nik !== saya.nik && Number(r.total) > 0);
-  const terpilih = tampil.filter((r) => pilih.has(kunci(r)));
-  const dilepas = (r: Baris) => (perAjuan.get(kunci(r)) ?? []).filter((x) => lepas.has(`${kunci(r)}|${x.agreement_no}`));
+  const perKontrak = tab === "diajukan";
+  const idKontrak = (x: KontrakAjuan) => `${kunci(x)}|${x.agreement_no}`;
+  const bisaDisetujui = (r: Baris) => (r.nik === saya.nik ? [] : (perAjuan.get(kunci(r)) ?? []).filter((x) => !x.ditolak && Number(x.bayar) > 0));
+  const dicentang = (r: Baris) => (perKontrak ? bisaDisetujui(r).filter((x) => centang.has(idKontrak(x))) : []);
+  /** Kontrak yang ditinggalkan pada pengajuan yang sebagian kontraknya sudah dicentang. */
+  const dilepas = (r: Baris) => (dicentang(r).length ? bisaDisetujui(r).filter((x) => !centang.has(idKontrak(x))) : []);
   const disetujui = (r: Baris) => Number(r.total) - dilepas(r).reduce((a, x) => a + Number(x.bayar), 0);
-  const totalPilih = terpilih.reduce((a, r) => a + (tab === "diajukan" ? disetujui(r) : Number(r.total)), 0);
+  const penuh = (r: Baris) => (perKontrak ? dicentang(r).length > 0 && !dilepas(r).length : pilih.has(kunci(r)));
+  const terpilih = tampil.filter((r) => (perKontrak ? dicentang(r).length > 0 : pilih.has(kunci(r))));
+  const totalPilih = terpilih.reduce((a, r) => a + disetujui(r), 0);
+  const kontrakPilih = terpilih.reduce((a, r) => a + dicentang(r).length, 0);
+  function aturPilihan(rows: Baris[], ambil: boolean) {
+    const ubah = (daftarKunci: string[]) => (p: Set<string>) => { const b = new Set(p); for (const x of daftarKunci) { if (ambil) b.add(x); else b.delete(x); } return b; };
+    if (perKontrak) setCentang(ubah(rows.flatMap((r) => bisaDisetujui(r).map(idKontrak)))); else setPilih(ubah(rows.map(kunci)));
+  }
   const aktif = (daftar ?? []).find((r) => kunci(r) === buka);
   const bisaPutus = !!aktif && saya.boleh && aktif.nik !== saya.nik;
 
@@ -149,7 +161,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
               <div className="pj-tombol">
                 <button type="button" className="btn ghost" disabled={sibuk} onClick={() => setAlasan({ aksi: "kembalikan" })}>Kembalikan</button>
                 <button type="button" className="btn primary" disabled={sibuk || !rinci || Number(aktif.total) <= 0} onClick={() => proses(aktif.status === "diajukan" ? "setujui" : "bayar", [aktif])}>
-                  {sibuk ? "Memproses…" : aktif.status === "diajukan" ? `Setujui ${rp(Number(aktif.total))}` : "Tandai dibayar"}</button>
+                  {sibuk ? "Memproses…" : aktif.status === "diajukan" ? `Setujui ${rp(disetujui(aktif))}` : "Tandai dibayar"}</button>
               </div>
             )}
           </div>
@@ -186,22 +198,25 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
             <div className="wz-segmen" role="group" aria-label="Saring tipe">
               {([["", "Semua"], ["tarik", "Tarik"], ["lunas", "Lunas"]] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={tipe === v} className={tipe === v ? "on" : ""} onClick={() => { setTipe(v); setPilih(new Set()); setHal(0); }}>{l}</button>)}
             </div>
-            {bisaPilih && terpilih.length > 0 && (
-              <button type="button" className="btn primary pj-massal" disabled={sibuk} onClick={() => proses(tab === "diajukan" ? "setujui" : "bayar", terpilih)}>
-                {sibuk ? "Memproses…" : `${tab === "diajukan" ? "Setujui" : "Tandai dibayar"} ${terpilih.length} pengajuan · ${rp(totalPilih)}`}</button>)}
+            <select value={ovd} aria-label="Saring overdue" onChange={(e) => { setOvd(e.target.value); setPilih(new Set()); setHal(0); }}>
+              <option value="">Semua OVD</option><option value="sp">OVD di bawah 15 hari</option></select>
+            {bisaPilih && !kosong && (
+              <button type="button" className="btn primary pj-massal" disabled={sibuk || !terpilih.length} onClick={() => proses(perKontrak ? "setujui" : "bayar", terpilih)}>
+                {sibuk ? "Memproses…" : (perKontrak ? "Setujui" : "Tandai dibayar") + (terpilih.length ? ` ${perKontrak ? `${kontrakPilih} kontrak` : `${terpilih.length} pengajuan`} · ${rp(totalPilih)}` : "")}</button>)}
           </div>
           {kosong ? <p className="ps-kosong muted">{daftar === null ? "Memuat…" : "Tidak ada pengajuan yang cocok."}</p> : (
             <div className="ps-scroll pj-scroll" ref={gulir} tabIndex={0} role="region" aria-label="Kontrak per pengajuan">
               <table className="ps-tabel pj-tabel">
                 <colgroup>{[48, 240, 76, 118, 120, 150, 112, 190, 260, 216].map((w, i) => <col key={i} className={i === 1 ? "pj-col-kontrak" : undefined} style={{ width: w }} />)}</colgroup>
                 <thead><tr>
-                  <th className="pj-cek">{bisaPilih && <input type="checkbox" aria-label="Pilih semua pengajuan" checked={layak.length > 0 && terpilih.length === layak.length} onChange={(e) => setPilih(new Set(e.target.checked ? layak.map(kunci) : []))} />}</th>
+                  <th className="pj-cek">{bisaPilih && <input type="checkbox" aria-label="Pilih semua pengajuan" disabled={sibuk || isi === null} checked={layak.length > 0 && layak.every(penuh)}
+                    ref={(el) => { if (el) el.indeterminate = terpilih.length > 0 && !layak.every(penuh); }} onChange={(e) => aturPilihan(layak, e.target.checked)} />}</th>
                   <th className="pj-kontrak-kol">Kontrak</th><th>Tipe</th><th>Tanggal</th><th className="r">Cash In</th><th className="r">Outstanding Principal</th><th className="r">OVD awal</th><th>RAL</th><th>Perhitungan</th><th className="r pj-akhir">Insentif</th></tr></thead>
                 {halaman.map((r) => (
                   <tbody key={kunci(r)}>
                     <tr className="pj-grup">
-                      <td className="pj-cek">{bisaPilih && <input type="checkbox" aria-label={`Pilih pengajuan ${r.nama}`} disabled={r.nik === saya.nik || Number(r.total) <= 0} checked={pilih.has(kunci(r))}
-                        onChange={(e) => setPilih((p) => { const b = new Set(p); if (e.target.checked) b.add(kunci(r)); else b.delete(kunci(r)); return b; })} />}</td>
+                      <td className="pj-cek">{bisaPilih && <input type="checkbox" aria-label={`Pilih pengajuan ${r.nama}`} disabled={sibuk || isi === null || r.nik === saya.nik || Number(r.total) <= 0} checked={penuh(r)}
+                        ref={(el) => { if (el) el.indeterminate = dilepas(r).length > 0; }} onChange={(e) => aturPilihan([r], e.target.checked)} />}</td>
                       <th scope="rowgroup" className="pj-nama">
                         <b>{r.nama}</b><small>{[r.nik, r.jabatan, r.cabang].filter(Boolean).join(" · ")}</small>
                       </th>
@@ -221,13 +236,11 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
                       </td>
                     </tr>
                     {isi === null ? <tr><td className="pj-cek" /><td colSpan={9} className="muted">Memuat kontrak…</td></tr> : (perAjuan.get(kunci(r)) ?? []).map((x) => {
-                      const id = `${kunci(r)}|${x.agreement_no}`;
-                      return <BarisKontrak key={x.agreement_no} k={x} centang={tab === "diajukan" && saya.boleh && r.nik !== saya.nik && !x.ditolak && Number(x.bayar) > 0
-                        ? <input type="checkbox" aria-label={`Setujui kontrak ${x.agreement_no}`} disabled={sibuk} checked={!lepas.has(id)} onChange={(e) => {
+                      const id = idKontrak(x);
+                      return <BarisKontrak key={x.agreement_no} k={x} centang={perKontrak && saya.boleh && r.nik !== saya.nik && !x.ditolak && Number(x.bayar) > 0
+                        ? <input type="checkbox" aria-label={`Setujui kontrak ${x.agreement_no}`} disabled={sibuk} checked={centang.has(id)} onChange={(e) => {
                             const ambil = e.target.checked;
-                            setLepas((p) => { const b = new Set(p); if (ambil) b.delete(id); else b.add(id); return b; });
-                            // Melepas satu kontrak berarti pengajuannya sedang diputuskan, jadi ikut terpilih.
-                            if (!ambil) setPilih((p) => new Set(p).add(kunci(r)));
+                            setCentang((p) => { const b = new Set(p); if (ambil) b.add(id); else b.delete(id); return b; });
                           }} />
                         : undefined} />;
                     })}

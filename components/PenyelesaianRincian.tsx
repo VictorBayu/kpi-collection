@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Ikon from "./Ikon";
-import { rp } from "@/lib/format";
+import { perluSpPercepatan, rp } from "@/lib/format";
 import type { KontrakPic, PenyelesaianPic as Data } from "@/lib/penyelesaian-pic";
 
 /** Bagian bersama kartu Insentif penyelesaian: status, baris kontrak, dan langkah hitungnya. */
@@ -61,6 +61,7 @@ export function LangkahPenyelesaian({ k }: { k: KontrakPic }) {
         <span>Skema <b>{k.skema}</b> · OVD awal <b className="num">{k.ovd_awal ?? "—"}</b> · Angke <b className="num">{k.angke_awal ?? "—"}</b> · {k.kendaraan}
           {k.berhak && <> · {k.tarif_dipakai} · pita <b>{k.band ?? "—"}</b>{k.tahap > 0 ? " · tarif dasar, progresif dihitung setelah akhir bulan" : ` dari ${k.jml_progresif} kontrak ${k.kendaraan}`}</>}</span>
       </li>
+      {k.berhak && perluSpPercepatan(k) && <li><span className="ps-l">SP percepatan</span><span>OVD awal di bawah 15 hari. Bukti SP percepatan belum ada di sistem, cek dari laporan tiket cabang.</span></li>}
       {k.berhak && (
         <li>
           <span className="ps-l">Nominal awal</span>
@@ -101,6 +102,7 @@ export function Kontrak({ k, buka, aksi, nominal, ket }: { k: KontrakPic; buka?:
         <span className={"pn-kat " + k.kategori}>{k.kategori === "tarik" ? "Tarik" : "Lunas"}</span>
         {k.tgl_klaim && <span className="pn-kat khusus">Klaim asuransi</span>}
         {k.funding_kontrak && <span className="pn-kat khusus">Potong funding</span>}
+        {k.berhak && perluSpPercepatan(k) && <span className="pn-kat partial">OVD &lt; 15</span>}
         {(k.validasi === "valid" || k.validasi === "ditolak" || !k.berhak) && <span className={"pa-status " + st.nada}>{st.label}</span>}
         <b className="num ps-n">{k.berhak ? rp(nominal ?? n(k.insentif_akhir)) : "—"}</b>
       </summary>

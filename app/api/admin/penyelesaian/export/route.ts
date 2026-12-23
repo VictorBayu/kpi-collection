@@ -1,3 +1,4 @@
+import { perluSpPercepatan } from "@/lib/format";
 import * as XLSX from "xlsx";
 import { requireMenu, handler } from "@/lib/auth";
 import { periodeSah } from "@/lib/periode-indikator";
@@ -32,6 +33,7 @@ export const GET = handler(async (req: Request) => {
     "TAMBAHAN PD": nn(r.tambahan_pd), "COLLECTION SCORE": r.collection_score ?? "", "PORSI (%)": nn(r.porsi),
     "OD MOVEMENT": r.od_movement ?? "", "TANGGAL TARIK": r.tgl_tarik ?? "", "TANGGAL BAYAR TERAKHIR": r.kategori === "lunas" ? r.tanggal ?? "" : "", "STATUS KONTRAK": r.status_kontrak ?? "", "NO RAL": r.ral_no ?? "", "STATUS RAL": r.ral_status ?? "",
     "TGL KLAIM ASURANSI": r.tgl_klaim ?? "", "POTONG FUNDING - KONTRAK BARU": r.funding_kontrak ?? "", "POTONG FUNDING - TGL CAIR": r.funding_tgl ?? "",
+    "CEK SP PERCEPATAN": r.berhak && perluSpPercepatan(r) ? "Ya" : "",
     "KEPUTUSAN HO": LABEL_VALIDASI[r.validasi] ?? r.validasi, "DIPUTUSKAN OLEH": r.validasi_oleh ?? "", "ALASAN KEPUTUSAN": r.alasan_validasi ?? "",
     "INSENTIF AKHIR": Number(r.insentif_akhir), "TAHAP TENGAH BULAN": r.tahap_ke ?? "", "NOMINAL TAHAP": nn(r.tahap_nominal), "STATUS TAHAP": r.tahap_ke ? STATUS_PERIODE[r.tahap_status as keyof typeof STATUS_PERIODE].label : "", "SISA AKHIR BULAN": nn(r.bayar), "KELEBIHAN BAYAR": nn(r.lebih), BERHAK: r.berhak ? "Ya" : "Tidak", KETERANGAN: r.alasan ?? "",
   }))), "Rincian per kontrak");
