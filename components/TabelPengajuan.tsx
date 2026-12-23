@@ -1,18 +1,18 @@
 import { n, ringkasHitung, tgl } from "./PenyelesaianRincian";
-import { perluSpPercepatan, rp } from "@/lib/format";
+import { rp } from "@/lib/format";
 
 export type KontrakAjuan = {
   nik: string; tahap: number; agreement_no: string; kategori: "tarik" | "lunas"; produk: string | null; tanggal: string | null; status_kontrak: string | null;
   cash_in: string | null; osp: string | null; ovd_awal: number | null; angke_awal: number | null; skema: string;
   ral_no: string | null; ral_status: string | null; ral_tanggal: string | null; persen: string | null; maks: string | null; insentif_awal: string | null; rasio_khusus: string | null;
   nominal_biaya: string | null; faktor_biaya: string | null; tambahan_pd: string | null; porsi: string; insentif_akhir: string; dibayar_awal: string; bayar: string;
-  alasan: string | null; ditolak: boolean;
+  alasan: string | null; batas_sp: number | null; ditolak: boolean;
 };
 
 /** Baris kontrak di bawah satu pengajuan: tipe, tanggal, nilai, dan asal nominalnya. */
 export function BarisKontrak({ k, centang }: { k: KontrakAjuan; centang?: React.ReactNode }) {
   const cek = (k.alasan ?? "").split("; ").filter((x) => x.startsWith("catatan: ")).map((x) => x.slice(9));
-  if (perluSpPercepatan(k)) cek.unshift("OVD di bawah 15 hari, cek SP percepatan");
+  if (k.batas_sp) cek.unshift(`OVD di bawah ${k.batas_sp} hari, cek SP percepatan`);
   return (
     <tr className={k.ditolak ? "ditolak" : undefined}>
       <td className="pj-cek">{centang}</td>

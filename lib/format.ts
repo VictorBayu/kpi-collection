@@ -107,5 +107,3 @@ export const rentangTgl = (dari: string, sampai: string) => {
 };
 /** Nama tahap pembayaran insentif penyelesaian; 0 = akhir bulan. */
 export const namaTahap = (t: number) => (t === 0 ? "Akhir bulan" : `Tahap ${t}`);
-/** Penyelesaian ber-OVD awal di bawah 15 hari hanya sah bila SP dipercepat (E.2c). Tidak berlaku untuk WO. */
-export const perluSpPercepatan = (k: { skema: string; ovd_awal: number | string | null }) => k.skema === "B" && Number(k.ovd_awal ?? 0) < 15;

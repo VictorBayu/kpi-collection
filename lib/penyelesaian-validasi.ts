@@ -1,6 +1,6 @@
 import { q, sql } from "./db";
 import { HttpError } from "./auth";
-import { hitungPenyelesaian, pastikanBisaDihitung } from "./penyelesaian-hitung";
+import { hitungPenyelesaian, pastikanBisaDihitung, SQL_BATAS_SP } from "./penyelesaian-hitung";
 
 /**
  * Pengajuan & persetujuan Insentif Penyelesaian, per PIC per tahap pembayaran
@@ -201,7 +201,7 @@ export async function daftarPengajuan(periode: string) {
 export const kontrakPengajuan = (periode: string, status: StatusPengajuan) => q<any>(
   `SELECT h.nik, h.tahap::int AS tahap, h.agreement_no, h.kategori, h.produk, to_char(h.tanggal, 'YYYY-MM-DD') AS tanggal, h.status_kontrak, h.cash_in, h.osp, h.ovd_awal, h.angke_awal, h.skema,
           h.ral_no, h.ral_status, to_char(h.ral_tanggal, 'YYYY-MM-DD') AS ral_tanggal, h.persen, h.maks, h.insentif_awal, h.rasio_khusus, h.nominal_biaya, h.faktor_biaya, h.tambahan_pd,
-          h.porsi, h.insentif_akhir, h.dibayar_awal, h.bayar, h.alasan, x.tolak AS ditolak
+          h.porsi, h.insentif_akhir, h.dibayar_awal, h.bayar, h.alasan, ${SQL_BATAS_SP} AS batas_sp, x.tolak AS ditolak
      FROM v_penyelesaian h
      LEFT JOIN penyelesaian_pengajuan g ON g.periode = h.periode AND g.nik = h.nik AND g.tahap = h.tahap
      CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM penyelesaian_validasi v WHERE v.periode = h.periode AND v.agreement_no = h.agreement_no AND v.tahap = h.tahap AND v.keputusan = 'tolak') AS tolak) x

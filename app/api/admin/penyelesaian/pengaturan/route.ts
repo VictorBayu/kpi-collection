@@ -58,8 +58,10 @@ export const PUT = handler(async (req: Request) => {
       status_lunas: daftar(x.status_lunas).map((v) => v.toUpperCase()),
       tipe_lunas_khusus: daftar(x.tipe_lunas_khusus),
       lunas_mulai: String(x.lunas_mulai ?? ""),
+      ovd_sp: angka(x.ovd_sp, "Batas OVD SP percepatan", 0, 31),
     };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(nilai.lunas_mulai) || Number.isNaN(Date.parse(nilai.lunas_mulai))) throw new HttpError(400, "Tanggal mulai pelunasan belum diisi.");
+    if (!Number.isInteger(nilai.ovd_sp)) throw new HttpError(400, "Batas OVD SP percepatan harus bilangan bulat.");
     if (!nilai.status_lunas.length) throw new HttpError(400, "Status kontrak pelunasan minimal satu.");
     // Nilai baru harus ada di data; yang sudah tersimpan boleh tetap walau bulan ini tidak muncul.
     const [lama, opsi] = await Promise.all([muatSetting(), muatOpsi()]);

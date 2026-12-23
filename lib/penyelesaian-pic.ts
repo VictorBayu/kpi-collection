@@ -2,7 +2,7 @@ import { q } from "./db";
 import { sumberUntukPeriode } from "./arsip-mentah";
 import { periodeBerjalan } from "./hitung-indikator";
 import { jendelaRal } from "./penyelesaian";
-import { JOIN_VALIDASI, SQL_VALIDASI } from "./penyelesaian-hitung";
+import { JOIN_VALIDASI, SQL_BATAS_SP, SQL_VALIDASI } from "./penyelesaian-hitung";
 import { SQL_SIAP } from "./penyelesaian-validasi";
 
 /**
@@ -17,6 +17,7 @@ export type KontrakPic = {
   persen: string | null; maks: string | null; insentif_awal: string | null; rasio_khusus: string | null; tambahan_pd: string | null; nominal_biaya: string | null;
   faktor_biaya: string | null; porsi: string; insentif_akhir: string; berhak: boolean; alasan: string | null;
   nama_collector: string | null; peran_penerima: string | null; ral_no: string | null; ral_status: string | null; ral_tanggal: string | null;
+  /** Terisi bila OVD awalnya di bawah batas SP percepatan. */ batas_sp: number | null;
   tgl_klaim: string | null; funding_kontrak: string | null; funding_tgl: string | null;
   tahap: number; tanggal: string | null; dipilih: boolean; dibayar_awal: string; bayar: string; lebih: string;
   validasi: "valid" | "menunggu" | "cek_ulang" | "ditolak" | "tidak_berhak"; alasan_validasi: string | null; validasi_oleh: string | null;
@@ -40,7 +41,7 @@ export async function penyelesaianPic(nik: string, periode: string, tahap = 0): 
   const { dari, sampai } = jendelaRal(periode);
   const [baris, st, ral] = await Promise.all([
     q<any>(`SELECT h.*, to_char(h.tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik, to_char(h.ral_tanggal, 'YYYY-MM-DD') AS ral_tanggal, to_char(h.tanggal, 'YYYY-MM-DD') AS tanggal,
-                   ${SQL_VALIDASI} AS validasi, v.alasan AS alasan_validasi, CASE WHEN v.oleh IS NULL THEN NULL ELSE v.oleh || COALESCE(' - ' || p.nama, '') END AS validasi_oleh
+                   ${SQL_BATAS_SP} AS batas_sp, ${SQL_VALIDASI} AS validasi, v.alasan AS alasan_validasi, CASE WHEN v.oleh IS NULL THEN NULL ELSE v.oleh || COALESCE(' - ' || p.nama, '') END AS validasi_oleh
               FROM v_penyelesaian h
               ${JOIN_VALIDASI}
               LEFT JOIN app_user p ON p.nik = v.oleh

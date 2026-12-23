@@ -9,7 +9,7 @@ import DialogAlasan from "@/components/DialogAlasan";
 import DialogKeluar, { type Keluar } from "@/components/DialogKeluar";
 import PenyelesaianPic from "@/components/PenyelesaianPic";
 import { STATUS_PERIODE } from "@/components/PenyelesaianRincian";
-import { namaTahap, perluSpPercepatan, rentangTgl, rp } from "@/lib/format";
+import { namaTahap, rentangTgl, rp } from "@/lib/format";
 import type { PenyelesaianPic as DataPic } from "@/lib/penyelesaian-pic";
 
 type Status = "estimasi" | "diajukan" | "disetujui" | "dibayar";
@@ -97,7 +97,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
   const perAjuan = useMemo(() => { const m = new Map<string, KontrakAjuan[]>(); for (const x of isi ?? []) { const y = kunci(x); if (!m.has(y)) m.set(y, []); m.get(y)!.push(x); } return m; }, [isi]);
   // Pengajuan disetujui utuh, jadi saringan tipe dan pencarian kontrak menyaring pengajuannya, bukan menyembunyikan kontrak di dalamnya.
   const tampil = useMemo(() => (daftar ?? []).filter((r) => r.status === tab && (!tahap || r.tahap === Number(tahap)) 
-    && ((!tipe && !ovd) || (perAjuan.get(kunci(r)) ?? []).some((x) => (!tipe || x.kategori === tipe) && (!ovd || perluSpPercepatan(x))))
+    && ((!tipe && !ovd) || (perAjuan.get(kunci(r)) ?? []).some((x) => (!tipe || x.kategori === tipe) && (!ovd || x.batas_sp)))
     && (!k || `${r.nik} ${r.nama} ${r.jabatan ?? ""} ${r.cabang ?? ""} ${r.area ?? ""}`.toLowerCase().includes(k) || (perAjuan.get(kunci(r)) ?? []).some((x) => x.agreement_no.includes(k)))), [daftar, tab, k, tahap, tipe, ovd, perAjuan]);
   const totalHal = Math.max(1, Math.ceil(tampil.length / per)), halIni = Math.min(hal, totalHal - 1);
   const halaman = tampil.slice(halIni * per, halIni * per + per);
@@ -199,7 +199,7 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
               {([["", "Semua"], ["tarik", "Tarik"], ["lunas", "Lunas"]] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={tipe === v} className={tipe === v ? "on" : ""} onClick={() => { setTipe(v); setPilih(new Set()); setHal(0); }}>{l}</button>)}
             </div>
             <select value={ovd} aria-label="Saring overdue" onChange={(e) => { setOvd(e.target.value); setPilih(new Set()); setHal(0); }}>
-              <option value="">Semua OVD</option><option value="sp">OVD di bawah 15 hari</option></select>
+              <option value="">Semua OVD</option><option value="sp">Cek SP percepatan</option></select>
             {bisaPilih && !kosong && (
               <button type="button" className="btn primary pj-massal" disabled={sibuk || !terpilih.length} onClick={() => proses(perKontrak ? "setujui" : "bayar", terpilih)}>
                 {sibuk ? "Memproses…" : (perKontrak ? "Setujui" : "Tandai dibayar") + (terpilih.length ? ` ${perKontrak ? `${kontrakPilih} kontrak` : `${terpilih.length} pengajuan`} · ${rp(totalPilih)}` : "")}</button>)}

@@ -42,9 +42,17 @@ export type Setting = {
   litigasi_sebagai_biaya: "biaya" | "budget" | "keduanya" | "tidak";
   ovd_biaya_min: number; status_lunas: string[]; tipe_lunas_khusus: string[];
   /** Pelunasan bertanggal sebelum ini tidak dihitung. */ lunas_mulai: string;
+  /** OVD awal di bawah ini ditandai "cek SP percepatan" (E.2c); 0 = tanpa tanda. */ ovd_sp: number;
 };
 /** Insentif penyelesaian mulai dihitung sistem sejak 1 Desember 2026. */
 const LUNAS_MULAI = "2026-12-01";
+const OVD_SP = 15;
+/**
+ * Batas OVD SP percepatan (E.2c) bila kontrak h perlu dicek, selain itu NULL.
+ * Dibaca langsung dari pengaturan, jadi perubahannya berlaku tanpa hitung ulang.
+ */
+export const SQL_BATAS_SP = `(SELECT b.n FROM (SELECT COALESCE((SELECT (nilai->>'ovd_sp')::int FROM penyelesaian_setting WHERE id = 1), ${OVD_SP}) AS n) b
+  WHERE h.berhak AND h.skema = 'B' AND COALESCE(h.ovd_awal, 0) < b.n)`;
 type Tarif = { skema: string; kategori: string; angke: string | null; kendaraan: string; batas_min: number | null; batas_max: number | null;
   rasio: string | null; persen: number | null; maks: number | null; nominal: number | null };
 type Faktor = { kendaraan: string; biaya_min: number | null; biaya_max: number | null; faktor: number };
@@ -54,7 +62,7 @@ const up = (s: any) => String(s ?? "").trim().toUpperCase();
 
 export async function muatSetting(): Promise<Setting> {
   const [r] = await q<any>(`SELECT nilai FROM penyelesaian_setting WHERE id = 1`);
-  return { ...r.nilai, lunas_mulai: r.nilai.lunas_mulai ?? LUNAS_MULAI };
+  return { ...r.nilai, lunas_mulai: r.nilai.lunas_mulai ?? LUNAS_MULAI, ovd_sp: r.nilai.ovd_sp ?? OVD_SP };
 }
 export async function muatTarif() {
   const [tarif, faktor] = await Promise.all([
@@ -481,7 +489,7 @@ export async function muatHasil(periode: string) {
              GROUP BY h.nik HAVING sum(h.insentif_akhir) > 0 ORDER BY total DESC`, [periode]),
     q<any>(`SELECT h.*, to_char(h.tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik, to_char(h.ral_tanggal, 'YYYY-MM-DD') AS ral_tanggal,
                    to_char(h.tanggal, 'YYYY-MM-DD') AS tanggal, m.tahap::int AS tahap_ke, m.insentif_akhir AS tahap_nominal, COALESCE(mg.status, 'estimasi') AS tahap_status,
-                   u.nama AS nama_karyawan, ${SQL_VALIDASI} AS validasi, v.alasan AS alasan_validasi, v.pada AS validasi_pada,
+                   u.nama AS nama_karyawan, ${SQL_BATAS_SP} AS batas_sp, ${SQL_VALIDASI} AS validasi, v.alasan AS alasan_validasi, v.pada AS validasi_pada,
                    v.nominal AS nominal_validasi, CASE WHEN v.oleh IS NULL THEN NULL ELSE v.oleh || COALESCE(' - ' || p.nama, '') END AS validasi_oleh
               FROM v_penyelesaian h
               LEFT JOIN app_user u ON u.nik = h.nik
