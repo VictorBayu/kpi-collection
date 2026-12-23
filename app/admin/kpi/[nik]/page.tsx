@@ -106,7 +106,7 @@ export default async function DetailKpi({
       pencapaian: d.pencapaian, skorKpi: skor, bobot: a?.bobot ?? null, bobotInsentif: a?.bobotInsentif ?? null,
       peran: d.peran ?? "kpi", nominalBaris: d.nominal_baris ?? null, gerbangGagal: d.gerbang_gagal ?? null,
       pita: a?.pita ?? [], infoTarget: a?.infoTarget ?? null,
-      teksPencapaian: nilai(d.pencapaian, satuanTampil), saldo: d.saldo_awal ? nilai(d.saldo_awal, (d.saldo_satuan ?? satuanTampil) as any) : "—",
+      teksPencapaian: nilai(d.pencapaian, satuanTampil), saldo: d.saldo_awal ? nilai(d.saldo_awal, (d.saldo_satuan ?? satuanTampil) as any) : undefined,
     };
   });
   const dinilai = barisTabel.filter((b) => b.peran !== "nominal"), bersyarat = barisTabel.filter((b) => b.peran === "nominal");

@@ -6146,8 +6146,6 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .rh-rapi .bisa-buka:hover > td{background:#F8FAFC}
 .rh-rapi .dk-nilai,.rh-rapi .rh-col-target b{font-size:14px;font-weight:600;color:var(--ink);font-family:inherit}
 .rh-rapi .rh-col-target{width:170px;white-space:nowrap}
-.rh-nilai{font-size:16px;font-weight:700;color:var(--ink)}
-.rh-nilai.bahaya{color:var(--bad)}.rh-nilai.baik{color:var(--good-ink)}
 .rh-sub{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--ink-soft);white-space:nowrap}
 .rh-bobot{display:block;font-size:12px;line-height:1.6;color:var(--ink-soft);white-space:nowrap}
 .rh-bobot b{font-weight:600;color:var(--ink)}
@@ -6160,13 +6158,6 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 @media (prefers-reduced-motion:reduce){.rh-panah svg{transition:none}}
 .rh-rapi .rh-banded > td{background:#F8FAFC}
 .rh-rapi .rh-pita{max-width:600px;padding:12px 20px 18px}
-.rh-rapi .rh-band{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
-.rh-rapi .rh-band th,.rh-rapi .rh-band td{padding:8px 14px!important;text-align:left;border-bottom:1px solid var(--line-soft)}
-.rh-rapi .rh-band th{font-size:12px;font-weight:600;color:var(--ink-soft);background:#fff;text-transform:none;letter-spacing:0}
-.rh-rapi .rh-band .r{text-align:right}
-.rh-rapi .rh-band tr:last-child td{border-bottom:0}
-.rh-rapi .rh-band .kini td{background:var(--accent-soft);font-weight:600;color:var(--ink)}
-.rh-posisi{display:inline-block;margin-left:10px;padding:1px 8px;border-radius:999px;background:#fff;color:var(--accent);font-size:12px;font-weight:600;white-space:nowrap}
 /* Insentif BTC per PIC */
 .bt-bucket{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0;padding:16px 20px;list-style:none}
 .bt-bucket li{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:var(--ink-soft)}
@@ -6176,7 +6167,6 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 @media (max-width:760px){.bt-bucket{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .bt-bucket li>small{font-size:12px;line-height:1.5}
 .rh-rapi .tabel-scroll{position:relative}
-.rh-rapi .rh-band{min-width:0}
 /* Ponsel: tiap indikator menjadi satu blok berlabel, bukan tabel yang digeser. */
 @media (max-width:620px){
   .rh-rapi .hr-tabel-rinci,.rh-rapi .hr-tabel-rinci>tbody{display:block;min-width:0}
@@ -6191,8 +6181,40 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
   .rh-rapi .hr-tabel-rinci>tbody>tr.rh-banded{display:block;padding:0;background:#F8FAFC}
   .rh-rapi .hr-tabel-rinci>tbody>tr.rh-banded>td{padding:0!important}
   .rh-rapi .rh-pita{max-width:none}
-  .rh-posisi{display:block;width:max-content;margin:4px 0 0}
 }
 .rk-kiri>.hr-grup.rh-rapi{margin-bottom:0}
-.rh-saldo{color:var(--ink-soft)}
 .ps-kartu .bt-kabar{margin-top:0;margin-bottom:16px}
+
+/* Tabel indikator: lebar kolom tetap supaya jaraknya sama di semua kartu. */
+.rh-rapi .rh-tetap{table-layout:fixed}
+.rh-tetap .kol-capai{width:13%}.rh-tetap .kol-capai.lebar{width:19%}.rh-tetap .kol-nilai{width:24%}.rh-tetap .kol-target{width:18%}.rh-tetap .kol-bobot{width:14%}.rh-tetap .kol-panah{width:56px}
+.rh-rapi .rh-tetap td{padding-top:12px;padding-bottom:12px}
+.rh-rapi .rh-tetap .rh-kiri{padding-left:36px;text-align:left}
+.rh-tetap .dk-nama{overflow-wrap:anywhere}
+.rh-tuju{display:block;font-size:14px;font-weight:600;color:var(--ink);font-family:inherit}
+.rh-maks{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--good-ink)}
+.rh-skor{display:flex;align-items:center;gap:12px;--isi:var(--accent)}
+.rh-skor b{min-width:38px;font-size:15px;font-weight:700;color:var(--ink)}
+.rh-skor.bahaya{--isi:var(--bad)}.rh-skor.bahaya b{color:var(--bad)}
+.rh-skor.baik{--isi:var(--good-fill)}.rh-skor.baik b{color:var(--good-ink)}
+.rk-kiri .rh-tetap .rh-kiri{padding-left:24px}
+.rh-meter{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;flex:1;max-width:110px}
+.rh-meter i{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.rh-meter em{display:block;height:100%;background:var(--isi)}
+/* Rincian band: satu tangga mendatar selebar tabel, kiri terendah, kanan tertinggi. */
+.rh-rapi .rh-pita{max-width:none;padding:14px 20px 18px}
+.rh-tangga{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:6px;margin:0;padding:0;list-style:none}
+.rh-tangga li{display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px 12px;border:1px solid var(--line);border-top:3px solid var(--line-strong);border-radius:8px;background:#fff}
+.rh-tangga li.lewat{border-top-color:var(--accent)}
+.rh-tangga li.kini{border-color:var(--accent);background:var(--accent-soft)}
+.rh-t-nilai{font-size:12px;color:var(--ink-soft)}
+.rh-tangga b{font-size:13px;font-weight:600;color:var(--ink)}
+.rh-tangga small{font-size:12px;font-weight:600;color:var(--accent-ink)}
+@media (max-width:620px){
+  .rh-rapi .hr-tabel-rinci>colgroup{display:none}
+  .rh-rapi .rh-tetap .rh-kiri{padding-left:0}
+  .rh-tangga{grid-template-columns:1fr}
+  .rh-tangga li{flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;border-top-width:1px;border-left:3px solid var(--line-strong)}
+  .rh-tangga li.lewat{border-top-color:var(--line);border-left-color:var(--accent)}
+  .rh-tangga small{flex-basis:100%}
+}

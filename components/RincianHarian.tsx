@@ -206,18 +206,21 @@ export function KelompokPeran({ peran, isi, judul, ket, lencana }: { peran: stri
         {lencana ?? <span className="hr-grup-jml num">{isi.length} indikator</span>}
       </div>
       <div className="tabel-scroll">
-      <table className="dk-tabel rh-tabel hr-tabel-rinci">
+      <table className={"dk-tabel rh-tabel hr-tabel-rinci" + (nominalPeran ? "" : " rh-tetap")}>
+        {!nominalPeran && <colgroup>
+          <col className="kol-nama" /><col className={adaSaldo ? "kol-capai lebar" : "kol-capai"} /><col className="kol-nilai" />
+          {adaPita && <col className="kol-target" />}<col className="kol-bobot" />{adaPita && <col className="kol-panah" />}
+        </colgroup>}
         <thead>
           <tr>
             <th>Indikator</th>
-            {adaSaldo && <th className="r">Saldo awal</th>}
             <th className="r">Pencapaian</th>
             {nominalPeran ? (
               <th className="r">Nominal</th>
             ) : (
               <>
-                <th className="r">Nilai KPI</th>
-                {adaPita && <th className="r rh-col-target">Target berikutnya</th>}
+                <th className="rh-kiri">Nilai KPI</th>
+                {adaPita && <th>Target berikutnya</th>}
                 <th className="r">Bobot</th>
                 {adaPita && <th className="rh-panah"><span className="sr-only">Rincian</span></th>}
               </>
@@ -226,7 +229,7 @@ export function KelompokPeran({ peran, isi, judul, ket, lencana }: { peran: stri
         </thead>
         <tbody>
           {isi.map((b, i) => (
-            <BarisIndikator key={i} b={b} nominalPeran={nominalPeran} adaPita={adaPita} adaSaldo={adaSaldo} />
+            <BarisIndikator key={i} b={b} nominalPeran={nominalPeran} adaPita={adaPita} />
           ))}
         </tbody>
       </table>
@@ -236,15 +239,15 @@ export function KelompokPeran({ peran, isi, judul, ket, lencana }: { peran: stri
 }
 
 function BarisIndikator({
-  b, nominalPeran, adaPita, adaSaldo,
-}: { b: BarisTabel; nominalPeran: boolean; adaPita: boolean; adaSaldo: boolean }) {
+  b, nominalPeran, adaPita,
+}: { b: BarisTabel; nominalPeran: boolean; adaPita: boolean }) {
   const [buka, setBuka] = useState(false);
   const satuan = b.satuan ?? tebakSatuan(b.indikator, b.pencapaian);
   const persenSudah = b.persenSudah ?? false;
   const lv = b.skorKpi === null ? null : b.skorKpi >= 4 ? 4 : b.skorKpi >= 3 ? 3 : 0;
   const punyaPita = b.pita.length > 0;
   const next = punyaPita ? targetBerikut(b.pita, b.pencapaian, b.skorKpi) : null;
-  const kolom = (nominalPeran ? 3 : adaPita ? 6 : 4) + (adaSaldo ? 1 : 0);
+  const kolom = nominalPeran ? 3 : adaPita ? 6 : 4;
   const id = useId();
 
   return (
@@ -261,34 +264,40 @@ function BarisIndikator({
               : null
           )}
         </td>
-        {adaSaldo && <td className="r num rh-saldo" data-l="Saldo awal">{b.saldo ?? "—"}</td>}
-        <td className="r num dk-nilai" data-l="Pencapaian">{b.teksPencapaian ?? pencapaianTampil(b.pencapaian, satuan, persenSudah)}</td>
+        <td className="r num dk-nilai" data-l="Pencapaian">{b.teksPencapaian ?? pencapaianTampil(b.pencapaian, satuan, persenSudah)}{b.saldo && <small className="rh-sub">dari {b.saldo}</small>}</td>
         {nominalPeran ? (
           <td className="r num" data-l="Nominal">
             <b className={b.nominalBaris ? "" : "faint"}>{rp(b.nominalBaris ?? 0)}</b>
           </td>
         ) : (
           <>
-            <td className="r" data-l="Nilai KPI">
-              <b className={"rh-nilai num" + (lv === 0 ? " bahaya" : lv === 4 ? " baik" : "")}>{b.skorKpi === null ? "—" : angka(b.skorKpi)}</b>
-              {lv === 0 && <small className="rh-sub">di bawah KPI 3</small>}
+            <td className="rh-kiri" data-l="Nilai KPI">
+              <div className={"rh-skor" + (lv === 0 ? " bahaya" : lv === 4 ? " baik" : "")}>
+                <b className="num">{b.skorKpi === null ? "—" : angka(b.skorKpi)}</b>
+                {b.skorKpi !== null && <>
+                  <span className="rh-meter" aria-hidden>{[0, 1, 2, 3, 4].map((i) => <i key={i}><em style={{ width: `${Math.max(0, Math.min(1, b.skorKpi! - i)) * 100}%` }} /></i>)}</span>
+                  <span className="sr-only">dari 5{lv === 0 ? ", di bawah KPI 3" : ""}</span>
+                </>}
+              </div>
             </td>
             {adaPita && (
-              <td className="r rh-col-target" data-l="Target berikutnya">
+              <td data-l="Target berikutnya">
                 {next ? (
                   <>
-                    <b className="num">{next.bawah ? "Di bawah" : next.turun ? "Turun ke" : "Naik ke"} {ambangTampil(next.ambang, satuan, persenSudah)}</b>
+                    <b className="rh-tuju num">{next.bawah ? "Di bawah" : next.turun ? "Turun ke" : "Naik ke"} {ambangTampil(next.ambang, satuan, persenSudah)}</b>
                     <small className="rh-sub">untuk KPI {angka(next.poin, next.poin % 1 ? 2 : 0)}</small>
                   </>
                 ) : punyaPita && b.skorKpi !== null ? (
-                  <span className="rh-max"><Ikon nama="check" ukuran={13} tebal={2.4} /> Sudah maksimal</span>
+                  <span className="rh-maks"><Ikon nama="check" ukuran={14} tebal={2.4} /> Sudah maksimal</span>
                 ) : <span className="faint">—</span>}
               </td>
             )}
             <td className="r num" data-l="Bobot">
-              {b.bobot === null && b.bobotInsentif === null ? "—" : <>
-                {b.bobot !== null && <span className="rh-bobot">KPI <b>{b.bobot}%</b></span>}
-                {b.bobotInsentif !== null && <span className="rh-bobot">Insentif <b>{b.bobotInsentif}%</b></span>}</>}
+              {b.bobot === null && b.bobotInsentif === null ? "—"
+                : b.bobot === b.bobotInsentif ? <><b className="rh-tuju">{b.bobot}%</b><small className="rh-sub">KPI dan insentif</small></>
+                : <>
+                  {b.bobot !== null && <span className="rh-bobot">KPI <b>{b.bobot}%</b></span>}
+                  {b.bobotInsentif !== null && <span className="rh-bobot">Insentif <b>{b.bobotInsentif}%</b></span>}</>}
             </td>
             {adaPita && (
               <td className="rh-panah">
@@ -317,6 +326,18 @@ function PitaTabel({
   b, satuan, persenSudah,
 }: { b: BarisTabel; satuan: string; persenSudah: boolean }) {
   const p = b.pencapaian;
+  const t = (v: number | null) => ambangTampil(v, satuan, persenSudah);
+  // Selalu dari nilai KPI terendah ke tertinggi, juga untuk indikator yang makin kecil makin baik.
+  const urut = b.pita.map((x) => {
+    const terbalik = (x.poinMin ?? 0) > (x.poinMax ?? 0);
+    return {
+      bawah: Math.min(x.poinMin ?? 0, x.poinMax ?? 0), atas: Math.max(x.poinMin ?? 0, x.poinMax ?? 0),
+      kini: p !== null && (x.min === null || p >= x.min) && (x.max === null || p < x.max),
+      rentang: x.min === null ? (x.max === null ? "Semua nilai" : `Di bawah ${t(x.max)}`) : x.max === null ? `${t(x.min)} ke atas`
+        : terbalik ? `${t(x.max)} – ${t(x.min)}` : `${t(x.min)} – ${t(x.max)}`,
+    };
+  }).sort((x, y) => x.bawah - y.bawah || x.atas - y.atas);
+  const iKini = urut.findIndex((x) => x.kini);
   return (
     <div className="rh-pita">
       {b.infoTarget && (
@@ -335,23 +356,18 @@ function PitaTabel({
           )}
         </div>
       )}
-      <table className="rh-band">
-        <thead><tr><th>Pencapaian</th><th className="r">Nilai KPI</th></tr></thead>
-        <tbody>
-          {b.pita.map((band, i) => {
-            const kini = p !== null && (band.min === null || p >= band.min) && (band.max === null || p < band.max);
-            const t = (v: number | null) => ambangTampil(v, satuan, persenSudah);
-            const rentang = band.min === null ? (band.max === null ? "Semua nilai" : `Di bawah ${t(band.max)}`)
-              : band.max === null ? `${t(band.min)} ke atas` : `${t(band.min)} – ${t(band.max)}`;
-            return (
-              <tr key={i} className={kini ? "kini" : undefined} aria-current={kini || undefined}>
-                <td className="num">{rentang}{kini && <span className="rh-posisi">Posisi sekarang {pencapaianTampil(p, satuan, persenSudah)}</span>}</td>
-                <td className="r num">{band.poinMin === band.poinMax ? angka(band.poinMin, 0) : `${angka(band.poinMin, 0)} – ${angka(band.poinMax, 0)}`}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <ol className="rh-tangga" aria-label="Rentang pencapaian dan nilai KPI, dari terendah ke tertinggi" style={{ "--n": urut.length } as React.CSSProperties}>
+        {urut.map((band, i) => {
+          const kini = i === iKini;
+          return (
+            <li key={i} className={kini ? "kini" : i < iKini ? "lewat" : undefined} aria-current={kini || undefined}>
+              <span className="rh-t-nilai num">KPI {band.bawah === band.atas ? angka(band.bawah, 0) : `${angka(band.bawah, 0)} – ${angka(band.atas, 0)}`}</span>
+              <b className="num">{band.rentang}</b>
+              {kini && <small>Posisi sekarang {b.teksPencapaian ?? pencapaianTampil(p, satuan, persenSudah)}</small>}
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
