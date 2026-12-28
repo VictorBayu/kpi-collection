@@ -289,15 +289,23 @@ export async function hitungTurunan(t: Turunan): Promise<number> {
    * memakai API kedua ikut bekerja tanpa perubahan di sini.
    */
   const gabung = gabungUntuk(dipakai, kat.peta, kat.utama, "src");
+  const nilai = `(${ekspresi})${tipe}`;
+  const tabel = kat.utama.tabel;
+  // Baris yang nilainya sudah sama dilewati: tiap UPDATE menyisakan salinan
+  // lama barisnya, jadi menulis ulang nilai yang sama hanya memakan ruang.
   const sql = gabung
-    ? `UPDATE ${kat.utama.tabel} dm
-          SET "${t.kolom}" = (${ekspresi})${tipe}
-         FROM ${kat.utama.tabel} src${gabung}
-        WHERE src.id = dm.id`
-    : `UPDATE ${kat.utama.tabel} dm SET "${t.kolom}" = (${ekspresi})${tipe}`;
+    ? `UPDATE ${tabel} dm SET "${t.kolom}" = ${nilai}
+         FROM ${tabel} src${gabung}
+        WHERE src.id = dm.id AND dm."${t.kolom}" IS DISTINCT FROM ${nilai}`
+    : `UPDATE ${tabel} dm SET "${t.kolom}" = ${nilai} WHERE dm."${t.kolom}" IS DISTINCT FROM ${nilai}`;
 
-  const hasil = await q<any>(sql + ` RETURNING 1`, params);
-  return hasil.length;
+  const [{ berubah, total }] = await q<any>(
+    `WITH u AS (${sql} RETURNING 1)
+     SELECT (SELECT count(*) FROM u)::int AS berubah, (SELECT count(*) FROM ${tabel})::int AS total`, params);
+  // Ruang salinan lama dipakai ulang oleh kolom turunan berikutnya. Tanpa ini
+  // data_mentah membengkak sekali lipat per kolom dan pernah memenuhi Neon.
+  if (berubah) await q(`VACUUM ${tabel}`).catch((e) => console.error(`VACUUM ${tabel} gagal:`, e));
+  return total;
 }
 
 /**

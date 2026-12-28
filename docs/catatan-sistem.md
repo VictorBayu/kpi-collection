@@ -92,6 +92,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Log penarikan terjadwal dan manual. Riwayat dipangkas sendiri, hanya 50 terbaru yang disimpan.
 - Paket Vercel Hobby hanya mengizinkan cron harian, jadi jadwalnya dipasang di layanan luar. Arahkan cron-job.org ke alamat berikut tiap jam, dengan CRON_SECRET yang sama seperti di Environment Variables:
 - Bila durasi tarikan melebihi 300 detik, nyalakan Fluid Compute di pengaturan project Vercel atau pecah penarikan bertahap.
+- **Ruang Neon (batas 1.024 MB):** pemakai terbesar adalah data LOC, Rekon Data EOM (sekitar 150 MB per bulan), dan LKH (sekitar 60 MB per bulan). Setiap kolom turunan menulis ulang seluruh baris LOC, jadi sesudahnya ruang bekasnya dibersihkan otomatis supaya dipakai ulang. Bila tarikan gagal dengan pesan “project size limit”, ruangnya habis dan data tarikan terakhir tetap dipakai.
 - **Tab LKH:** jadwal di `/api/cron/tarik-lkh?token=CRON_SECRET`.
 - **Tab WO:** dipakai Insentif Penyelesaian skema D. Mapping kolom sama dengan LOC. Jadwal di `/api/cron/tarik-wo?token=CRON_SECRET`.
 
