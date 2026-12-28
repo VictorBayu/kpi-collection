@@ -1,7 +1,7 @@
 import { q, sql } from "./db";
 import { sumberUntukPeriode } from "./arsip-mentah";
 import { periodeBerjalan } from "./hitung-indikator";
-import { jendelaRal } from "./penyelesaian";
+import { RAL_HARI, jendelaRal, lunasMulai, rapikanAlasan, tglGaring } from "./penyelesaian-aturan";
 import { muatPencocok } from "./collector";
 import { daftarTahap } from "./penyelesaian-tahap";
 import { namaTahap, rentangTgl } from "./format";
@@ -15,7 +15,7 @@ import { namaTahap, rentangTgl } from "./format";
  *     Tanggal Tarik jatuh antara tanggal 1 dan akhir bulan periode.
  *  2. Skema: WO (status_wo_awal terisi) → D; OVD awal bulan ≤ 30 → B; selain itu C.
  *     Angsuran ke awal bulan ≥ 7 → "ge7", 1–6 → "1_6". R4/HE = mobil, R2 = motor.
- *  3. Penerima dari RAL dalam jendela (tgl 1 − 17 hari s.d. EOM): RAL terbaru.
+ *  3. Penerima dari RAL dalam jendela (tgl 1 − ral_hari s.d. EOM): RAL terbaru.
  *     RAL terbaru eksternal → karyawan di RAL internal sebelumnya, porsi sesuai
  *     pengaturan (sementara 50%). Nama + Collection Group → NIK
  *     (lib/collector.ts).
@@ -43,7 +43,11 @@ export type Setting = {
   reason_tidak_dihitung: string[]; reason_gugur: string[];
   litigasi_sebagai_biaya: "biaya" | "budget" | "keduanya" | "tidak";
   ovd_biaya_min: number; status_lunas: string[]; tipe_lunas_khusus: string[];
-  /** Pelunasan bertanggal sebelum ini tidak dihitung. */ lunas_mulai: string;
+  /** Pelunasan sebelum tanggal 1 periode tidak dihitung. Bila false, batasnya lunas_mulai. */ lunas_otomatis: boolean;
+  lunas_mulai: string;
+  /** Start Date RAL dipakai mulai sekian hari sebelum tanggal 1. */ ral_hari: number;
+  /** Status di berkas Biaya yang dihitung. */ status_biaya: string[];
+  /** Tipe di berkas Litigasi yang dihitung. */ tipe_litigasi: string[];
   /** OVD awal di bawah ini ditandai "cek SP percepatan" (E.2c); 0 = tanpa tanda. */ ovd_sp: number;
 };
 /** Insentif penyelesaian mulai dihitung sistem sejak 1 Desember 2026. */
@@ -64,7 +68,11 @@ const up = (s: any) => String(s ?? "").trim().toUpperCase();
 
 export async function muatSetting(): Promise<Setting> {
   const [r] = await q<any>(`SELECT nilai FROM penyelesaian_setting WHERE id = 1`);
-  return { ...r.nilai, lunas_mulai: r.nilai.lunas_mulai ?? LUNAS_MULAI, ovd_sp: r.nilai.ovd_sp ?? OVD_SP };
+  const v = r.nilai;
+  return {
+    ...v, lunas_otomatis: v.lunas_otomatis ?? true, lunas_mulai: v.lunas_mulai ?? LUNAS_MULAI, ovd_sp: v.ovd_sp ?? OVD_SP,
+    ral_hari: v.ral_hari ?? RAL_HARI, status_biaya: v.status_biaya ?? ["Finish", "Submit"], tipe_litigasi: v.tipe_litigasi ?? ["Biaya", "Budget"],
+  };
 }
 export async function muatTarif() {
   const [tarif, faktor] = await Promise.all([
@@ -77,6 +85,9 @@ export async function muatTarif() {
     faktor: faktor.map((r: any) => ({ ...r, biaya_min: num(r.biaya_min), biaya_max: num(r.biaya_max), faktor: Number(r.faktor) })) as (Faktor & { id: number; urutan: number })[],
   };
 }
+
+/** Nilai kolom ada di daftar pengaturan (array huruf besar), tanpa melihat kapital dan spasi tepi. */
+export const SQL_DIPAKAI = (kolom: string, daftar: string) => `upper(btrim(${kolom})) = ANY(${daftar}::text[])`;
 
 /** "60% - <70%" → 60 */
 const batasBawahPd = (s: any) => { const m = /(\d+(?:[.,]\d+)?)\s*%/.exec(String(s ?? "")); return m ? Number(m[1].replace(",", ".")) : null; };
@@ -160,7 +171,8 @@ const SQL_TERKUNCI = (b: string, buka: string) => `EXISTS (SELECT 1 FROM penyele
 
 export async function hitungPenyelesaian(periode: string, bukaNik: string | null = null): Promise<HasilHitung> {
   const [st, { tarif, faktor }] = await Promise.all([muatSetting(), muatTarif()]);
-  const { dari, sampai } = jendelaRal(periode);
+  const { dari, sampai } = jendelaRal(periode, st.ral_hari);
+  const mulaiLunas = lunasMulai(periode, st);
   const catatan: string[] = [];
   const eom = akhirBulan(periode);
 
@@ -228,9 +240,9 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
       ORDER BY penyelesaian_ral.agreement_no, penyelesaian_ral.start_date DESC, ral_no DESC`, [idRal, dari, sampai]) : [];
   const biaya = idBiaya ? await q<any>(
     `SELECT agreement_no AS ag, tipe_biaya, reason, amount FROM penyelesaian_biaya
-      WHERE unggah_id = $1 AND status IN ('Finish', 'Submit')`, [idBiaya]) : [];
+      WHERE unggah_id = $1 AND ${SQL_DIPAKAI("status", "$2")}`, [idBiaya, st.status_biaya.map(up)]) : [];
   const lit = idLit ? await q<any>(
-    `SELECT agreement_no AS ag, tipe, total_amount FROM penyelesaian_litigasi WHERE unggah_id = $1 AND tipe IN ('Biaya', 'Budget')`, [idLit]) : [];
+    `SELECT agreement_no AS ag, tipe, total_amount FROM penyelesaian_litigasi WHERE unggah_id = $1 AND ${SQL_DIPAKAI("tipe", "$2")}`, [idLit, st.tipe_litigasi.map(up)]) : [];
 
   // 3. Nama → NIK.
   const [pencocok, eks, tolakan] = await Promise.all([
@@ -252,8 +264,8 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
   for (const r of ral) { if (!ralPer.has(r.ag)) ralPer.set(r.ag, []); ralPer.get(r.ag)!.push(r); }
   const biayaPer = new Map<string, any[]>();
   for (const b of biaya) { if (!biayaPer.has(b.ag)) biayaPer.set(b.ag, []); biayaPer.get(b.ag)!.push(b); }
-  const litPer = new Map<string, { biaya: number; budget: number }>();
-  for (const l of lit) { const v = litPer.get(l.ag) ?? { biaya: 0, budget: 0 }; if (l.tipe === "Biaya") v.biaya += Number(l.total_amount) || 0; else v.budget += Number(l.total_amount) || 0; litPer.set(l.ag, v); }
+  const litPer = new Map<string, { biaya: number; budget: number; semua: number }>();
+  for (const l of lit) { const v = litPer.get(l.ag) ?? { biaya: 0, budget: 0, semua: 0 }, rp = Number(l.total_amount) || 0; v.semua += rp; if (up(l.tipe) === "BIAYA") v.biaya += rp; else if (up(l.tipe) === "BUDGET") v.budget += rp; litPer.set(l.ag, v); }
 
   const reasonGugur = new Set(st.reason_gugur.map(up));
   const reasonLewat = new Set(st.reason_tidak_dihitung.map(up));
@@ -277,24 +289,24 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
 
     if (b.kategori === "lunas" && !statusLunas.has(up(d.contract_status_hari))) tolak(`status kontrak ${d.contract_status_hari ?? "kosong"} bukan ${st.status_lunas.join("/")}`);
 
-    if (b.kategori === "lunas" && b.tanggal && b.tanggal < st.lunas_mulai) tolak(`pelunasan sebelum ${st.lunas_mulai.split("-").reverse().join("/")} tidak dihitung`);
+    if (b.kategori === "lunas" && b.tanggal && b.tanggal < mulaiLunas) tolak(`Pelunasan < ${tglGaring(mulaiLunas)}`);
 
     b.tgl_klaim = tglKlaim(d.klaim);
-    if (b.tgl_klaim) tolak("klaim asuransi (E.2h)");
+    if (b.tgl_klaim) tolak("Kontrak Klaim Asuransi");
     const f = d.funding_kontrak ? { jenis: "sama", kontrak: d.funding_kontrak, tgl: d.funding_tgl } : funding(d);
-    if (f?.jenis === "sama") { b.funding_kontrak = f.kontrak; b.funding_tgl = f.tgl; tolak("potong funding (E.2i)"); }
+    if (f?.jenis === "sama") { b.funding_kontrak = f.kontrak; b.funding_tgl = f.tgl; tolak("Kontrak Potong Funding"); }
     else if (f) b.alasan.push(`catatan: cek potong funding, nomor rangka/mesin mirip kontrak baru ${f.kontrak}`);
 
     // Penerima dari RAL.
     const rs = ralPer.get(b.agreement_no) ?? [];
     const isEks = (r: any) => r.tipe === "EXTERNAL" || sEks.has(r.nn);
-    if (!rs.length) tolak("tidak ada RAL dalam jendela periode");
+    if (!rs.length) tolak("Tidak ada RAL dalam periode perhitungan");
     else {
       const terakhir = rs[0];
       let pakai = terakhir;
       if (isEks(terakhir)) {
         const intl = rs.find((r) => !isEks(r));
-        if (!intl) { pakai = null; tolak("hanya RAL eksternal — tidak ada RAL internal"); }
+        if (!intl) { pakai = null; tolak("Hanya RAL eksternal — tidak ada RAL internal"); }
         else { pakai = intl; b.porsi = st.porsi_internal_eksternal; b.peran_penerima = "internal_porsi"; }
       } else b.peran_penerima = "internal";
       if (pakai) {
@@ -311,13 +323,13 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
     let nominalBiaya = 0;
     for (const x of biayaPer.get(b.agreement_no) ?? []) {
       const rsn = up(x.reason === "-" ? "" : x.reason);
-      if (reasonGugur.has(rsn)) { tolak(`biaya pihak ketiga (${x.reason})`); continue; }
+      if (reasonGugur.has(rsn)) { tolak(`Biaya Pihak Ketiga (${x.reason})`); continue; }
       if (reasonLewat.has(rsn)) continue;
       nominalBiaya += Number(x.amount) || 0;
     }
     const l = litPer.get(b.agreement_no);
     if (l && st.litigasi_sebagai_biaya !== "tidak") {
-      nominalBiaya += st.litigasi_sebagai_biaya === "biaya" ? l.biaya : st.litigasi_sebagai_biaya === "budget" ? l.budget : l.biaya + l.budget;
+      nominalBiaya += st.litigasi_sebagai_biaya === "biaya" ? l.biaya : st.litigasi_sebagai_biaya === "budget" ? l.budget : l.semua;
     }
     b.nominal_biaya = nominalBiaya;
     return b;
@@ -405,7 +417,7 @@ export async function hitungPenyelesaian(periode: string, bukaNik: string | null
   const lepas = new Set(bukaNik ? (await q<any>(`SELECT agreement_no FROM penyelesaian_hasil WHERE periode = $1::date AND tahap = 0 AND nik = $2 AND NOT dipilih`, [periode, bukaNik])).map((r: any) => r.agreement_no) : []);
   for (const b of baris) b.dipilih = !lepas.has(b.agreement_no);
   for (const b of tengah) b.dipilih = true;
-  const data = [...baris, ...tengah].map((b) => Object.fromEntries(kol.map((k) => [k, k === "alasan" ? (b.alasan.length ? b.alasan.join("; ") : null) : b[k] ?? null])));
+  const data = [...baris, ...tengah].map((b) => Object.fromEntries(kol.map((k) => [k, k === "alasan" ? rapikanAlasan(b.alasan.join("; ")) : b[k] ?? null])));
   const [{ n: terkunci }] = await q<any>(`SELECT count(*)::int AS n FROM penyelesaian_pengajuan WHERE periode = $1::date AND status <> 'estimasi' AND NOT (tahap = 0 AND nik IS NOT DISTINCT FROM $2::text)`, [periode, bukaNik]);
   if (terkunci) catatan.push(`${terkunci} pengajuan yang sudah dikirim tidak diubah.`);
   for (const t of tahapan) {
@@ -498,5 +510,6 @@ export async function muatHasil(periode: string) {
              WHERE h.periode = $1::date AND h.tahap = 0 ORDER BY h.berhak DESC, h.insentif_akhir DESC, h.agreement_no`, [periode]),
   ]);
   const [info] = await q<any>(`SELECT max(dihitung_pada) AS dihitung_pada FROM penyelesaian_hasil WHERE periode = $1::date`, [periode]);
+  for (const r of rinci) r.alasan = rapikanAlasan(r.alasan);
   return { rekap, rinci, dihitungPada: info?.dihitung_pada ?? null };
 }

@@ -6238,3 +6238,24 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .nc-panel>td>div{display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px 24px}
 .nc-panel .pn-pilih{flex:1;max-width:520px}
 .nc-panel p{display:flex;align-items:center;gap:10px;min-height:34px;margin:0;font-size:13px;color:var(--ink-soft)}
+/* Data Penyelesaian: sumber data yang bisa diatur, alasan sebagai saringan */
+.ts-tumpuk{display:flex;flex-direction:column;gap:16px;min-width:0}
+.ts-tumpuk>.card{margin:0}
+@media (max-width:560px){.pn-tab{overflow-x:auto}.pn-tab button{white-space:nowrap}}
+.ts-tahap.kanan{justify-content:flex-end}
+.pn-atur{margin-left:auto;flex:none;min-height:28px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#4338ca;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.pn-atur:hover{background:#eef2ff}
+.pn-tolak li{display:block;padding:0}
+.pn-tolak li button{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:6px 10px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:13px;color:#334155;text-align:left;cursor:pointer}
+.pn-tolak li button>span{flex:1;min-width:0}
+.pn-tolak li button i{flex:none;width:12px;text-align:center;font-style:normal;color:#64748b}
+.pn-tolak li button:hover{background:#f1f5f9}
+.pn-tolak li button[aria-pressed=true]{background:#eef2ff;color:#3730a3;font-weight:600}
+.pn-tolak li button[aria-pressed=true] i{color:#4338ca}
+.pn-atur:focus-visible,.pn-tolak li button:focus-visible,.pn-saring button:focus-visible{outline:2px solid #6366f1;outline-offset:1px}
+.pn-saring{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:0 4px 0 12px;border-radius:999px;background:#eef2ff;color:#3730a3;font-size:12.5px;max-width:100%}
+.pn-saring>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pn-saring button{width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:inherit;font-size:16px;line-height:1;cursor:pointer}
+.pn-saring button:hover{background:#c7d2fe}
+.pn-alat{scroll-margin-top:80px}
+@media (pointer:coarse){.pn-tolak li button{min-height:44px}}

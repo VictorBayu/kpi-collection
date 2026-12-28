@@ -5,21 +5,21 @@ import { muatSetting, muatTarif } from "@/lib/penyelesaian-hitung";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Isi dropdown syarat & pengecualian: nilai yang benar-benar muncul di LOC, LOC WO, dan unggahan Biaya. */
+/** Isi dropdown syarat & pengecualian: nilai yang benar-benar muncul di LOC, LOC WO, dan unggahan Biaya/Litigasi. */
 async function muatOpsi() {
   const loc = (kolom: "contract_status_hari" | "tipe_lunas") => q<{ nilai: string; jumlah: number }>(
     `SELECT upper(btrim(v)) AS kunci, min(btrim(v)) AS nilai, sum(n)::int AS jumlah FROM (
        SELECT ${kolom} AS v, count(*) AS n FROM data_mentah GROUP BY 1
        UNION ALL SELECT ${kolom}, count(*) FROM data_mentah_wo GROUP BY 1) x
       WHERE btrim(COALESCE(v, '')) NOT IN ('', '-') GROUP BY 1 ORDER BY 3 DESC, 2`);
-  const [status, tipeLunas, reason] = await Promise.all([
-    loc("contract_status_hari"), loc("tipe_lunas"),
-    q<{ nilai: string; jumlah: number }>(
-      `SELECT upper(btrim(b.reason)) AS kunci, min(btrim(b.reason)) AS nilai, count(*)::int AS jumlah
-         FROM penyelesaian_biaya b JOIN penyelesaian_unggah u ON u.id = b.unggah_id AND u.aktif
-        WHERE btrim(COALESCE(b.reason, '')) NOT IN ('', '-') GROUP BY 1 ORDER BY 3 DESC, 2`),
+  const berkas = (tabel: "biaya" | "litigasi", kolom: "reason" | "status" | "tipe") => q<{ nilai: string; jumlah: number }>(
+    `SELECT upper(btrim(b.${kolom})) AS kunci, min(btrim(b.${kolom})) AS nilai, count(*)::int AS jumlah
+       FROM penyelesaian_${tabel} b JOIN penyelesaian_unggah u ON u.id = b.unggah_id AND u.aktif
+      WHERE btrim(COALESCE(b.${kolom}, '')) NOT IN ('', '-') GROUP BY 1 ORDER BY 3 DESC, 2`);
+  const [status, tipeLunas, reason, statusBiaya, tipeLitigasi] = await Promise.all([
+    loc("contract_status_hari"), loc("tipe_lunas"), berkas("biaya", "reason"), berkas("biaya", "status"), berkas("litigasi", "tipe"),
   ]);
-  return { status, tipeLunas, reason };
+  return { status, tipeLunas, reason, statusBiaya, tipeLitigasi };
 }
 
 export const GET = handler(async () => {
@@ -57,10 +57,18 @@ export const PUT = handler(async (req: Request) => {
       ovd_biaya_min: angka(x.ovd_biaya_min, "OVD minimal faktor biaya", 0, 10000),
       status_lunas: daftar(x.status_lunas).map((v) => v.toUpperCase()),
       tipe_lunas_khusus: daftar(x.tipe_lunas_khusus),
+      lunas_otomatis: x.lunas_otomatis !== false,
       lunas_mulai: String(x.lunas_mulai ?? ""),
+      ral_hari: angka(x.ral_hari ?? NaN, "Start Date RAL", 0, 90),
+      status_biaya: daftar(x.status_biaya),
+      tipe_litigasi: daftar(x.tipe_litigasi),
       ovd_sp: angka(x.ovd_sp, "Batas OVD SP percepatan", 0, 31),
     };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(nilai.lunas_mulai) || Number.isNaN(Date.parse(nilai.lunas_mulai))) throw new HttpError(400, "Tanggal mulai pelunasan belum diisi.");
+    if (!Number.isInteger(nilai.ral_hari)) throw new HttpError(400, "Start Date RAL harus bilangan bulat, 0 sampai 90 hari.");
+    if (!nilai.status_biaya.length) throw new HttpError(400, "Status Biaya minimal satu.");
+    if (!nilai.tipe_litigasi.length) throw new HttpError(400, "Tipe Litigasi minimal satu. Untuk tidak menghitungnya, pilih Tidak pada Litigasi sebagai biaya.");
+    if ((lit === "biaya" || lit === "budget") && !nilai.tipe_litigasi.some((v) => v.toLowerCase() === lit)) throw new HttpError(400, `Litigasi sebagai biaya memakai ${lit === "biaya" ? "Biaya" : "Budget"}, tetapi tipe itu tidak ada di Tipe Litigasi.`);
     if (!Number.isInteger(nilai.ovd_sp)) throw new HttpError(400, "Batas OVD SP percepatan harus bilangan bulat.");
     if (!nilai.status_lunas.length) throw new HttpError(400, "Status kontrak pelunasan minimal satu.");
     // Nilai baru harus ada di data; yang sudah tersimpan boleh tetap walau bulan ini tidak muncul.
@@ -74,6 +82,8 @@ export const PUT = handler(async (req: Request) => {
     periksa(nilai.status_lunas, lama.status_lunas, opsi.status, "Status kontrak");
     periksa(nilai.tipe_lunas_khusus, lama.tipe_lunas_khusus, opsi.tipeLunas, "Tipe pelunasan");
     periksa([...nilai.reason_tidak_dihitung, ...nilai.reason_gugur], reasonLama, opsi.reason, "Jenis biaya");
+    periksa(nilai.status_biaya, lama.status_biaya, opsi.statusBiaya, "Status Biaya");
+    periksa(nilai.tipe_litigasi, lama.tipe_litigasi, opsi.tipeLitigasi, "Tipe Litigasi");
     const gugur = new Set(nilai.reason_gugur.map((v) => v.toUpperCase()));
     const ganda = nilai.reason_tidak_dihitung.find((v) => gugur.has(v.toUpperCase()));
     if (ganda) throw new HttpError(400, `"${ganda}" tidak bisa sekaligus Biaya tetap dibayar dan Biaya pihak ketiga.`);

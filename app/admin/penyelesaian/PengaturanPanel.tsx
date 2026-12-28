@@ -2,14 +2,17 @@
 
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Ikon from "@/components/Ikon";
+import { rentangTgl } from "@/lib/format";
+import { jendelaRal, lunasMulai } from "@/lib/penyelesaian-aturan";
 
 type Setting = {
   porsi_internal_eksternal: number; pd_ambang: number; pd_tambahan: number;
   reason_tidak_dihitung: string[]; reason_gugur: string[]; litigasi_sebagai_biaya: string;
-  ovd_biaya_min: number; status_lunas: string[]; tipe_lunas_khusus: string[]; lunas_mulai: string; ovd_sp: number;
+  ovd_biaya_min: number; status_lunas: string[]; tipe_lunas_khusus: string[]; lunas_otomatis: boolean; lunas_mulai: string; ovd_sp: number;
+  ral_hari: number; status_biaya: string[]; tipe_litigasi: string[];
 };
 type Opsi = { nilai: string; jumlah: number };
-type PilihanData = { status: Opsi[]; tipeLunas: Opsi[]; reason: Opsi[] };
+type PilihanData = { status: Opsi[]; tipeLunas: Opsi[]; reason: Opsi[]; statusBiaya: Opsi[]; tipeLitigasi: Opsi[] };
 type Tarif = { id: number; skema: string; kategori: string; angke: string | null; kendaraan: string; batas_min: number | null; batas_max: number | null; rasio: string | null; persen: number | null; maks: number | null; nominal: number | null; urutan: number };
 type Faktor = { id: number; kendaraan: string; biaya_min: number | null; biaya_max: number | null; faktor: number; urutan: number };
 
@@ -62,21 +65,21 @@ function Chip({ nilai, onUbah, label, nada, opsi, satuan, kecuali = [] }: { nila
   );
 }
 
-function Baris({ judul, children }: { judul: string; children: React.ReactNode }) {
+function Baris({ judul, ket, children }: { judul: string; ket?: string; children: React.ReactNode }) {
   return (
     <div className="ts-baris">
-      <div className="ts-baris-teks"><b>{judul}</b></div>
+      <div className="ts-baris-teks"><b>{judul}</b>{ket && <small>{ket}</small>}</div>
       <div className="ts-baris-kendali">{children}</div>
     </div>
   );
 }
 
-export default function PengaturanPanel() {
+export default function PengaturanPanel({ periode, onTersimpan }: { periode: string; onTersimpan: () => void }) {
   const [asli, setAsli] = useState<{ setting: Setting; tarif: Tarif[]; faktor: Faktor[] } | null>(null);
   const [st, setSt] = useState<Setting | null>(null);
   const [tarif, setTarif] = useState<Tarif[]>([]);
   const [faktor, setFaktor] = useState<Faktor[]>([]);
-  const [opsi, setOpsi] = useState<PilihanData>({ status: [], tipeLunas: [], reason: [] });
+  const [opsi, setOpsi] = useState<PilihanData>({ status: [], tipeLunas: [], reason: [], statusBiaya: [], tipeLitigasi: [] });
   const [skema, setSkema] = useState("B");
   const [sibuk, setSibuk] = useState(false);
   const [pesan, setPesan] = useState<{ t: string; nada: string } | null>(null);
@@ -97,7 +100,7 @@ export default function PengaturanPanel() {
     const j = await r.json().catch(() => ({}));
     setSibuk(false);
     if (!r.ok) { setPesan({ t: j.error ?? "Gagal menyimpan", nada: "bad" }); return; }
-    terap(j); setPesan({ t: "Tersimpan. Hitung ulang di tab Hasil insentif agar angka memakai pengaturan baru.", nada: "good" });
+    terap(j); onTersimpan(); setPesan({ t: "Tersimpan. Hitung ulang di tab Hasil insentif agar angka memakai pengaturan baru.", nada: "good" });
   }
 
   if (!st) return <section className="card ts-kartu"><p className="muted">Memuat pengaturan…</p></section>;
@@ -117,12 +120,37 @@ export default function PengaturanPanel() {
     <td className={"r" + (diubah(t.id) ? " ubah" : "")}><Isian v={t.nominal} label={`Nominal tarik ${t.kendaraan}`} lebar={128} onUbah={(n) => ubahT(t.id, { nominal: n })} /></td>
   ) : <td />;
 
+  const ral = jendelaRal(periode, Math.min(90, Math.max(0, Math.round(st.ral_hari))));
+  const mulai = lunasMulai(periode, st);
   const faktorKend = (k: string) => faktor.filter((f) => f.kendaraan === k);
 
   return (
     <div className="ts">
       {/* ---------- Ketentuan ---------- */}
       <div className="ts-dua">
+        <div className="ts-tumpuk">
+        <section className="card ts-kartu">
+          <h3>Sumber data</h3>
+          <div className="ts-grup">
+            <Baris judul="Start Date RAL" ket={rentangTgl(ral.dari, ral.sampai)}>
+              <span className="ts-sejajar"><Isian jenis="hari" v={st.ral_hari} label="Start Date RAL, hari sebelum tanggal 1" lebar={84} onUbah={(n) => set({ ral_hari: n ?? 0 })} /> sebelum tanggal 1</span>
+            </Baris>
+            <Baris judul="Status Biaya">
+              <Chip nilai={st.status_biaya} label="status Biaya" nada="netral" opsi={opsi.statusBiaya} satuan="baris" onUbah={(v) => set({ status_biaya: v })} />
+            </Baris>
+            <Baris judul="Tipe Litigasi">
+              <Chip nilai={st.tipe_litigasi} label="tipe Litigasi" nada="netral" opsi={opsi.tipeLitigasi} satuan="baris" onUbah={(v) => set({ tipe_litigasi: v })} />
+            </Baris>
+            <Baris judul="Litigasi sebagai biaya">
+              <div className="wz-segmen ts-segmen" role="radiogroup" aria-label="Litigasi sebagai biaya">
+                {([["biaya", "Biaya"], ["budget", "Budget"], ["keduanya", "Semua tipe"], ["tidak", "Tidak"]] as const).map(([v, l]) => (
+                  <button key={v} type="button" role="radio" aria-checked={st.litigasi_sebagai_biaya === v} className={st.litigasi_sebagai_biaya === v ? "on" : ""} onClick={() => set({ litigasi_sebagai_biaya: v })}>{l}</button>
+                ))}
+              </div>
+            </Baris>
+          </div>
+        </section>
+
         <section className="card ts-kartu">
           <h3>Penerima & tambahan</h3>
           <div className="ts-grup">
@@ -136,15 +164,9 @@ export default function PengaturanPanel() {
             <Baris judul="Faktor biaya mulai OVD">
               <Isian jenis="hari" v={st.ovd_biaya_min} label="OVD minimal" lebar={96} onUbah={(n) => set({ ovd_biaya_min: n ?? 0 })} />
             </Baris>
-            <Baris judul="Litigasi sebagai biaya">
-              <div className="wz-segmen ts-segmen" role="radiogroup" aria-label="Litigasi sebagai biaya">
-                {([["biaya", "Biaya"], ["budget", "Budget"], ["keduanya", "Keduanya"], ["tidak", "Tidak"]] as const).map(([v, l]) => (
-                  <button key={v} type="button" role="radio" aria-checked={st.litigasi_sebagai_biaya === v} className={st.litigasi_sebagai_biaya === v ? "on" : ""} onClick={() => set({ litigasi_sebagai_biaya: v })}>{l}</button>
-                ))}
-              </div>
-            </Baris>
           </div>
         </section>
+        </div>
 
         <section className="card ts-kartu">
           <h3>Syarat & pengecualian</h3>
@@ -152,8 +174,15 @@ export default function PengaturanPanel() {
             <Baris judul="Status kontrak pelunasan">
               <Chip nilai={st.status_lunas} label="status pelunasan" nada="netral" opsi={opsi.status} satuan="kontrak" onUbah={(v) => set({ status_lunas: v })} />
             </Baris>
-            <Baris judul="Pelunasan dihitung mulai">
-              <span className="ts-tahap"><input type="date" aria-label="Pelunasan dihitung mulai tanggal" value={st.lunas_mulai} onChange={(e) => set({ lunas_mulai: e.target.value })} /></span>
+            <Baris judul="Pelunasan dihitung mulai" ket={mulai ? rentangTgl(mulai, mulai) : undefined}>
+              <span className="ts-tahap kanan">
+                <span className="wz-segmen ts-segmen" role="radiogroup" aria-label="Batas awal pelunasan">
+                  {([[true, "Awal bulan"], [false, "Tanggal tetap"]] as const).map(([v, l]) => (
+                    <button key={l} type="button" role="radio" aria-checked={st.lunas_otomatis === v} className={st.lunas_otomatis === v ? "on" : ""} onClick={() => set({ lunas_otomatis: v })}>{l}</button>
+                  ))}
+                </span>
+                {!st.lunas_otomatis && <input type="date" aria-label="Pelunasan dihitung mulai tanggal" value={st.lunas_mulai} onChange={(e) => set({ lunas_mulai: e.target.value })} />}
+              </span>
             </Baris>
             <Baris judul="Cek SP percepatan, OVD di bawah">
               <Isian jenis="hari" v={st.ovd_sp} label="Batas OVD SP percepatan" lebar={96} onUbah={(n) => set({ ovd_sp: n ?? 0 })} />

@@ -38,7 +38,7 @@ export function LangkahPenyelesaian({ k }: { k: KontrakPic }) {
   if (n(k.tambahan_pd) > 0) ubah.push({ label: "Tambahan PD", ket: `Collection Score ${k.collection_score ?? "—"}`, nilai: `+ ${rp(n(k.tambahan_pd))}` });
   if (n(k.porsi) !== 100) ubah.push({ label: "Porsi RAL internal", ket: "RAL terakhir eksternal", nilai: `× ${n(k.porsi)}%` });
   // Klaim asuransi dan potong funding sudah punya barisnya sendiri.
-  const catatan = (k.alasan ?? "").split("; ").filter((c) => c && !/^(klaim asuransi|potong funding) \(E/.test(c));
+  const catatan = (k.alasan ?? "").split("; ").filter((c) => c && c !== "Kontrak Klaim Asuransi" && c !== "Kontrak Potong Funding");
   return (
     <ol className="ps-langkah">
       <li>

@@ -1,15 +1,17 @@
 import * as XLSX from "xlsx";
 import { q, sql } from "./db";
 import { muatPencocok, type Karyawan } from "./collector";
+import { jendelaRal } from "./penyelesaian-aturan";
+import { SQL_DIPAKAI, muatSetting } from "./penyelesaian-hitung";
 
 /**
  * Data Penyelesaian (Tarik & Lunas) — unggahan RAL, Biaya, Litigasi.
  *
- * Aturan saring per periode (SE KPI Rev 26, keputusan Victor 21 Des 2026):
- *   RAL      Start Date dari (tgl 1 periode − 17 hari) s.d. akhir bulan periode.
+ * Aturan saring per periode, nilainya dari Tarif & Pengaturan › Sumber data:
+ *   RAL      Start Date dari (tgl 1 periode − ral_hari) s.d. akhir bulan periode.
  *            Satu RAL terbaru per kontrak dipakai penerima insentif.
- *   Biaya    Status Finish atau Submit.
- *   Litigasi Tipe Biaya atau Budget — dua angka terpisah per kontrak.
+ *   Biaya    Status di status_biaya.
+ *   Litigasi Tipe di tipe_litigasi, nominal terpisah per tipe.
  * Kunci semua data: Agreement No tanpa nol di depan (norm_agreement).
  */
 
@@ -155,20 +157,14 @@ export async function simpanUnggahan(jenis: Jenis, periode: string, namaBerkas: 
   ]);
 }
 
-/** Jendela tanggal RAL untuk sebuah periode (YYYY-MM-01). */
-export function jendelaRal(periode: string) {
-  const [y, m] = periode.split("-").map(Number);
-  const awal = new Date(Date.UTC(y, m - 1, 1) - 17 * 86400000);
-  const akhir = new Date(Date.UTC(y, m, 0));
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  return { dari: iso(awal), sampai: iso(akhir) };
-}
-
 const UNGGAH_AKTIF = (j: Jenis) => `(SELECT id FROM penyelesaian_unggah WHERE jenis = '${j}' AND periode = $1::date AND aktif)`;
 
 /** Ringkasan per jenis untuk layar. */
 export async function ringkasPeriode(periode: string) {
-  const { dari, sampai } = jendelaRal(periode);
+  const st = await muatSetting();
+  const { dari, sampai } = jendelaRal(periode, st.ral_hari);
+  const besar = (l: string[]) => l.map((x) => x.trim().toUpperCase());
+  const biayaDipakai = SQL_DIPAKAI("status", "$2"), litDipakai = SQL_DIPAKAI("tipe", "$2");
   const [unggah, ral, biaya, lit] = await Promise.all([
     q<any>(`SELECT u.jenis, u.nama_berkas, u.jumlah_baris, u.diunggah_pada, COALESCE(a.nama, u.diunggah_oleh) AS oleh
               FROM penyelesaian_unggah u LEFT JOIN LATERAL (SELECT nama FROM app_user WHERE nik = u.diunggah_oleh LIMIT 1) a ON true
@@ -177,26 +173,27 @@ export async function ringkasPeriode(periode: string) {
                    count(*) FILTER (WHERE start_date BETWEEN $2::date AND $3::date)::int AS dalam_jendela,
                    count(DISTINCT agreement_no) FILTER (WHERE start_date BETWEEN $2::date AND $3::date)::int AS kontrak,
                    count(*) FILTER (WHERE start_date IS NULL)::int AS tanpa_tanggal,
-                   min(start_date) AS min_tgl, max(start_date) AS max_tgl
+                   to_char(min(start_date), 'YYYY-MM-DD') AS min_tgl, to_char(max(start_date), 'YYYY-MM-DD') AS max_tgl
               FROM penyelesaian_ral WHERE unggah_id = ${UNGGAH_AKTIF("ral")}`, [periode, dari, sampai]),
     q<any>(`SELECT count(*)::int AS baris,
-                   count(*) FILTER (WHERE status IN ('Finish','Submit'))::int AS terpakai,
-                   count(DISTINCT agreement_no) FILTER (WHERE status IN ('Finish','Submit'))::int AS kontrak,
-                   COALESCE(sum(amount) FILTER (WHERE status IN ('Finish','Submit')), 0) AS nominal,
+                   count(*) FILTER (WHERE ${biayaDipakai})::int AS terpakai,
+                   count(DISTINCT agreement_no) FILTER (WHERE ${biayaDipakai})::int AS kontrak,
+                   COALESCE(sum(amount) FILTER (WHERE ${biayaDipakai}), 0) AS nominal,
                    (SELECT COALESCE(json_object_agg(st, n), '{}') FROM (
                       SELECT COALESCE(status, '(kosong)') AS st, count(*) AS n FROM penyelesaian_biaya
                        WHERE unggah_id = ${UNGGAH_AKTIF("biaya")} GROUP BY 1) z) AS per_status
-              FROM penyelesaian_biaya WHERE unggah_id = ${UNGGAH_AKTIF("biaya")}`, [periode]),
+              FROM penyelesaian_biaya WHERE unggah_id = ${UNGGAH_AKTIF("biaya")}`, [periode, besar(st.status_biaya)]),
     q<any>(`SELECT count(*)::int AS baris,
-                   count(*) FILTER (WHERE tipe IN ('Biaya','Budget'))::int AS terpakai,
-                   count(DISTINCT agreement_no) FILTER (WHERE tipe IN ('Biaya','Budget'))::int AS kontrak,
-                   COALESCE(sum(total_amount) FILTER (WHERE tipe = 'Biaya'), 0) AS nominal_biaya,
-                   COALESCE(sum(total_amount) FILTER (WHERE tipe = 'Budget'), 0) AS nominal_budget
-              FROM penyelesaian_litigasi WHERE unggah_id = ${UNGGAH_AKTIF("litigasi")}`, [periode]),
+                   count(*) FILTER (WHERE ${litDipakai})::int AS terpakai,
+                   count(DISTINCT agreement_no) FILTER (WHERE ${litDipakai})::int AS kontrak,
+                   (SELECT COALESCE(json_object_agg(t, rp), '{}') FROM (
+                      SELECT upper(btrim(tipe)) AS t, sum(COALESCE(total_amount, 0)) AS rp FROM penyelesaian_litigasi
+                       WHERE unggah_id = ${UNGGAH_AKTIF("litigasi")} AND ${litDipakai} GROUP BY 1) z) AS per_tipe
+              FROM penyelesaian_litigasi WHERE unggah_id = ${UNGGAH_AKTIF("litigasi")}`, [periode, besar(st.tipe_litigasi)]),
   ]);
   const u = (j: string) => unggah.find((x) => x.jenis === j) ?? null;
   return {
-    jendela: { dari, sampai },
+    jendela: { dari, sampai }, dipakai: { status_biaya: st.status_biaya, tipe_litigasi: st.tipe_litigasi },
     ral: { unggah: u("ral"), ...ral[0] },
     biaya: { unggah: u("biaya"), ...biaya[0] },
     litigasi: { unggah: u("litigasi"), ...lit[0] },
@@ -212,7 +209,7 @@ const PERLU: StatusNama[] = ["ganda", "tidak_dikenal", "eksternal_baru"];
  * diputuskan per cabang, jadi satu nama bisa punya lebih dari satu penerima.
  */
 export async function cekNamaCollector(periode: string) {
-  const { dari, sampai } = jendelaRal(periode);
+  const { dari, sampai } = jendelaRal(periode, (await muatSetting()).ral_hari);
   const [rows, eks, cocok] = await Promise.all([
     q<any>(
       `SELECT norm_nama(collector_name) AS nama_norm, min(collector_name) AS nama, collection_group AS cg,

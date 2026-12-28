@@ -109,16 +109,21 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 ## Data Penyelesaian
 
 - **Fungsi menu:** Bahan insentif penyelesaian Tarik & Lunas. Unggah RAL, Biaya, dan Litigasi per periode; sistem menyaring sesuai ketentuan dan menggabungkannya lewat Agreement No.
-- RAL: Start Date 17 hari sebelum awal bulan s.d. akhir bulan, dipakai RAL terbaru per kontrak. Biaya: hanya status Finish dan Submit. Litigasi: Tipe Biaya dan Budget disimpan sebagai dua angka terpisah.
+- **Sumber data** diatur di Tarif & Pengaturan › Sumber data dan berlaku untuk semua periode:
+  - Start Date RAL: mulai sekian hari sebelum tanggal 1 (bawaan 17, 0–90) s.d. akhir bulan periode; dipakai RAL terbaru per kontrak.
+  - Status Biaya yang dihitung (bawaan Finish dan Submit) dan Tipe Litigasi yang dihitung (bawaan Biaya dan Budget). Pilihannya berasal dari berkas yang diunggah, masing-masing minimal satu.
+  - Litigasi sebagai biaya menentukan tipe mana yang masuk nominal biaya untuk faktor biaya; “Semua tipe” = semua tipe yang dipilih di atas.
+  - Kartu RAL, Biaya, dan Litigasi langsung mengikuti pengaturan. Nominal insentif baru berubah setelah Hitung ulang atau tarikan LOC/WO berikutnya; yang sudah diajukan tidak berubah.
 - Kolom Vendor Name di daftar Nama collector diambil dari berkas RAL, untuk membantu mengenali collector eksternal. Tanda "—" berarti kosong di RAL.
 - Penerima ditentukan dari collector di RAL. Namanya dicocokkan ke Pengguna & Akses dan ke API karyawan (ejaannya sering lebih dekat ke RAL), tanpa melihat tanda baca. Pemetaan manual diingat untuk periode berikutnya.
 - **Nama yang dipakai beberapa karyawan** dipastikan per kontrak lewat Collection Group di RAL. Cabang dari API karyawan didahulukan karena mengikuti rotasi. Bila tetap tidak pasti, dipakai pemetaan manual. Nama yang hanya dimiliki satu karyawan tetap miliknya walau RAL-nya dari cabang lain.
 - “Mirip” hanya usulan ejaan, tidak dibayar sebelum diklik Pakai. Bila satu kontrak punya RAL internal lalu RAL eksternal, karyawan di RAL internal yang diperhitungkan.
 - **Yang dihitung Tarik:** OD Movement Tarik, atau unit yang sudah Inventory (OD Movement, status kontrak INV, atau status asset Inventory), dengan syarat Tanggal Tarik jatuh di tanggal 1 s.d. akhir bulan periode.
-- **Yang dihitung Lunas:** OD Movement Lunas dengan status kontrak sesuai pengaturan (RRD/EXP). Pelunasan bertanggal bulan sebelumnya yang baru muncul di LOC bulan ini tetap dibayar, kecuali tanggalnya sebelum “Pelunasan dihitung mulai” (1 Desember 2026).
+- **Yang dihitung Lunas:** OD Movement Lunas dengan status kontrak sesuai pengaturan (RRD/EXP). Pelunasan bertanggal sebelum tanggal 1 periode tidak dihitung; tanggalnya mengikuti periode secara otomatis (“Pelunasan dihitung mulai”: Awal bulan). Bila pelunasan bulan sebelumnya perlu ikut dibayar, pilih Tanggal tetap di Tarif & Pengaturan.
+- **Alasan tidak berhak** di Hasil insentif bisa diklik untuk menampilkan kontraknya di tabel; klik lagi atau tanda × untuk melepas. Satu kontrak bisa punya lebih dari satu alasan, jadi jumlah semua alasan bisa melebihi jumlah kontrak.
 - **Klaim asuransi (E.2h):** kontrak yang kolom Tgl Klaim Asuransi-nya terisi di LOC tidak berhak insentif.
 - **Potong funding (E.2i):** kontrak tidak berhak bila unit yang sama (Customer ID + Nomor Rangka + Nomor Mesin) muncul lagi sebagai kontrak lain yang Tanggal Cair-nya di periode perhitungan. Rangka dan mesin dicocokkan tanpa melihat urutan, karena API mengisi keduanya terbalik pada kontrak baru. Bila hanya salah satu nomor yang sama, kontrak tetap dihitung dan diberi catatan untuk dicek.
-- **Cek SP percepatan (E.2c):** batas OVD-nya diatur di Tarif & pengaturan › Syarat & pengecualian (bawaan 15 hari, isi 0 untuk mematikan tanda, maksimal 31). Perubahan langsung berlaku di semua layar dan semua periode tanpa hitung ulang. Kontrak Tarik/Lunas skema B yang OVD awal bulannya di bawah batas itu tetap dihitung dan bisa diajukan, tetapi ditandai “cek SP percepatan”. Bukti SP percepatan belum ada di sistem; pengecekannya memakai laporan tiket dari cabang. Tandanya ada di layar PIC, Persetujuan Insentif, Hasil insentif, Tracing, dan ekspor Excel, lengkap dengan saringannya di Persetujuan dan Hasil insentif.
+- **Cek SP percepatan (E.2c):** batas OVD-nya diatur di Tarif & Pengaturan › Syarat & pengecualian (bawaan 15 hari, isi 0 untuk mematikan tanda, maksimal 31). Perubahan langsung berlaku di semua layar dan semua periode tanpa hitung ulang. Kontrak Tarik/Lunas skema B yang OVD awal bulannya di bawah batas itu tetap dihitung dan bisa diajukan, tetapi ditandai “cek SP percepatan”. Bukti SP percepatan belum ada di sistem; pengecekannya memakai laporan tiket dari cabang. Tandanya ada di layar PIC, Persetujuan Insentif, Hasil insentif, Tracing, dan ekspor Excel, lengkap dengan saringannya di Persetujuan dan Hasil insentif.
 - Hitung ulang setelah data atau pemetaan nama berubah. Bulan yang sudah lewat hanya bisa dihitung ulang setelah data EOM-nya diterbitkan di Arsip Data Mentah; kontrak WO-nya memakai data hitungan terakhir saat bulan itu masih berjalan.
 - **Tarif:** Lunas = persen × nilai pelunasan (Cash In), dibatasi maksimal. Tarik = nominal per unit.
 - **Pengaturan:** porsi RAL internal berlaku bila RAL terakhir eksternal (sementara 50%, menunggu management). Tambahan PD dari Collection Score, skema B & C, per kontrak. Faktor biaya mulai OVD 121 sesuai SE dan selalu untuk WO: insentif dikali persentase menurut total biaya selain mobilisasi (E.2d). Pelunasan khusus dikali rasio Cash In ÷ OSP (E.2j). Biaya pihak ketiga menggugurkan insentif (E.2k). Status kontrak pelunasan (E.2e).
@@ -126,7 +131,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 
 ### Range tanggal pembayaran
 
-- Pembayaran tengah bulan diatur di tab Tarif & pengaturan, per periode. Satu bulan bisa punya beberapa range yang tidak bertumpuk, mis. 1–20 lalu 21–25. Tanpa range, semuanya diajukan di akhir bulan.
+- Pembayaran tengah bulan diatur di tab Tarif & Pengaturan, per periode. Satu bulan bisa punya beberapa range yang tidak bertumpuk, mis. 1–20 lalu 21–25. Tanpa range, semuanya diajukan di akhir bulan.
 - Tanggal yang dipakai: Tarik = Tanggal Tarik, Lunas = Tanggal Value Terakhir Bulan Ini. Kontrak di luar range tidak ikut diajukan dan ditampilkan sebagai info di layar HO.
 - **PIC memilih kontrak** yang diajukan. Tiap tahap hanya memuat kontrak yang tanggalnya di dalam range; kontrak lain ada di tab Akhir bulan. Awalnya semua tercentang.
 - Kontrak yang tidak dipilih di tengah bulan pindah ke akhir bulan. Kontrak yang tidak dipilih di akhir bulan tidak dibayarkan untuk periode itu, kecuali HO mengembalikan pengajuannya. HO melihat daftar yang tidak dipilih.

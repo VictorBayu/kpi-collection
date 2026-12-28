@@ -1,9 +1,9 @@
 import { q } from "./db";
 import { sumberUntukPeriode } from "./arsip-mentah";
 import { periodeBerjalan } from "./hitung-indikator";
-import { jendelaRal } from "./penyelesaian";
+import { jendelaRal, rapikanAlasan } from "./penyelesaian-aturan";
 import { muatPencocok, SQL_KUNCI_NAMA } from "./collector";
-import { JOIN_VALIDASI, SQL_BATAS_SP, SQL_VALIDASI } from "./penyelesaian-hitung";
+import { JOIN_VALIDASI, SQL_BATAS_SP, SQL_VALIDASI, muatSetting } from "./penyelesaian-hitung";
 import { SQL_SIAP } from "./penyelesaian-validasi";
 
 /**
@@ -39,8 +39,8 @@ const iso = (d: any) => (d ? new Date(d).toISOString() : null);
 
 export async function penyelesaianPic(nik: string, periode: string, tahap = 0): Promise<PenyelesaianPic | null> {
   if (!periode) return null;
-  const { dari, sampai } = jendelaRal(periode);
-  const pencocok = await muatPencocok();
+  const [pencocok, setting] = await Promise.all([muatPencocok(), muatSetting()]);
+  const { dari, sampai } = jendelaRal(periode, setting.ral_hari);
   const [baris, st, ralNama] = await Promise.all([
     q<any>(`SELECT h.*, to_char(h.tgl_tarik, 'YYYY-MM-DD') AS tgl_tarik, to_char(h.ral_tanggal, 'YYYY-MM-DD') AS ral_tanggal, to_char(h.tanggal, 'YYYY-MM-DD') AS tanggal,
                    ${SQL_BATAS_SP} AS batas_sp, ${SQL_VALIDASI} AS validasi, v.alasan AS alasan_validasi, CASE WHEN v.oleh IS NULL THEN NULL ELSE v.oleh || COALESCE(' - ' || p.nama, '') END AS validasi_oleh
@@ -77,6 +77,7 @@ export async function penyelesaianPic(nik: string, periode: string, tahap = 0): 
                AND NOT EXISTS (SELECT 1 FROM penyelesaian_hasil h WHERE h.periode = $2::date AND h.agreement_no = a.agreement_no)
              ORDER BY a.start_date, a.agreement_no`, [pencocok.ejaan(nik), periode, dari, sampai]),
   ]);
+  for (const k of baris) k.alasan = rapikanAlasan(k.alasan);
   const ral = ralNama.filter((r: any) => pencocok.cocokkan(r.collector_name, r.collection_group).nik === nik);
   if (!baris.length && !ral.length) return null;
 

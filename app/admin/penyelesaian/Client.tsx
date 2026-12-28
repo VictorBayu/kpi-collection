@@ -10,10 +10,10 @@ import TahapPanel from "./TahapPanel";
 
 type Unggah = { nama_berkas: string; jumlah_baris: number; diunggah_pada: string; oleh: string | null } | null;
 type Ringkas = {
-  jendela: { dari: string; sampai: string };
+  jendela: { dari: string; sampai: string }; dipakai: { status_biaya: string[]; tipe_litigasi: string[] };
   ral: { unggah: Unggah; baris: number; dalam_jendela: number; kontrak: number; tanpa_tanggal: number; min_tgl: string | null; max_tgl: string | null };
   biaya: { unggah: Unggah; baris: number; terpakai: number; kontrak: number; nominal: string | number; per_status: Record<string, number> };
-  litigasi: { unggah: Unggah; baris: number; terpakai: number; kontrak: number; nominal_biaya: string | number; nominal_budget: string | number };
+  litigasi: { unggah: Unggah; baris: number; terpakai: number; kontrak: number; per_tipe: Record<string, number> };
 };
 type Calon = { nik: string; nama: string; jabatan: string | null; cabang: string | null };
 type Nama = {
@@ -52,10 +52,13 @@ const STATUS: Record<Nama["status"], { label: string; nada: string }> = {
 const PERLU = new Set<Nama["status"]>(["ganda", "tidak_dikenal", "eksternal_baru"]);
 const orang = (c: Calon) => [c.nik, c.jabatan, c.cabang].filter(Boolean).join(" · ");
 
+/** "A, B dan C" dengan nilai ditebalkan. */
+const Daftar = ({ isi = [] }: { isi?: string[] }) => <>{isi.map((x, i) => <Fragment key={x}>{i > 0 && (i === isi.length - 1 ? " dan " : ", ")}<b>{x}</b></Fragment>)}</>;
+
 /* ------------------------------------------------------------------ */
-function KartuData({ jenis, judul, aturan, ikon, unggah, angka, sibuk, onUnggah }: {
+function KartuData({ jenis, judul, aturan, ikon, unggah, angka, sibuk, onUnggah, onAtur }: {
   jenis: string; judul: string; aturan: React.ReactNode; ikon: string; unggah: Unggah;
-  angka: { label: string; nilai: string; utama?: boolean }[]; sibuk: boolean; onUnggah: (f: File) => void;
+  angka: { label: string; nilai: string; utama?: boolean }[]; sibuk: boolean; onUnggah: (f: File) => void; onAtur: () => void;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   return (
@@ -66,6 +69,7 @@ function KartuData({ jenis, judul, aturan, ikon, unggah, angka, sibuk, onUnggah 
           <h3>{judul}</h3>
           <p className="pn-aturan">{aturan}</p>
         </div>
+        <button type="button" className="pn-atur" onClick={onAtur} aria-label={`Atur data ${judul} yang dipakai`}>Atur</button>
       </header>
       {unggah ? (
         <>
@@ -214,40 +218,39 @@ export default function Client({ periodeAwal, periodeOpsi }: { periodeAwal: stri
       />
 
       <div className="wz-segmen pn-tab" role="tablist" aria-label="Bagian">
-        {([["data", "Data & nama collector"], ["hasil", "Hasil insentif"], ["atur", "Tarif & pengaturan"]] as const).map(([v, l]) => (
+        {([["data", "Data & nama collector"], ["hasil", "Hasil insentif"], ["atur", "Tarif & Pengaturan"]] as const).map(([v, l]) => (
           <button key={v} type="button" role="tab" aria-selected={tab === v} className={tab === v ? "on" : ""} onClick={() => setTab(v)}>{l}</button>
         ))}
       </div>
 
       {tab === "hasil" && <HasilPanel periode={periode} periodeLabel={periodeLabel} />}
-      {tab === "atur" && <><TahapPanel periode={periode} periodeLabel={periodeLabel} /><PengaturanPanel /></>}
+      {tab === "atur" && <><TahapPanel periode={periode} periodeLabel={periodeLabel} /><PengaturanPanel periode={periode} onTersimpan={() => muat()} /></>}
 
       {tab === "data" && <>
       {pesan && <div className={`alert ${pesan.nada === "warn" ? "warn" : pesan.nada} mb`} role="status">{pesan.t}</div>}
 
       <div className="pn-grid">
-        <KartuData jenis="ral" judul="RAL" ikon="file" sibuk={sibuk === "ral"} unggah={r?.ral.unggah ?? null}
+        <KartuData jenis="ral" judul="RAL" ikon="file" sibuk={sibuk === "ral"} onAtur={() => setTab("atur")} unggah={r?.ral.unggah ?? null}
           aturan={<>Start Date <b>{tgl(r?.jendela.dari)}</b> – <b>{tgl(r?.jendela.sampai)}</b></>}
           angka={[
-            { label: "Masuk jendela", nilai: `${n(r?.ral.dalam_jendela)} / ${n(r?.ral.baris)}`, utama: true },
+            { label: "Terpakai", nilai: `${n(r?.ral.dalam_jendela)} / ${n(r?.ral.baris)}`, utama: true },
             { label: "Kontrak", nilai: n(r?.ral.kontrak) },
             { label: "Rentang di berkas", nilai: r?.ral.min_tgl ? `${tglPendek(r.ral.min_tgl)} – ${tglPendek(r.ral.max_tgl)}` : "—" },
           ]}
           onUnggah={(f) => unggah("ral", f)} />
-        <KartuData jenis="biaya" judul="Biaya" ikon="wallet" sibuk={sibuk === "biaya"} unggah={r?.biaya.unggah ?? null}
-          aturan={<>Status <b>Finish</b> dan <b>Submit</b></>}
+        <KartuData jenis="biaya" judul="Biaya" ikon="wallet" sibuk={sibuk === "biaya"} onAtur={() => setTab("atur")} unggah={r?.biaya.unggah ?? null}
+          aturan={<>Status <Daftar isi={r?.dipakai.status_biaya} /></>}
           angka={[
             { label: "Terpakai", nilai: `${n(r?.biaya.terpakai)} / ${n(r?.biaya.baris)}`, utama: true },
             { label: "Kontrak", nilai: n(r?.biaya.kontrak) },
             { label: "Nominal", nilai: rp(r?.biaya.nominal ?? 0) },
           ]}
           onUnggah={(f) => unggah("biaya", f)} />
-        <KartuData jenis="litigasi" judul="Litigasi" ikon="shield" sibuk={sibuk === "litigasi"} unggah={r?.litigasi.unggah ?? null}
-          aturan={<>Tipe <b>Biaya</b> dan <b>Budget</b></>}
+        <KartuData jenis="litigasi" judul="Litigasi" ikon="shield" sibuk={sibuk === "litigasi"} onAtur={() => setTab("atur")} unggah={r?.litigasi.unggah ?? null}
+          aturan={<>Tipe <Daftar isi={r?.dipakai.tipe_litigasi} /></>}
           angka={[
             { label: "Terpakai", nilai: `${n(r?.litigasi.terpakai)} / ${n(r?.litigasi.baris)}`, utama: true },
-            { label: "Biaya", nilai: rp(r?.litigasi.nominal_biaya ?? 0) },
-            { label: "Budget", nilai: rp(r?.litigasi.nominal_budget ?? 0) },
+            ...(r?.dipakai.tipe_litigasi ?? []).map((t) => ({ label: t, nilai: rp(r?.litigasi.per_tipe?.[t.trim().toUpperCase()] ?? 0) })),
           ]}
           onUnggah={(f) => unggah("litigasi", f)} />
       </div>

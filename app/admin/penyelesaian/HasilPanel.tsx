@@ -1,8 +1,9 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Ikon from "@/components/Ikon";
 import KotakCari from "@/components/KotakCari";
+import { dibayar, kelompokAlasan } from "@/lib/penyelesaian-aturan";
 import { STATUS_PERIODE, STATUS_VALIDASI } from "@/components/PenyelesaianRincian";
 
 const rp = (v: any) => "Rp" + Math.round(Number(v) || 0).toLocaleString("id-ID");
@@ -17,6 +18,8 @@ export default function HasilPanel({ periode, periodeLabel }: { periode: string;
   const [tampil, setTampil] = useState<"pic" | "kontrak">("pic");
   const [cari, setCari] = useState("");
   const [status, setStatus] = useState<"berhak" | "tidak" | "valid" | "ditolak" | "klaim" | "funding" | "sp" | "">("berhak");
+  const [pilihAlasan, setPilihAlasan] = useState<string | null>(null);
+  const refTabel = useRef<HTMLDivElement>(null);
   const [buka, setBuka] = useState<string | null>(null);
   const [hal, setHal] = useState(0);
 
@@ -24,7 +27,7 @@ export default function HasilPanel({ periode, periodeLabel }: { periode: string;
     const r = await fetch(`/api/admin/penyelesaian/hitung?periode=${periode}`, { cache: "no-store" });
     if (r.ok) setData(await r.json());
   }
-  useEffect(() => { setData(null); muat(); }, [periode]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setData(null); setPilihAlasan(null); setStatus("berhak"); setHal(0); muat(); }, [periode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function hitung() {
     if (data?.dihitungPada && !confirm(`Hitung ulang insentif penyelesaian ${periodeLabel}? Hasil sebelumnya diganti.`)) return;
@@ -41,13 +44,9 @@ export default function HasilPanel({ periode, periodeLabel }: { periode: string;
 
   const ringkas = useMemo(() => {
     const r = data?.rinci ?? [];
-    const ok = r.filter((x) => x.berhak && Number(x.insentif_akhir) > 0);
+    const ok = r.filter(dibayar);
     const alasan = new Map<string, number>();
-    for (const x of r.filter((x) => !x.berhak)) for (const a of String(x.alasan ?? "").split("; ")) {
-      if (!a || a.startsWith("catatan")) continue;
-      const k = a.replace(/"[^"]*"/, "…").replace(/dipakai \d+ karyawan/, "dipakai >1 karyawan");
-      alasan.set(k, (alasan.get(k) ?? 0) + 1);
-    }
+    for (const x of r) for (const a of kelompokAlasan(x)) alasan.set(a, (alasan.get(a) ?? 0) + 1);
     return {
       total: ok.reduce((a, x) => a + Number(x.insentif_akhir), 0), berhak: ok.length, kontrak: r.length,
       tarik: ok.filter((x) => x.kategori === "tarik").length, lunas: ok.filter((x) => x.kategori === "lunas").length,
@@ -55,10 +54,17 @@ export default function HasilPanel({ periode, periodeLabel }: { periode: string;
     };
   }, [data]);
 
+  /** Klik alasan menampilkan kontraknya di tabel; klik lagi untuk melepasnya. */
+  function saringAlasan(a: string | null) {
+    setPilihAlasan(a); setStatus(a ? "tidak" : "berhak"); setHal(0); setCari("");
+    if (a) { setTampil("kontrak"); requestAnimationFrame(() => refTabel.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })); }
+  }
+
   const k = cari.trim().toLowerCase();
   const rekap = (data?.rekap ?? []).filter((r) => !k || `${r.nik} ${r.nama} ${r.cabang ?? ""} ${r.jabatan ?? ""}`.toLowerCase().includes(k));
   const rinci = (data?.rinci ?? []).filter((r) =>
-    (!status || (status === "berhak" ? r.berhak : status === "tidak" ? !r.berhak : status === "klaim" ? r.tgl_klaim : status === "funding" ? r.funding_kontrak : status === "sp" ? r.batas_sp : r.validasi === status)) &&
+    (!pilihAlasan || kelompokAlasan(r).includes(pilihAlasan)) &&
+    (!status || (status === "berhak" ? dibayar(r) : status === "tidak" ? !dibayar(r) : status === "klaim" ? r.tgl_klaim : status === "funding" ? r.funding_kontrak : status === "sp" ? r.batas_sp : r.validasi === status)) &&
     (!k || `${r.agreement_no} ${r.nik ?? ""} ${r.nama_karyawan ?? ""} ${r.nama_collector ?? ""} ${r.funding_kontrak ?? ""} ${r.alasan ?? ""}`.toLowerCase().includes(k)));
   const totalHal = Math.max(1, Math.ceil(rinci.length / PER));
   const perNik = useMemo(() => { const m = new Map<string, any[]>(); for (const r of data?.rinci ?? []) if (r.nik && r.berhak) { if (!m.has(r.nik)) m.set(r.nik, []); m.get(r.nik)!.push(r); } return m; }, [data]);
@@ -112,25 +118,32 @@ export default function HasilPanel({ periode, periodeLabel }: { periode: string;
           <dl className="pn-angka empat">
             <div className="utama"><dt>Total insentif</dt><dd className="num">{rpRingkas(ringkas.total)}</dd></div>
             <div><dt>PIC penerima</dt><dd className="num">{data.rekap.length}</dd></div>
-            <div><dt>Kontrak berhak</dt><dd className="num">{ringkas.berhak} / {ringkas.kontrak}</dd></div>
+            <div><dt>Kontrak berhak</dt><dd className="num">{ringkas.berhak.toLocaleString("id-ID")} / {ringkas.kontrak.toLocaleString("id-ID")}</dd></div>
             <div><dt>Tarik · Lunas</dt><dd className="num">{ringkas.tarik} · {ringkas.lunas}</dd></div>
           </dl>
           {ringkas.alasan.length > 0 && (
-            <details className="pn-tolak"><summary>Kenapa {ringkas.kontrak - ringkas.berhak} kontrak tidak berhak</summary>
-              <ul>{ringkas.alasan.map(([a, n]) => <li key={a}><span>{a}</span><b className="num">{n.toLocaleString("id-ID")}</b></li>)}</ul>
+            <details className="pn-tolak"><summary>Kenapa {(ringkas.kontrak - ringkas.berhak).toLocaleString("id-ID")} kontrak tidak berhak</summary>
+              <ul>{ringkas.alasan.map(([a, n]) => (
+                <li key={a}><button type="button" aria-pressed={pilihAlasan === a} onClick={() => saringAlasan(pilihAlasan === a ? null : a)}>
+                  <span>{a}</span><b className="num">{n.toLocaleString("id-ID")}</b><i aria-hidden>{pilihAlasan === a ? "✓" : "›"}</i>
+                </button></li>))}</ul>
             </details>
           )}
 
-          <div className="ti-alat pn-alat">
+          <div className="ti-alat pn-alat" ref={refTabel}>
             <div className="wz-segmen" role="tablist" aria-label="Tampilan hasil">
-              <button type="button" role="tab" aria-selected={tampil === "pic"} className={tampil === "pic" ? "on" : ""} onClick={() => setTampil("pic")}>Per PIC</button>
+              <button type="button" role="tab" aria-selected={tampil === "pic"} className={tampil === "pic" ? "on" : ""} onClick={() => { setTampil("pic"); if (pilihAlasan) saringAlasan(null); }}>Per PIC</button>
               <button type="button" role="tab" aria-selected={tampil === "kontrak"} className={tampil === "kontrak" ? "on" : ""} onClick={() => { setTampil("kontrak"); setHal(0); }}>Per kontrak</button>
             </div>
             <KotakCari nilai={cari} onUbah={(v) => { setCari(v); setHal(0); }} placeholder={tampil === "pic" ? "Cari NIK, nama, cabang" : "Cari kontrak, NIK, alasan"} lebar={260} />
             {tampil === "kontrak" && (
-              <select value={status} onChange={(e) => { setStatus(e.target.value as any); setHal(0); }} aria-label="Saring status">
-                <option value="berhak">Berhak</option><option value="valid">Disetujui HO</option><option value="ditolak">Ditolak HO</option><option value="tidak">Tidak berhak</option><option value="klaim">Klaim asuransi</option><option value="funding">Potong funding</option><option value="sp">Cek SP percepatan</option><option value="">Semua</option>
+              <select value={status} onChange={(e) => { setStatus(e.target.value as any); setPilihAlasan(null); setHal(0); }} aria-label="Saring status">
+                <option value="berhak">Berhak</option><option value="valid">Disetujui HO</option><option value="ditolak">Ditolak HO</option><option value="tidak">Tidak berhak</option><option value="klaim">Kontrak Klaim Asuransi</option><option value="funding">Kontrak Potong Funding</option><option value="sp">Cek SP percepatan</option><option value="">Semua</option>
               </select>
+            )}
+            {tampil === "kontrak" && pilihAlasan && (
+              <span className="pn-saring" role="status"><span>{pilihAlasan}</span> <b className="num">{rinci.length.toLocaleString("id-ID")}</b>
+                <button type="button" aria-label={`Lepas saringan ${pilihAlasan}`} onClick={() => saringAlasan(null)}>×</button></span>
             )}
           </div>
 
