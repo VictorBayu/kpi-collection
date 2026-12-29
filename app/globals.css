@@ -6259,3 +6259,13 @@ section.rh-grup.rh-kpi:hover{background:var(--surface);border-color:var(--line);
 .pn-saring button:hover{background:#c7d2fe}
 .pn-alat{scroll-margin-top:80px}
 @media (pointer:coarse){.pn-tolak li button{min-height:44px}}
+/* Kelompok pengaturan menurut akibat */
+.ts-efek{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.ts-efek>i{flex:none;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-style:normal;font-size:15px;font-weight:700;background:#eef2ff;color:#3730a3}
+.ts-efek.syarat>i{background:#ecfdf5;color:#047857}.ts-efek.kecuali>i{background:#fef2f2;color:#b91c1c}.ts-efek.tanda>i{background:#fffbeb;color:#92400e}
+.ts-efek h3{margin:0}
+.ts-efek p{margin:2px 0 0;font-size:12.5px;color:#475569}
+.ts-chip span>i{display:inline-flex;font-style:normal;font-size:11px;font-weight:700}
+.ts-chip button{width:24px;height:24px;opacity:.8}
+.ts-tetap{font-size:12.5px;color:#475569}
+.ts-segmen button:disabled{opacity:.45;cursor:not-allowed}

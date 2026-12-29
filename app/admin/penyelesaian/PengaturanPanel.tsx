@@ -54,7 +54,7 @@ function Chip({ nilai, onUbah, label, nada, opsi, satuan, kecuali = [] }: { nila
   return (
     <div className={"ts-chip " + nada}>
       {nilai.map((x) => (
-        <span key={x}>{x}<button type="button" aria-label={`Hapus ${x} dari ${label}`} onClick={() => onUbah(nilai.filter((y) => y !== x))}>×</button></span>
+        <span key={x}>{nada !== "netral" && <i aria-hidden>{nada === "good" ? "✓" : <Larangan />}</i>}{x}<button type="button" aria-label={`Hapus ${x} dari ${label}`} onClick={() => onUbah(nilai.filter((y) => y !== x))}>×</button></span>
       ))}
       <select value="" disabled={!sisa.length} aria-label={`Tambah ${label}`} title={sisa.length ? undefined : "Semua nilai di data sudah dipakai"}
         onChange={(e) => { if (e.target.value) onUbah([...nilai, e.target.value]); }}>
@@ -71,6 +71,18 @@ function Baris({ judul, ket, children }: { judul: string; ket?: string; children
       <div className="ts-baris-teks"><b>{judul}</b>{ket && <small>{ket}</small>}</div>
       <div className="ts-baris-kendali">{children}</div>
     </div>
+  );
+}
+
+/** Satu kelompok = satu akibat bagi kontrak. Tanda, judul, dan warna menyebut akibat yang sama. */
+const Larangan = () => <svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="8" cy="8" r="6" /><path d="M3.8 3.8l8.4 8.4" /></svg>;
+const TANDA = { syarat: "✓", kecuali: <Larangan />, ubah: "±", tanda: "!" } as const;
+function Kelompok({ efek, judul, ket, children }: { efek: keyof typeof TANDA; judul: string; ket: string; children: React.ReactNode }) {
+  return (
+    <section className="card ts-kartu" aria-label={`${judul}: ${ket}`}>
+      <header className={"ts-efek " + efek}><i aria-hidden>{TANDA[efek]}</i><div><h3>{judul}</h3><p>{ket}</p></div></header>
+      <div className="ts-grup">{children}</div>
+    </section>
   );
 }
 
@@ -126,78 +138,77 @@ export default function PengaturanPanel({ periode, onTersimpan }: { periode: str
 
   return (
     <div className="ts">
-      {/* ---------- Ketentuan ---------- */}
+      {/* ---------- Ketentuan, dikelompokkan menurut akibatnya ---------- */}
       <div className="ts-dua">
         <div className="ts-tumpuk">
-        <section className="card ts-kartu">
-          <h3>Sumber data</h3>
-          <div className="ts-grup">
+          <Kelompok efek="syarat" judul="Syarat" ket="Hanya yang dipilih yang dihitung">
             <Baris judul="Start Date RAL" ket={rentangTgl(ral.dari, ral.sampai)}>
               <span className="ts-sejajar"><Isian jenis="hari" v={st.ral_hari} label="Start Date RAL, hari sebelum tanggal 1" lebar={84} onUbah={(n) => set({ ral_hari: n ?? 0 })} /> sebelum tanggal 1</span>
             </Baris>
-            <Baris judul="Status Biaya">
-              <Chip nilai={st.status_biaya} label="status Biaya" nada="netral" opsi={opsi.statusBiaya} satuan="baris" onUbah={(v) => set({ status_biaya: v })} />
+            <Baris judul="Tanggal pelunasan mulai" ket={mulai ? rentangTgl(mulai, mulai) : undefined}>
+              <span className="ts-tahap kanan">
+                <span className="wz-segmen ts-segmen" role="radiogroup" aria-label="Batas awal tanggal pelunasan">
+                  {([[true, "Awal bulan"], [false, "Tanggal tetap"]] as const).map(([v, l]) => (
+                    <button key={l} type="button" role="radio" aria-checked={st.lunas_otomatis === v} className={st.lunas_otomatis === v ? "on" : ""} onClick={() => set({ lunas_otomatis: v })}>{l}</button>
+                  ))}
+                </span>
+                {!st.lunas_otomatis && <input type="date" aria-label="Tanggal pelunasan mulai" value={st.lunas_mulai} onChange={(e) => set({ lunas_mulai: e.target.value })} />}
+              </span>
             </Baris>
-            <Baris judul="Tipe Litigasi">
-              <Chip nilai={st.tipe_litigasi} label="tipe Litigasi" nada="netral" opsi={opsi.tipeLitigasi} satuan="baris" onUbah={(v) => set({ tipe_litigasi: v })} />
+            <Baris judul="Status kontrak Lunas">
+              <Chip nilai={st.status_lunas} label="status kontrak Lunas" nada="good" opsi={opsi.status} satuan="kontrak" onUbah={(v) => set({ status_lunas: v })} />
             </Baris>
-            <Baris judul="Litigasi sebagai biaya">
-              <div className="wz-segmen ts-segmen" role="radiogroup" aria-label="Litigasi sebagai biaya">
-                {([["biaya", "Biaya"], ["budget", "Budget"], ["keduanya", "Semua tipe"], ["tidak", "Tidak"]] as const).map(([v, l]) => (
-                  <button key={v} type="button" role="radio" aria-checked={st.litigasi_sebagai_biaya === v} className={st.litigasi_sebagai_biaya === v ? "on" : ""} onClick={() => set({ litigasi_sebagai_biaya: v })}>{l}</button>
-                ))}
+            <Baris judul="Status di berkas Biaya">
+              <Chip nilai={st.status_biaya} label="status di berkas Biaya" nada="good" opsi={opsi.statusBiaya} satuan="baris" onUbah={(v) => set({ status_biaya: v })} />
+            </Baris>
+            <Baris judul="Tipe di berkas Litigasi">
+              <Chip nilai={st.tipe_litigasi} label="tipe di berkas Litigasi" nada="good" opsi={opsi.tipeLitigasi} satuan="baris" onUbah={(v) => set({ tipe_litigasi: v })} />
+            </Baris>
+          </Kelompok>
+
+          <Kelompok efek="kecuali" judul="Pengecualian" ket="Kontraknya tidak dibayar">
+            <Baris judul="Ada biaya pihak ketiga">
+              <Chip nilai={st.reason_gugur} label="biaya pihak ketiga" nada="bad" opsi={opsi.reason} satuan="biaya" kecuali={st.reason_tidak_dihitung} onUbah={(v) => set({ reason_gugur: v })} />
+            </Baris>
+            <Baris judul="Klaim asuransi"><span className="ts-tetap">Selalu berlaku</span></Baris>
+            <Baris judul="Potong funding"><span className="ts-tetap">Selalu berlaku</span></Baris>
+          </Kelompok>
+        </div>
+
+        <div className="ts-tumpuk">
+          <Kelompok efek="ubah" judul="Penyesuaian nominal" ket="Tetap dibayar, nominalnya berubah">
+            <Baris judul="Faktor biaya, mulai OVD" ket="WO selalu kena">
+              <Isian jenis="hari" v={st.ovd_biaya_min} label="Faktor biaya mulai OVD" lebar={96} onUbah={(n) => set({ ovd_biaya_min: n ?? 0 })} />
+            </Baris>
+            <Baris judul="Biaya yang tidak mengurangi">
+              <Chip nilai={st.reason_tidak_dihitung} label="biaya yang tidak mengurangi" nada="netral" opsi={opsi.reason} satuan="biaya" kecuali={st.reason_gugur} onUbah={(v) => set({ reason_tidak_dihitung: v })} />
+            </Baris>
+            <Baris judul="Litigasi yang mengurangi">
+              <div className="wz-segmen ts-segmen" role="radiogroup" aria-label="Litigasi yang mengurangi">
+                {([["biaya", "Biaya"], ["budget", "Budget"], ["keduanya", "Semua tipe"], ["tidak", "Tidak ada"]] as const).map(([v, l]) => {
+                  const mati = (v === "biaya" || v === "budget") && !st.tipe_litigasi.some((t) => t.toLowerCase() === v);
+                  return <button key={v} type="button" role="radio" disabled={mati} title={mati ? `Tipe ${l} belum dipilih di Syarat` : undefined} aria-checked={st.litigasi_sebagai_biaya === v} className={st.litigasi_sebagai_biaya === v ? "on" : ""} onClick={() => set({ litigasi_sebagai_biaya: v })}>{l}</button>;
+                })}
               </div>
             </Baris>
-          </div>
-        </section>
-
-        <section className="card ts-kartu">
-          <h3>Penerima & tambahan</h3>
-          <div className="ts-grup">
-            <Baris judul="Porsi RAL internal">
+            <Baris judul="Pelunasan khusus" ket="Dikali Cash In ÷ Outstanding Principal">
+              <Chip nilai={st.tipe_lunas_khusus} label="tipe pelunasan khusus" nada="netral" opsi={opsi.tipeLunas} satuan="kontrak" onUbah={(v) => set({ tipe_lunas_khusus: v })} />
+            </Baris>
+            <Baris judul="Porsi RAL internal" ket="Bila RAL terakhir eksternal">
               <Isian jenis="persen" v={st.porsi_internal_eksternal} label="Porsi RAL internal" lebar={84} onUbah={(n) => set({ porsi_internal_eksternal: n ?? 0 })} />
             </Baris>
             <Baris judul="Tambahan PD">
               <span className="ts-sejajar">≥ <Isian jenis="persen" v={st.pd_ambang} label="Ambang PD" lebar={74} onUbah={(n) => set({ pd_ambang: n ?? 0 })} />
                 <Isian v={st.pd_tambahan} label="Tambahan PD" lebar={128} onUbah={(n) => set({ pd_tambahan: n ?? 0 })} /></span>
             </Baris>
-            <Baris judul="Faktor biaya mulai OVD">
-              <Isian jenis="hari" v={st.ovd_biaya_min} label="OVD minimal" lebar={96} onUbah={(n) => set({ ovd_biaya_min: n ?? 0 })} />
-            </Baris>
-          </div>
-        </section>
-        </div>
+          </Kelompok>
 
-        <section className="card ts-kartu">
-          <h3>Syarat & pengecualian</h3>
-          <div className="ts-grup">
-            <Baris judul="Status kontrak pelunasan">
-              <Chip nilai={st.status_lunas} label="status pelunasan" nada="netral" opsi={opsi.status} satuan="kontrak" onUbah={(v) => set({ status_lunas: v })} />
-            </Baris>
-            <Baris judul="Pelunasan dihitung mulai" ket={mulai ? rentangTgl(mulai, mulai) : undefined}>
-              <span className="ts-tahap kanan">
-                <span className="wz-segmen ts-segmen" role="radiogroup" aria-label="Batas awal pelunasan">
-                  {([[true, "Awal bulan"], [false, "Tanggal tetap"]] as const).map(([v, l]) => (
-                    <button key={l} type="button" role="radio" aria-checked={st.lunas_otomatis === v} className={st.lunas_otomatis === v ? "on" : ""} onClick={() => set({ lunas_otomatis: v })}>{l}</button>
-                  ))}
-                </span>
-                {!st.lunas_otomatis && <input type="date" aria-label="Pelunasan dihitung mulai tanggal" value={st.lunas_mulai} onChange={(e) => set({ lunas_mulai: e.target.value })} />}
-              </span>
-            </Baris>
-            <Baris judul="Cek SP percepatan, OVD di bawah">
+          <Kelompok efek="tanda" judul="Penanda" ket="Tetap dibayar, hanya ditandai untuk dicek">
+            <Baris judul="SP percepatan, OVD di bawah">
               <Isian jenis="hari" v={st.ovd_sp} label="Batas OVD SP percepatan" lebar={96} onUbah={(n) => set({ ovd_sp: n ?? 0 })} />
             </Baris>
-            <Baris judul="Pelunasan khusus">
-              <Chip nilai={st.tipe_lunas_khusus} label="tipe pelunasan khusus" nada="netral" opsi={opsi.tipeLunas} satuan="kontrak" onUbah={(v) => set({ tipe_lunas_khusus: v })} />
-            </Baris>
-            <Baris judul="Biaya tetap dibayar">
-              <Chip nilai={st.reason_tidak_dihitung} label="reason tetap dibayar" nada="good" opsi={opsi.reason} satuan="biaya" kecuali={st.reason_gugur} onUbah={(v) => set({ reason_tidak_dihitung: v })} />
-            </Baris>
-            <Baris judul="Biaya pihak ketiga">
-              <Chip nilai={st.reason_gugur} label="reason pihak ketiga" nada="bad" opsi={opsi.reason} satuan="biaya" kecuali={st.reason_tidak_dihitung} onUbah={(v) => set({ reason_gugur: v })} />
-            </Baris>
-          </div>
-        </section>
+          </Kelompok>
+        </div>
       </div>
 
       {/* ---------- Tarif ---------- */}

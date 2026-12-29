@@ -67,8 +67,8 @@ export const PUT = handler(async (req: Request) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(nilai.lunas_mulai) || Number.isNaN(Date.parse(nilai.lunas_mulai))) throw new HttpError(400, "Tanggal mulai pelunasan belum diisi.");
     if (!Number.isInteger(nilai.ral_hari)) throw new HttpError(400, "Start Date RAL harus bilangan bulat, 0 sampai 90 hari.");
     if (!nilai.status_biaya.length) throw new HttpError(400, "Status Biaya minimal satu.");
-    if (!nilai.tipe_litigasi.length) throw new HttpError(400, "Tipe Litigasi minimal satu. Untuk tidak menghitungnya, pilih Tidak pada Litigasi sebagai biaya.");
-    if ((lit === "biaya" || lit === "budget") && !nilai.tipe_litigasi.some((v) => v.toLowerCase() === lit)) throw new HttpError(400, `Litigasi sebagai biaya memakai ${lit === "biaya" ? "Biaya" : "Budget"}, tetapi tipe itu tidak ada di Tipe Litigasi.`);
+    if (!nilai.tipe_litigasi.length) throw new HttpError(400, "Tipe Litigasi minimal satu. Untuk tidak menghitungnya, pilih Tidak ada pada Litigasi yang mengurangi.");
+    if ((lit === "biaya" || lit === "budget") && !nilai.tipe_litigasi.some((v) => v.toLowerCase() === lit)) throw new HttpError(400, `Litigasi yang mengurangi memakai ${lit === "biaya" ? "Biaya" : "Budget"}, tetapi tipe itu belum dipilih di Syarat.`);
     if (!Number.isInteger(nilai.ovd_sp)) throw new HttpError(400, "Batas OVD SP percepatan harus bilangan bulat.");
     if (!nilai.status_lunas.length) throw new HttpError(400, "Status kontrak pelunasan minimal satu.");
     // Nilai baru harus ada di data; yang sudah tersimpan boleh tetap walau bulan ini tidak muncul.
@@ -86,7 +86,7 @@ export const PUT = handler(async (req: Request) => {
     periksa(nilai.tipe_litigasi, lama.tipe_litigasi, opsi.tipeLitigasi, "Tipe Litigasi");
     const gugur = new Set(nilai.reason_gugur.map((v) => v.toUpperCase()));
     const ganda = nilai.reason_tidak_dihitung.find((v) => gugur.has(v.toUpperCase()));
-    if (ganda) throw new HttpError(400, `"${ganda}" tidak bisa sekaligus Biaya tetap dibayar dan Biaya pihak ketiga.`);
+    if (ganda) throw new HttpError(400, `"${ganda}" tidak bisa sekaligus menjadi Biaya yang tidak mengurangi dan Biaya pihak ketiga.`);
     perintah.push(sql(`UPDATE penyelesaian_setting SET nilai = $1::jsonb, diubah_oleh = $2, diubah_pada = now() WHERE id = 1`, [JSON.stringify(nilai), s.nik ?? s.sub]));
   }
   for (const t of Array.isArray(b?.tarif) ? b.tarif : []) {

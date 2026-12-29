@@ -7,7 +7,7 @@ import { SQL_DIPAKAI, muatSetting } from "./penyelesaian-hitung";
 /**
  * Data Penyelesaian (Tarik & Lunas) — unggahan RAL, Biaya, Litigasi.
  *
- * Aturan saring per periode, nilainya dari Tarif & Pengaturan › Sumber data:
+ * Aturan saring per periode, nilainya dari Tarif & Pengaturan › Syarat:
  *   RAL      Start Date dari (tgl 1 periode − ral_hari) s.d. akhir bulan periode.
  *            Satu RAL terbaru per kontrak dipakai penerima insentif.
  *   Biaya    Status di status_biaya.
