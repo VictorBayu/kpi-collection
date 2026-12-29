@@ -6291,10 +6291,10 @@ body:has(.rpk-halaman) .remah-in{max-width:none}
 .rpk-alat{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap}
 .rpk-alat .kcari{flex:0 1 260px}
 .rpk-segmen{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:#E9EEF5}
-.rpk-segmen button{min-height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:13px;font-weight:500;color:var(--ink-soft);cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
+.rpk-segmen button,.rpk-segmen a{display:inline-flex;align-items:center;gap:4px;text-decoration:none;min-height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:13px;font-weight:500;color:var(--ink-soft);cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
 .rpk-segmen button .num{font-size:12px;margin-left:2px}
-.rpk-segmen button:hover{color:var(--ink)}
-.rpk-segmen button[aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(15,23,42,.14)}
+.rpk-segmen button:hover,.rpk-segmen a:hover{color:var(--ink)}
+.rpk-segmen button[aria-pressed=true],.rpk-segmen a[aria-current]{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(15,23,42,.14)}
 .rpk-segmen.rk-tab{margin-bottom:16px}
 .rpk-chip{display:inline-flex;align-items:center;height:30px;padding-left:4px;border-radius:99px;background:var(--accent-soft);color:var(--accent-ink);font-size:12.5px;font-weight:500;max-width:240px}
 .rpk-chip>:first-child{padding:0 2px 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -6327,7 +6327,8 @@ body:has(.rpk-halaman) .remah-in{max-width:none}
 .rpk-sel.kanan{justify-content:flex-end;font-variant-numeric:tabular-nums}
 .rpk-sel.kurang{background:var(--warn-soft)}
 .rpk-sel.galat{color:var(--bad)}
-.beku{position:sticky;z-index:2;box-shadow:1px 0 0 var(--line-strong)}
+.beku{position:sticky;z-index:2}
+.beku.batas{box-shadow:2px 0 0 var(--line-strong)}
 .kepala .beku{z-index:3}
 .rpk-sel.beku{font-weight:500;color:var(--ink)}
 .rpk-sel.pilih:not(.fokus){background:#E8ECFE}
@@ -6465,3 +6466,32 @@ body:has(.rpk-halaman) .remah-in{max-width:none}
   .rpk-daftar [role=option],.rpk-s-daftar label,.rpk-segmen button{min-height:44px}
   .rpk-kol button{width:36px;height:40px}
 }
+/* RPK Nasional dan akses NIK */
+.rpk-baris.alur{position:relative}
+.rpk-lembar.baca{user-select:text;-webkit-user-select:text;transition:opacity .15s}
+.rpk-lembar.baca .rpk-sel{cursor:default}
+.rpk-lembar.muat{opacity:.55}
+.rpk-ulang{margin-left:auto}
+.rpk-ringkas{user-select:text;-webkit-user-select:text}
+.rpk-ringkas table{width:100%;min-width:820px;border-collapse:separate;border-spacing:0}
+.rpk-ringkas th{position:sticky;top:0;z-index:1;padding:10px 14px;background:#F1F5F9;border-bottom:1px solid var(--line-strong);font-size:12.5px;font-weight:600;text-align:left;text-transform:none;letter-spacing:0;color:var(--ink)}
+.rpk-ringkas td{padding:8px 14px;vertical-align:middle;border-bottom:1px solid var(--line)}
+.rpk-ringkas .r{text-align:right}
+.rpk-tautan{min-height:24px;padding:0;border:0;background:transparent;font:inherit;font-weight:600;color:var(--accent);cursor:pointer}
+.rpk-tautan:hover{text-decoration:underline}
+.rpk-bilah{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--ink-soft)}
+.rpk-bilah>i{flex:none;width:120px;height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.rpk-bilah>i>i{display:block;height:100%;background:var(--good)}
+.rpk-beku{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);font-size:13px;color:var(--ink-soft)}
+.rpk-beku .pilih{width:280px}
+.rpk-diam{margin-left:8px;font-size:12px;color:var(--ink-faint)}
+.rpk-akses{padding:20px;max-width:720px}
+.rpk-orang{list-style:none;margin:0;padding:0}
+.rpk-orang li{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 0;border-bottom:1px solid var(--line-soft);font-size:13.5px}
+.rpk-orang li:last-child{border-bottom:0}
+.rpk-orang li>div{flex:1;min-width:0}
+.rpk-orang b{display:block;font-weight:600}
+.rpk-orang small{font-size:12.5px;color:var(--ink-soft)}
+.rpk-orang.hasil{max-height:280px;overflow-y:auto;margin-top:8px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--page)}
+.rpk-tambah{padding-bottom:14px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+@media (max-width:640px){.rpk-segmen{overflow-x:auto}.rpk-segmen a{flex:1;justify-content:center}.rpk-beku{flex-direction:column;align-items:stretch;gap:6px}.rpk-beku .pilih{width:100%}}

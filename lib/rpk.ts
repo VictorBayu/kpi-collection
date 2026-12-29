@@ -190,6 +190,16 @@ export function periksaRumus(kode: string, rumus: string, kolom: Pick<KolomRpk, 
   } catch (e: any) { return e?.message ?? "Rumus tidak bisa dibaca."; }
 }
 
+/**
+ * Berapa kolom pertama yang benar-benar dibekukan. Dibatasi 60% lebar layar:
+ * di HP, kolom beku yang terlalu lebar akan menutupi seluruh kolom isian.
+ */
+export function kolomBeku(kolom: { lebar: number }[], beku: number, lebarLayar: number): number {
+  let x = 0, n = 0;
+  while (n < Math.min(beku, kolom.length) && (x += kolom[n].lebar) <= lebarLayar * 0.6) n++;
+  return n;
+}
+
 /** Status pengisian satu kontrak menurut kolom wajib yang tampil. */
 export function statusIsian(wajib: KolomRpk[], isi: Record<string, Sel> | undefined): "kosong" | "sebagian" | "lengkap" {
   const n = wajib.filter((k) => (isi?.[k.kode] ?? "") !== "").length;

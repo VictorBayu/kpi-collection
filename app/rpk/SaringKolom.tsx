@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { bacaAngka, berangka, bertanggal, type KolomRpk, type Sel } from "@/lib/rpk";
 
 /** Saringan satu kolom: nilai yang dipilih, dan/atau rentang angka/tanggal. */
-export type Saring = { pilih?: Set<string>; min?: string; maks?: string };
+export type Saring = { pilih?: Set<string>; min?: string; maks?: string; teks?: string };
+export type IsiSaring = { t: string; v: Sel; n: number };
 
 export function lolosSaring(s: Saring, v: Sel, teks: string): boolean {
   if (s.pilih && !s.pilih.has(teks)) return false;
@@ -23,20 +24,22 @@ const MAKS_TAMPIL = 300;
  * nilai. Daftarnya hanya memuat nilai yang masih tersisa dari filter kolom
  * lain, jadi beberapa filter bisa digabung tanpa berakhir kosong.
  */
-export default function SaringKolom({ kolom, kotak, nilai, arah, baris, onUrut, onTerap, onTutup }: {
-  kolom: KolomRpk; kotak: DOMRect; nilai?: Saring; arah: "naik" | "turun" | null; baris: { v: Sel; t: string }[];
+export default function SaringKolom({ kolom, kotak, nilai, arah, baris, bebas, onUrut, onTerap, onTutup }: {
+  kolom: KolomRpk; kotak: DOMRect; nilai?: Saring; arah: "naik" | "turun" | null; baris: { v: Sel; t: string; n?: number }[];
+  /** Terlalu banyak nilai untuk dicentang: disaring dengan teks saja. */
+  bebas?: boolean;
   onUrut: (a: "naik" | "turun" | null) => void; onTerap: (s: Saring | null) => void; onTutup: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const isi = useMemo(() => {
     const m = new Map<string, { v: Sel; n: number }>();
-    for (const b of baris) { const x = m.get(b.t); if (x) x.n++; else m.set(b.t, { v: b.v, n: 1 }); }
+    for (const b of baris) { const x = m.get(b.t); const n = b.n ?? 1; if (x) x.n += n; else m.set(b.t, { v: b.v, n }); }
     const angka = berangka(kolom.tipe);
     return [...m].map(([t, x]) => ({ t, ...x })).sort((a, b) => a.t === "" ? -1 : b.t === "" ? 1
       : angka ? Number(a.v) - Number(b.v) : String(a.v).localeCompare(String(b.v), "id", { numeric: true }));
   }, [baris, kolom.tipe]);
   const [pilih, setPilih] = useState(() => new Set(nilai?.pilih ?? isi.map((x) => x.t)));
-  const [cari, setCari] = useState("");
+  const [cari, setCari] = useState(bebas ? nilai?.teks ?? "" : "");
   const [min, setMin] = useState(nilai?.min ?? "");
   const [maks, setMaks] = useState(nilai?.maks ?? "");
   const cocok = isi.filter((x) => (x.t || "(kosong)").toLowerCase().includes(cari.trim().toLowerCase()));
@@ -55,8 +58,9 @@ export default function SaringKolom({ kolom, kotak, nilai, arah, baris, onUrut, 
     const dipilih = isi.filter((x) => pilih.has(x.t) && (!cari.trim() || cocok.includes(x))).map((x) => x.t);
     const rapi = (s: string) => tgl ? s : s.trim() ? String(bacaAngka(s) ?? "") : "";
     const s: Saring = { min: rapi(min) || undefined, maks: rapi(maks) || undefined };
-    if (dipilih.length < isi.length) s.pilih = new Set(dipilih);
-    onTerap(s.pilih || s.min || s.maks ? s : null);
+    if (bebas) s.teks = cari.trim() || undefined;
+    else if (dipilih.length < isi.length) s.pilih = new Set(dipilih);
+    onTerap(s.pilih || s.min || s.maks || s.teks ? s : null);
   }
   const alih = (t: string) => setPilih((p) => { const n = new Set(p); if (!n.delete(t)) n.add(t); return n; });
   const semua = cocok.length > 0 && cocok.every((x) => pilih.has(x.t));
@@ -76,18 +80,18 @@ export default function SaringKolom({ kolom, kotak, nilai, arah, baris, onUrut, 
           <label>Sampai<input type={tipeInput} inputMode={tgl ? undefined : "decimal"} value={maks} onChange={(e) => setMaks(e.target.value)} /></label>
         </div>
       )}
-      <input className="rpk-s-cari" value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari nilai" aria-label="Cari nilai" />
-      <div className="rpk-s-daftar">
+      <input className="rpk-s-cari" value={cari} onChange={(e) => setCari(e.target.value)} placeholder={bebas ? "Mengandung teks" : "Cari nilai"} aria-label={bebas ? "Mengandung teks" : "Cari nilai"} />
+      {!bebas && <div className="rpk-s-daftar">
         {cocok.length > 0 && <label className="semua"><input type="checkbox" checked={semua} onChange={() => setPilih((p) => { const n = new Set(p); cocok.forEach((x) => semua ? n.delete(x.t) : n.add(x.t)); return n; })} /><span>Pilih semua</span></label>}
         {cocok.slice(0, MAKS_TAMPIL).map((x) => (
           <label key={x.t}><input type="checkbox" checked={pilih.has(x.t)} onChange={() => alih(x.t)} /><span title={x.t}>{x.t || "(kosong)"}</span><small className="num">{x.n.toLocaleString("id-ID")}</small></label>
         ))}
         {cocok.length > MAKS_TAMPIL && <p>{(cocok.length - MAKS_TAMPIL).toLocaleString("id-ID")} nilai lain. Ketik untuk mencari.</p>}
         {!cocok.length && <p>Tidak ada nilai yang cocok</p>}
-      </div>
+      </div>}
       <div className="rpk-s-kaki">
         <button className="btn ghost sm" disabled={!nilai} onClick={() => onTerap(null)}>Hapus filter</button>
-        <button className="btn sm" disabled={!isi.some((x) => pilih.has(x.t) && (!cari.trim() || cocok.includes(x)))} onClick={terap}>Terapkan</button>
+        <button className="btn sm" disabled={!bebas && !isi.some((x) => pilih.has(x.t) && (!cari.trim() || cocok.includes(x)))} onClick={terap}>Terapkan</button>
       </div>
     </div>
   );

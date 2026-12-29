@@ -8,11 +8,12 @@ import KotakCari from "@/components/KotakCari";
 import Pilih from "@/components/Pilih";
 import { namaPeriode, waktu } from "@/lib/format";
 import {
-  bacaIsian, berangka, KUNCI_RPK, opsiIsian, penghitung, statusIsian, susunSalin, tampilSel, uraiTempel,
+  bacaIsian, berangka, kolomBeku, opsiIsian, penghitung, statusIsian, susunSalin, tampilSel, uraiTempel,
   type KolomRpk, type Sel,
 } from "@/lib/rpk";
 import type { IsianRpk, LembarRpk } from "@/lib/rpk-db";
 import Editor from "./Editor";
+import AlihTampilan from "./AlihTampilan";
 import SaringKolom, { lolosSaring, type Saring } from "./SaringKolom";
 
 const TINGGI = 36, KEPALA = 48, LEBAR_NO = 52, CADANGAN = 8;
@@ -25,7 +26,7 @@ type Status = "semua" | "belum" | "lengkap";
  * tempel, tarik ke bawah, urungkan. Hanya baris yang terlihat yang digambar,
  * jadi ribuan kontrak tetap ringan. Isian tersimpan sendiri per sel.
  */
-export default function RpkClient({ awal, bolehIsi, pilihan }: { awal: LembarRpk; bolehIsi: boolean; pilihan: string[] }) {
+export default function RpkClient({ awal, bolehIsi, pilihan, nasional }: { awal: LembarRpk; bolehIsi: boolean; pilihan: string[]; nasional: boolean }) {
   const router = useRouter();
   const { baris, medan, hariIni } = awal;
   const kolom = useMemo(() => awal.kolom.filter((k) => k.tampil), [awal.kolom]);
@@ -42,7 +43,7 @@ export default function RpkClient({ awal, bolehIsi, pilihan }: { awal: LembarRpk
   const [sunting, setSunting] = useState<{ kotak: DOMRect; awal: string | null } | null>(null);
   const [bukaSaring, setBukaSaring] = useState<{ kode: string; kotak: DOMRect } | null>(null);
   const [isiSampai, setIsiSampai] = useState<number | null>(null);
-  const [gulir, setGulir] = useState({ atas: 0, tinggi: 600 });
+  const [gulir, setGulir] = useState({ atas: 0, tinggi: 600, lebar: 1200 });
   const [pesan, setPesan] = useState<{ teks: string; buruk?: boolean } | null>(null);
   const [simpan, setSimpan] = useState<{ st: "diam" | "proses" | "ok" | "gagal"; teks?: string }>({ st: "diam" });
 
@@ -211,14 +212,17 @@ export default function RpkClient({ awal, bolehIsi, pilihan }: { awal: LembarRpk
   const kiri = useMemo(() => { let x = LEBAR_NO; return kolom.map((k) => { const y = x; x += k.lebar; return y; }); }, [kolom]);
   const lebarTotal = LEBAR_NO + kolom.reduce((a, k) => a + k.lebar, 0);
   const templat = `${LEBAR_NO}px ${kolom.map((k) => k.lebar + "px").join(" ")}`;
-  const beku = kolom[0]?.kode === KUNCI_RPK ? kolom[0].lebar : 0;
+  const beku = kolomBeku(kolom, awal.beku, gulir.lebar);
+  const lebarBeku = LEBAR_NO + kolom.slice(0, beku).reduce((a, k) => a + k.lebar, 0);
+  const kelasBeku = (c: number) => c < beku ? (c === beku - 1 ? " beku batas" : " beku") : "";
+  const gayaBeku = (c: number) => c < beku ? { left: kiri[c] } : undefined;
 
   useLayoutEffect(() => {
     const ukur = () => {
       const w = wadah.current;
       if (!w) return;
       w.style.height = Math.max(320, window.innerHeight - (w.getBoundingClientRect().top + window.scrollY) - 20) + "px";
-      setGulir((g) => ({ atas: w.scrollTop, tinggi: w.clientHeight || g.tinggi }));
+      setGulir((g) => ({ atas: w.scrollTop, tinggi: w.clientHeight || g.tinggi, lebar: w.clientWidth || g.lebar }));
     };
     ukur();
     const o = new ResizeObserver(ukur);
@@ -230,10 +234,11 @@ export default function RpkClient({ awal, bolehIsi, pilihan }: { awal: LembarRpk
   function tengok({ r, c }: Titik) {
     const w = wadah.current;
     if (!w) return;
-    const atas = r * TINGGI, x = kiri[c] ?? 0, lebar = kolom[c]?.lebar ?? 0, bekuX = c === 0 ? 0 : LEBAR_NO + beku;
+    const atas = r * TINGGI, x = kiri[c] ?? 0, lebar = kolom[c]?.lebar ?? 0, bekuX = lebarBeku;
     if (atas < w.scrollTop) w.scrollTop = atas;
     else if (atas + TINGGI > w.scrollTop + w.clientHeight - KEPALA) w.scrollTop = atas + TINGGI - w.clientHeight + KEPALA;
-    if (c > 0 && x < w.scrollLeft + bekuX) w.scrollLeft = x - bekuX;
+    if (c < beku) return;
+    if (x < w.scrollLeft + bekuX) w.scrollLeft = x - bekuX;
     else if (x + lebar > w.scrollLeft + w.clientWidth) w.scrollLeft = Math.min(x - bekuX, x + lebar - w.clientWidth);
   }
   const batasi = (t: Titik): Titik => ({ r: Math.max(0, Math.min(daftar.length - 1, t.r)), c: Math.max(0, Math.min(kolom.length - 1, t.c)) });
@@ -381,6 +386,7 @@ export default function RpkClient({ awal, bolehIsi, pilihan }: { awal: LembarRpk
             <h1><JudulMenu asli="Rencana Penanganan Kontrak" /></h1>
             <p>{namaPeriode(awal.periode)} · {bolehIsi ? awal.cabang : "hanya baca"}{awal.ditarikPada && <> · Data LOC {waktu(awal.ditarikPada)}</>}</p>
           </div>
+          {nasional && <AlihTampilan kini="cabang" labelCabang={bolehIsi ? awal.cabang : "Per cabang"} />}
           {pilihan.length > 0 && <div className="rpk-cabang"><Pilih opsi={pilihan.map((c) => ({ nilai: c, label: c }))} nilai={awal.cabang} onPilih={(c) => router.push(`/rpk?cabang=${encodeURIComponent(c)}`)} /></div>}
           {bolehIsi && (
             <div className={"rpk-simpan " + simpan.st} role="status">
@@ -415,14 +421,14 @@ export default function RpkClient({ awal, bolehIsi, pilihan }: { awal: LembarRpk
 
       <div className="rpk-lembar" ref={wadah} tabIndex={0} role="grid" aria-label="Rencana penanganan kontrak" aria-readonly={!bolehIsi}
            aria-rowcount={daftar.length + 1} aria-colcount={kolom.length + 1} aria-activedescendant={daftar.length ? idSel(aktif.r, aktif.c) : undefined}
-           onScroll={(e) => { const w = e.currentTarget; setGulir({ atas: w.scrollTop, tinggi: w.clientHeight }); setBukaSaring(null); }}
+           onScroll={(e) => { const w = e.currentTarget; setGulir({ atas: w.scrollTop, tinggi: w.clientHeight, lebar: w.clientWidth }); setBukaSaring(null); }}
            onKeyDown={tombol} onCopy={salin} onPaste={tempel} onPointerDown={tekan}
            onDoubleClick={(e) => { const t = titikDari(e); if (t) mulaiSunting(t); }}>
         <div className="rpk-baris kepala" role="row" aria-rowindex={1} style={{ gridTemplateColumns: templat, width: lebarTotal, height: KEPALA }}>
           <div className="rpk-no" role="columnheader" aria-label="Nomor" />
           {kolom.map((k, c) => (
             <div key={k.kode} role="columnheader" aria-colindex={c + 2} aria-sort={urut?.kode === k.kode ? (urut.turun ? "descending" : "ascending") : undefined}
-                 className={"rpk-kol " + k.asal + (c === 0 && beku ? " beku" : "")} style={c === 0 && beku ? { left: LEBAR_NO } : undefined}>
+                 className={"rpk-kol " + k.asal + kelasBeku(c)} style={gayaBeku(c)}>
               <span title={k.label}>{k.label}{k.asal === "isian" && k.wajib && <em title="Wajib diisi">{"\u00a0"}*</em>}</span>
               <button className={saring[k.kode] || urut?.kode === k.kode ? "on" : ""} aria-label={`Filter dan urutkan ${k.label}`} aria-haspopup="dialog"
                       onClick={(e) => { const kt = e.currentTarget.getBoundingClientRect(); setBukaSaring((b) => b?.kode === k.kode ? null : { kode: k.kode, kotak: kt }); }}>
@@ -449,9 +455,9 @@ export default function RpkClient({ awal, bolehIsi, pilihan }: { awal: LembarRpk
                   return (
                     <div key={k.kode} id={idSel(n, c)} role="gridcell" data-sel={`${n},${c}`} aria-colindex={c + 2} aria-selected={pilih}
                          aria-readonly={!bolehIsi || k.asal !== "isian"} title={t || undefined}
-                         className={["rpk-sel", k.asal, berangka(k.tipe) && "kanan", c === 0 && beku && "beku", pilih && "pilih", fokusSel && "fokus", akanIsi && "akan",
+                         className={["rpk-sel", k.asal, berangka(k.tipe) && "kanan", kelasBeku(c).trim(), pilih && "pilih", fokusSel && "fokus", akanIsi && "akan",
                            st === "sebagian" && k.wajib && k.asal === "isian" && t === "" && "kurang", t.startsWith("#") && k.asal === "rumus" && "galat"].filter(Boolean).join(" ")}
-                         style={c === 0 && beku ? { left: LEBAR_NO } : undefined}>
+                         style={gayaBeku(c)}>
                       <span className={daftarSel && t ? "rpk-pil" : undefined}>{t}</span>
                       {daftarSel && bolehIsi && <span className="rpk-panah" aria-hidden><Ikon nama="chevronDown" ukuran={14} tebal={2.2} /></span>}
                       {gagangBoleh && n === kotak.r2 && c === kotak.c2 && <span className="rpk-gagang" aria-hidden />}

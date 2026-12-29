@@ -31,7 +31,9 @@ export const GET = handler(async (req) => {
 /**
  * Menyimpan sel yang berubah. Yang dikirim hanya selnya, bukan seluruh baris,
  * supaya dua BCH yang mengisi kolom berbeda pada kontrak yang sama tidak
- * saling menimpa.
+ * saling menimpa. Barisnya dikunci menurut urutan nomor kontrak (ORDER BY)
+ * supaya dua simpanan besar di cabang yang sama saling menunggu, bukan
+ * saling mengunci sampai salah satunya digagalkan database.
  */
 export const POST = handler(async (req) => {
   const a = await aksesRpk();
@@ -58,6 +60,7 @@ export const POST = handler(async (req) => {
       `INSERT INTO rpk_isian (periode, agreement_no, cabang, nilai, diubah_oleh)
        SELECT $2::date, x.a, $1, x.n, $3 FROM jsonb_to_recordset($4::jsonb) AS x(a text, n jsonb)
         WHERE EXISTS (SELECT 1 FROM data_mentah d WHERE d.agreement_no = x.a AND ${SQL_CABANG(1)})
+        ORDER BY x.a
        ON CONFLICT (periode, agreement_no) DO UPDATE
          SET nilai = jsonb_strip_nulls(rpk_isian.nilai || EXCLUDED.nilai), cabang = EXCLUDED.cabang,
              diubah_oleh = EXCLUDED.diubah_oleh, diubah_pada = now()

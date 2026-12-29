@@ -1,6 +1,6 @@
 import { requireMenu, handler, HttpError } from "@/lib/auth";
 import { q, auditLog } from "@/lib/db";
-import { aturanRpk, daftarKolomRpk, katalogLoc, periksaAturan, periodeRpk, sqlAturan } from "@/lib/rpk-db";
+import { daftarKolomRpk, katalogLoc, periksaAturan, periodeRpk, settingRpk, sqlAturan } from "@/lib/rpk-db";
 import { KUNCI_RPK, periksaRumus, TIPE_UNTUK, type KolomRpk } from "@/lib/rpk";
 import { kolomDipakai, urai } from "@/lib/rpk-rumus";
 
@@ -33,16 +33,26 @@ export const GET = handler(async (req) => {
     return Response.json({ nilai: rows.length > 200 ? [] : rows.map((r) => r.v) });
   }
 
-  const [kolom, aturan, terisi, contoh] = await Promise.all([
-    daftarKolomRpk(), aturanRpk(),
+  // Mencari pengguna untuk ditambahkan ke akses nasional.
+  const cari = (new URL(req.url).searchParams.get("pengguna") ?? "").trim();
+  if (cari) {
+    return Response.json({ pengguna: await q(
+      `SELECT nik, nama, jabatan, cabang FROM app_user
+        WHERE aktif AND bisa_login AND (nik ILIKE $1 OR nama ILIKE $1) ORDER BY nama LIMIT 20`, [`%${cari.replace(/[\\%_]/g, "\\$&")}%`]) });
+  }
+
+  const [kolom, { aturan, beku }, terisi, contoh, nasional] = await Promise.all([
+    daftarKolomRpk(), settingRpk(),
     q<any>(`SELECT e.key AS kode, count(*)::int AS n FROM rpk_isian i, jsonb_each_text(i.nilai) e
              WHERE i.periode = $1::date AND e.value IS NOT NULL GROUP BY 1`, [periodeRpk()]),
     // Baris contoh untuk pratinjau rumus.
     q<any>(`SELECT ${loc.map((k) => `"${k.kolom}"${k.jenis === "tanggal" ? "::text" : k.jenis === "angka" ? "::float8" : ""} AS "${k.kolom}"`).join(", ")}
               FROM data_mentah WHERE ovd_days > 0 ORDER BY id LIMIT 5`),
+    q<any>(`SELECT n.nik, COALESCE(u.nama, '(tidak terdaftar)') AS nama, u.jabatan, u.cabang, COALESCE(u.aktif AND u.bisa_login AND u.suspended_at IS NULL, false) AS login
+              FROM rpk_nasional n LEFT JOIN app_user u ON u.nik = n.nik ORDER BY u.nama`).catch((e) => { if (e?.code === "42P01") return []; throw e; }),
   ]);
   return Response.json({
-    kolom, aturan, loc, contoh, hitung: await hitungKontrak(aturan, loc),
+    kolom, aturan, beku, nasional, loc, contoh, hitung: await hitungKontrak(aturan, loc),
     terisi: Object.fromEntries(terisi.map((r) => [r.kode, r.n])),
   });
 });
@@ -106,13 +116,31 @@ export const POST = handler(async (req) => {
   return Response.json({ ok: true, kode });
 });
 
-/** Urutan kolom, atau aturan kontrak (dengan `uji` hanya menghitung). */
+/** Urutan kolom, kolom beku, akses nasional, atau aturan kontrak (dengan `uji` hanya menghitung). */
 export const PUT = handler(async (req) => {
   const admin = await requireMenu(MENU);
   const b = await req.json();
   if (Array.isArray(b.urutan)) {
     await q(`UPDATE rpk_kolom k SET urutan = x.n * 10 FROM unnest($1::text[]) WITH ORDINALITY x(kode, n) WHERE x.kode = k.kode`, [b.urutan.map(String)]);
     await auditLog(admin.sub, "rpk_kolom.urutan");
+    return Response.json({ ok: true });
+  }
+  if (b.beku !== undefined) {
+    const n = Number(b.beku);
+    if (!Number.isInteger(n) || n < 0 || n > 10) throw new HttpError(400, "Kolom yang dibekukan maksimal 10.");
+    await q(`UPDATE rpk_setting SET beku = $1, diubah_oleh = $2, diubah_pada = now() WHERE id = 1`, [n, admin.nik]);
+    await auditLog(admin.sub, "rpk_beku.ubah", undefined, { beku: n });
+    return Response.json({ ok: true });
+  }
+  if (b.nasional) {
+    const nik = String(b.nasional.nik ?? "");
+    if (b.nasional.hapus) await q(`DELETE FROM rpk_nasional WHERE nik = $1`, [nik]);
+    else {
+      const r = await q(`INSERT INTO rpk_nasional (nik, ditambah_oleh) SELECT nik, $2 FROM app_user WHERE nik = $1 AND aktif
+                         ON CONFLICT (nik) DO UPDATE SET nik = EXCLUDED.nik RETURNING nik`, [nik, admin.nik]);
+      if (!r.length) throw new HttpError(400, "NIK tidak terdaftar atau tidak aktif.");
+    }
+    await auditLog(admin.sub, b.nasional.hapus ? "rpk_nasional.hapus" : "rpk_nasional.tambah", nik);
     return Response.json({ ok: true });
   }
   const loc = await katalogLoc();

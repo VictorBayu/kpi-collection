@@ -4,7 +4,7 @@ import { menuSesi, berandaUntuk } from "@/lib/menu";
 import { auditLog } from "@/lib/db";
 import { muatSusunan } from "@/lib/menu-db";
 import { petaSusunan } from "@/lib/menu-susunan";
-import { jabatanRpk } from "@/lib/rpk-db";
+import { menuRpk } from "@/lib/rpk-db";
 
 export const runtime = "nodejs";
 // Selalu dijalankan saat ada permintaan, tidak pernah dibekukan saat build.
@@ -27,9 +27,9 @@ export const POST = handler(async (req) => {
 
   // Hak menu disalin ke token saat login supaya navigasi dan middleware
   // tidak perlu memanggil database tiap permintaan.
-  // RPK hanya untuk Atasan berjabatan BCH; Atasan lain tidak melihat menunya.
-  const menu = menuSesi(u.peran, await menuPeran(u.peran))
-    .filter((k) => k !== "rpk" || u.peran !== "atasan" || jabatanRpk(u.jabatan));
+  // RPK hanya untuk BCH cabang, NIK yang diberi akses nasional, dan admin.
+  const menu = menuSesi(u.peran, await menuPeran(u.peran)).filter((k) => k !== "rpk");
+  if (await menuRpk(u)) menu.push("rpk");
 
   const token = await signSession({
     sub: u.id, nik: u.nik, nama: u.nama, peran: u.peran, menu,

@@ -5,9 +5,11 @@ import Ikon from "@/components/Ikon";
 import JudulHalaman from "@/components/JudulHalaman";
 import { KUNCI_RPK, NAMA_ASAL, NAMA_TIPE, type AturanRpk, type KolomLoc, type KolomRpk } from "@/lib/rpk";
 import FormKolom, { type Contoh, type Draf } from "./FormKolom";
+import AksesNasional, { type PenggunaNasional } from "./AksesNasional";
+import Pilih from "@/components/Pilih";
 import AturanKontrak, { type Hitung } from "./AturanKontrak";
 
-type Data = { kolom: KolomRpk[]; aturan: AturanRpk; loc: KolomLoc[]; contoh: Contoh[]; terisi: Record<string, number>; hitung: Hitung };
+type Data = { kolom: KolomRpk[]; aturan: AturanRpk; beku: number; nasional: PenggunaNasional[]; loc: KolomLoc[]; contoh: Contoh[]; terisi: Record<string, number>; hitung: Hitung };
 
 /** Ringkasan isi kolom untuk tabel. */
 function ringkas(k: KolomRpk) {
@@ -25,7 +27,7 @@ const BARU: Record<KolomRpk["asal"], Draf> = {
 
 export default function Client() {
   const [data, setData] = useState<Data | null>(null);
-  const [tab, setTab] = useState<"kolom" | "kontrak">("kolom");
+  const [tab, setTab] = useState<"kolom" | "kontrak" | "nasional">("kolom");
   const [draf, setDraf] = useState<Draf | null>(null);
   const [pesan, setPesan] = useState<{ teks: string; buruk?: boolean } | null>(null);
   const [seret, setSeret] = useState<string | null>(null);
@@ -59,6 +61,12 @@ export default function Client() {
     k.splice(ke, 0, ...k.splice(dari, 1));
     simpanUrutan(k);
   }
+  async function simpanBeku(beku: number) {
+    setData((d) => d && { ...d, beku });
+    const g = await kirim("PUT", { beku });
+    if (g) { setPesan({ teks: g, buruk: true }); muat(); }
+  }
+  const tampil = data?.kolom.filter((k) => k.tampil) ?? [];
   async function alihTampil(k: KolomRpk) {
     setData((d) => d && { ...d, kolom: d.kolom.map((x) => x.kode === k.kode ? { ...x, tampil: !x.tampil } : x) });
     const g = await kirim("POST", { ...k, tampil: !k.tampil });
@@ -96,12 +104,20 @@ export default function Client() {
       <div className="rpk-segmen rk-tab" role="group" aria-label="Bagian pengaturan">
         <button aria-pressed={tab === "kolom"} onClick={() => setTab("kolom")}>Kolom {data && <span className="num">{data.kolom.length}</span>}</button>
         <button aria-pressed={tab === "kontrak"} onClick={() => setTab("kontrak")}>Kontrak yang muncul {data && <span className="num">{data.hitung.kontrak.toLocaleString("id-ID")}</span>}</button>
+        <button aria-pressed={tab === "nasional"} onClick={() => setTab("nasional")}>Akses nasional {data && <span className="num">{data.nasional.length}</span>}</button>
       </div>
 
       {!data ? (!pesan && <div className="card empty">Memuat…</div>) : tab === "kontrak" ? (
         <AturanKontrak awal={data.aturan} hitungAwal={data.hitung} loc={data.loc} onTersimpan={(aturan, hitung) => setData({ ...data, aturan, hitung })} />
+      ) : tab === "nasional" ? (
+        <AksesNasional daftar={data.nasional} onUbah={async (nik, hapus) => { const g = await kirim("PUT", { nasional: { nik, hapus } }); if (!g) await muat(); return g; }} />
       ) : (
         <section className="card rpk-atur">
+          <div className="rpk-beku">
+            <span>Bekukan kolom sampai</span>
+            <Pilih cari={false} nilai={String(Math.min(data.beku, tampil.length))} onPilih={(v) => simpanBeku(Number(v))}
+                   opsi={[{ nilai: "0", label: "Tidak dibekukan" }, ...tampil.slice(0, 10).map((k, i) => ({ nilai: String(i + 1), label: `Kolom ${i + 1}: ${k.label}` }))]} />
+          </div>
           <div className="tabel-scroll">
             <table className="pa-tabel">
               <thead><tr><th>Urutan</th><th>Kolom</th><th>Asal</th><th>Tipe</th><th>Isi</th><th>Tampil</th><th className="r">Aksi</th></tr></thead>
@@ -116,7 +132,7 @@ export default function Client() {
                         <button disabled={i <= 1} aria-label={`Naikkan ${k.label}`} onClick={() => geser(k.kode, i - 1)}>↑</button>
                         <button disabled={kunci || i === data.kolom.length - 1} aria-label={`Turunkan ${k.label}`} onClick={() => geser(k.kode, i + 1)}>↓</button>
                       </div></td>
-                      <td><b className="rpk-nama">{k.label}</b>{k.wajib && <span className="rpk-wajib">Wajib</span>}</td>
+                      <td><b className="rpk-nama">{k.label}</b>{tampil.indexOf(k) >= 0 && tampil.indexOf(k) < data.beku && <span className="rpk-diam">Beku</span>}{k.wajib && <span className="rpk-wajib">Wajib</span>}</td>
                       <td><span className={"rpk-asal " + k.asal}>{NAMA_ASAL[k.asal]}</span></td>
                       <td>{NAMA_TIPE[k.tipe]}</td>
                       <td className={"rpk-isi" + (k.asal === "isian" ? "" : " num")} title={ringkas(k)}>{ringkas(k)}</td>

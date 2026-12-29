@@ -1,0 +1,156 @@
+import { q } from "./db";
+import { HttpError } from "./auth";
+import { berangka, bertanggal, hariIniJakarta, kebutuhan, KUNCI_RPK, penghitung, type KolomLoc, type KolomRpk, type Sel } from "./rpk";
+import { daftarKolomRpk, katalogLoc, periodeRpk, settingRpk, sqlAturan } from "./rpk-db";
+
+/**
+ * RPK Nasional: isian semua cabang digabung dalam satu tabel.
+ *
+ * Jumlahnya bisa puluhan ribu kontrak, jadi berbeda dari lembar cabang,
+ * filter, urutan, dan halamannya dikerjakan database; browser hanya menerima
+ * satu halaman. Karena itu kolom rumus (dihitung di aplikasi) tampil di sini
+ * tetapi tidak bisa difilter atau diurutkan.
+ */
+export const PER_HAL = 100;
+const MAKS_NILAI = 300;
+export type StatusNasional = "terisi" | "lengkap" | "belum" | "semua";
+export type SaringNasional = { pilih?: Sel[]; min?: string; maks?: string; teks?: string };
+export type MintaNasional = { hal?: number; cari?: string; status?: StatusNasional; saring?: Record<string, SaringNasional>; urut?: { kode: string; turun: boolean } | null };
+export type BarisNasional = { sel: Sel[]; oleh: string | null; pada: string | null; status: "kosong" | "sebagian" | "lengkap" };
+
+/** Dua kolom tambahan khusus nasional. */
+const TAMBAHAN: KolomRpk[] = [
+  { kode: "n_cabang", label: "Cabang", asal: "loc", tipe: "teks", opsi: {}, rumus: null, wajib: false, tampil: true, urutan: -2, lebar: 130 },
+  { kode: "n_area", label: "Area", asal: "loc", tipe: "teks", opsi: {}, rumus: null, wajib: false, tampil: true, urutan: -1, lebar: 170 },
+];
+
+type Bahan = { semua: KolomRpk[]; kolom: KolomRpk[]; loc: Map<string, KolomLoc>; beku: number; dari: string; params: any[]; wajib: KolomRpk[]; isian: KolomRpk[] };
+
+async function siapkan(): Promise<Bahan> {
+  const [semua, loc, { aturan, beku }] = await Promise.all([daftarKolomRpk(), katalogLoc(), settingRpk()]);
+  const tampil = semua.filter((k) => k.tampil);
+  const params: any[] = [periodeRpk()];
+  const dari = `FROM data_mentah d
+    JOIN cabang_api c ON c.branch_id = d.branch_id
+    LEFT JOIN rpk_isian i ON i.periode = $1::date AND i.agreement_no = d.agreement_no
+   WHERE d.agreement_no IS NOT NULL AND ${sqlAturan(aturan, loc, params)}`;
+  const isian = tampil.filter((k) => k.asal === "isian");
+  return {
+    // Area disisipkan sesudah kolom beku supaya tidak memakan tempat yang diam.
+    semua, kolom: [TAMBAHAN[0], ...tampil.slice(0, beku), TAMBAHAN[1], ...tampil.slice(beku)],
+    loc: new Map(loc.map((k) => [k.kolom, k])), beku: beku + 1, dari, params, isian, wajib: isian.filter((k) => k.wajib),
+  };
+}
+
+/** Ekspresi SQL satu kolom. Kodenya selalu berasal dari pengaturan, bukan dari permintaan. */
+function ekspresi(b: Bahan, k: KolomRpk): { nilai: string; jenis: "teks" | "angka" | "tanggal" } | null {
+  if (k.kode === "n_cabang") return { nilai: "norm_wilayah(c.cabang)", jenis: "teks" };
+  if (k.kode === "n_area") return { nilai: "c.area", jenis: "teks" };
+  if (k.asal === "rumus" || (k.asal === "loc" && !b.loc.has(k.kode))) return null;
+  const asli = k.asal === "isian" ? "teks" : b.loc.get(k.kode)!.jenis;
+  const e = k.asal === "isian" ? `(i.nilai->>'${k.kode}')` : `d."${k.kode}"`;
+  if (asli === "angka") return { nilai: `${e}::float8`, jenis: "angka" };
+  if (asli === "tanggal") return { nilai: `${e}::text`, jenis: "tanggal" };
+  // Teks yang ditampilkan sebagai angka: yang bukan angka dianggap kosong.
+  if (berangka(k.tipe)) return { nilai: `(CASE WHEN btrim(${e}) ~ '^-?[0-9]+([.][0-9]+)?$' THEN btrim(${e})::float8 END)`, jenis: "angka" };
+  return { nilai: e, jenis: bertanggal(k.tipe) ? "tanggal" : "teks" };
+}
+
+const TERISI = (kode: string) => `COALESCE(i.nilai->>'${kode}', '') <> ''`;
+const sqlLengkap = (b: Bahan) => b.wajib.length ? b.wajib.map((k) => TERISI(k.kode)).join(" AND ") : "FALSE";
+const sqlTerisi = (b: Bahan) => b.isian.length ? `(${b.isian.map((k) => TERISI(k.kode)).join(" OR ")})` : "FALSE";
+const polos = (s: string) => `%${s.replace(/[\\%_]/g, "\\$&")}%`;
+
+function syarat(b: Bahan, m: MintaNasional, kecuali?: string): string {
+  const w: string[] = [];
+  const p = (v: any) => `$${b.params.push(v)}`;
+  if (m.status === "lengkap") w.push(`(${sqlLengkap(b)})`);
+  else if (m.status === "belum") w.push(`NOT (${sqlLengkap(b)})`);
+  else if (m.status !== "semua") w.push(sqlTerisi(b));
+
+  for (const k of b.kolom) {
+    const s = m.saring?.[k.kode], e = s && k.kode !== kecuali ? ekspresi(b, k) : null;
+    if (!s || !e) continue;
+    if (Array.isArray(s.pilih)) {
+      const isi = s.pilih.filter((v) => v !== null && v !== "").slice(0, 1000);
+      const nilai = e.jenis === "angka" ? isi.map(Number).filter(Number.isFinite) : isi.map(String);
+      const kosong = s.pilih.length > isi.length ? ` OR ${e.nilai} IS NULL${e.jenis === "angka" ? "" : ` OR ${e.nilai} = ''`}` : "";
+      w.push(`(${e.nilai} = ANY(${p(nilai)}::${e.jenis === "angka" ? "float8" : "text"}[])${kosong})`);
+    }
+    if (s.teks) w.push(`${e.nilai}::text ILIKE ${p(polos(String(s.teks)))}`);
+    for (const [v, op] of [[s.min, ">="], [s.maks, "<="]] as const) {
+      if (!v) continue;
+      if (e.jenis === "angka") { if (!Number.isFinite(Number(v))) throw new HttpError(400, "Rentang harus angka."); w.push(`${e.nilai} ${op} ${p(Number(v))}::float8`); }
+      else w.push(`(${e.nilai} <> '' AND ${e.nilai} ${op} ${p(String(v))})`);
+    }
+  }
+  const cari = String(m.cari ?? "").trim().slice(0, 100);
+  if (cari) {
+    const x = p(polos(cari));
+    const bidang = b.kolom.map((k) => ekspresi(b, k)).filter((e) => e?.jenis === "teks");
+    w.push(`(${bidang.map((e) => `${e!.nilai} ILIKE ${x}`).join(" OR ")})`);
+  }
+  return w.map((x) => ` AND ${x}`).join("");
+}
+
+export async function halamanNasional(m: MintaNasional) {
+  const b = await siapkan();
+  const w = syarat(b, m);
+  const perlu = kebutuhan(b.semua);
+  // Kolom LOC yang tampil atau disebut rumus, ditambah cabang dan area.
+  const medan = [...TAMBAHAN, ...[...b.loc.values()].filter((k) => perlu.has(k.kolom)).map((k) => ({ ...TAMBAHAN[0], kode: k.kolom }))];
+  const pilih = medan.map((k, n) => {
+    const l = b.loc.get(k.kode);
+    const e = l ? `d."${k.kode}"${l.jenis === "tanggal" ? "::text" : l.jenis === "angka" ? "::float8" : ""}` : ekspresi(b, k)!.nilai;
+    return `${e} AS m${n}`;
+  });
+  const uk = m.urut && b.kolom.find((k) => k.kode === m.urut!.kode);
+  const ue = uk ? ekspresi(b, uk) : null;
+  const urut = ue ? `NULLIF(${ue.nilai}${ue.jenis === "angka" ? "::text" : ""}, '')${ue.jenis === "angka" ? "::float8" : ""} ${m.urut!.turun ? "DESC" : "ASC"} NULLS LAST, ` : "";
+  const hal = Math.max(0, Math.min(1e5, Math.trunc(Number(m.hal) || 0)));
+
+  const [[{ n }], rows] = await Promise.all([
+    q<any>(`SELECT count(*)::int AS n ${b.dari}${w}`, b.params),
+    q<any>(`SELECT ${pilih.join(", ")}, i.nilai AS isian, i.diubah_pada, COALESCE(u.nama, i.diubah_oleh) AS oleh
+              FROM (SELECT d.id ${b.dari}${w} ORDER BY ${urut}norm_wilayah(c.cabang), d.agreement_no LIMIT ${PER_HAL} OFFSET ${hal * PER_HAL}) h
+              JOIN data_mentah d ON d.id = h.id JOIN cabang_api c ON c.branch_id = d.branch_id
+              LEFT JOIN rpk_isian i ON i.periode = $1::date AND i.agreement_no = d.agreement_no
+              LEFT JOIN app_user u ON u.nik = i.diubah_oleh
+             ORDER BY ${urut}norm_wilayah(c.cabang), d.agreement_no`, b.params),
+  ]);
+
+  const hitung = penghitung(b.semua, Object.fromEntries([...b.loc.values()].map((k) => [k.kolom, k.jenis])), hariIniJakarta());
+  const letak = new Map(medan.map((k, i) => [k.kode, "m" + i]));
+  const baris: BarisNasional[] = rows.map((r) => {
+    const isi = r.isian ?? {};
+    const dasar = (kode: string): Sel => letak.has(kode) ? r[letak.get(kode)!] ?? null : isi[kode] ?? null;
+    const ada = b.wajib.filter((k) => (isi[k.kode] ?? "") !== "").length;
+    return {
+      sel: b.kolom.map((k) => k.asal === "rumus" ? hitung(k.kode, dasar) : dasar(k.kode)),
+      oleh: r.oleh, pada: r.diubah_pada ? new Date(r.diubah_pada).toISOString() : null,
+      status: ada && ada === b.wajib.length ? "lengkap" : ada ? "sebagian" : "kosong",
+    };
+  });
+  return { kolom: b.kolom, beku: b.beku, periode: periodeRpk(), hal, total: n as number, baris };
+}
+
+/** Nilai yang ada di satu kolom, sesudah filter kolom lain diterapkan. */
+export async function nilaiNasional(m: MintaNasional, kode: string) {
+  const b = await siapkan();
+  const k = b.kolom.find((x) => x.kode === kode);
+  const e = k && ekspresi(b, k);
+  if (!e) throw new HttpError(400, "Kolom ini tidak bisa difilter.");
+  const rows = await q<any>(
+    `SELECT v, count(*)::int AS n FROM (SELECT ${e.jenis === "angka" ? e.nilai : `NULLIF(${e.nilai}, '')`} AS v ${b.dari}${syarat(b, m, kode)}) x GROUP BY 1 LIMIT ${MAKS_NILAI + 1}`, b.params);
+  // Terlalu banyak nilai berbeda (nomor kontrak, nama): dicari dengan teks, bukan dicentang.
+  return rows.length > MAKS_NILAI ? { isi: [], bebas: true } : { isi: rows as { v: Sel; n: number }[], bebas: false };
+}
+
+/** Progres pengisian tiap cabang. */
+export async function ringkasNasional() {
+  const b = await siapkan();
+  return q<{ cabang: string; area: string; kontrak: number; terisi: number; lengkap: number; terakhir: string | null }>(
+    `SELECT norm_wilayah(c.cabang) AS cabang, min(c.area) AS area, count(*)::int AS kontrak,
+            count(*) FILTER (WHERE ${sqlTerisi(b)})::int AS terisi, count(*) FILTER (WHERE ${sqlLengkap(b)})::int AS lengkap,
+            max(i.diubah_pada) AS terakhir ${b.dari} GROUP BY 1 ORDER BY 1`, b.params);
+}

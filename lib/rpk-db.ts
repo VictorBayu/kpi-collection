@@ -1,6 +1,5 @@
 import { q } from "./db";
 import { HttpError, readSession } from "./auth";
-import { menuSesi } from "./menu";
 import { petaSusunan } from "./menu-susunan";
 import { muatSusunan } from "./menu-db";
 import { potonganSyarat } from "./rumus";
@@ -9,26 +8,42 @@ import { hariIniJakarta, kebutuhan, KUNCI_RPK, OPERATOR_RPK, type AturanRpk, typ
 /** RPK diisi Atasan berjabatan BCH (BCH F, BCH FE, BCH ME, termasuk MIX). */
 export const jabatanRpk = (jabatan: string | null | undefined) => /^BCH\b/i.test((jabatan ?? "").trim());
 
-export type AksesRpk = { nik: string; bolehIsi: boolean; cabang: string | null; pilihan: string[] };
+export type AksesRpk = { nik: string; bolehIsi: boolean; nasional: boolean; cabang: string | null; pilihan: string[] };
+
+/** NIK yang didaftarkan admin untuk melihat RPK semua cabang. */
+export async function nikNasional(nik: string): Promise<boolean> {
+  try {
+    return (await q(`SELECT 1 FROM rpk_nasional WHERE nik = $1`, [nik])).length > 0;
+  } catch (e: any) {
+    // Migrasi v57 belum dijalankan: login dan pengisian cabang tetap harus jalan.
+    if (e?.code === "42P01") return false;
+    throw e;
+  }
+}
+
+/** Apakah menu RPK muncul bagi pengguna ini. */
+export const menuRpk = async (u: { nik: string; peran: string; jabatan: string | null }) =>
+  u.peran === "admin" || (u.peran === "atasan" && jabatanRpk(u.jabatan)) || nikNasional(u.nik);
 
 /**
  * Hak membuka RPK, selalu dibaca dari database: cabang dan jabatan bisa
- * berubah sesudah login. BCH mengisi cabangnya sendiri; peran lain yang
- * diberi menu ini (mis. admin) memilih cabang dan hanya bisa membaca.
+ * berubah sesudah login. BCH mengisi cabangnya sendiri. NIK nasional dan
+ * admin melihat semua cabang tanpa bisa mengubah. BCH yang juga NIK nasional
+ * mendapat keduanya.
  */
 export async function aksesRpk(): Promise<AksesRpk> {
   const s = await readSession();
   if (!s) throw new HttpError(401, "Sesi berakhir. Masuk kembali untuk melanjutkan.");
   const [u] = await q<any>(
-    `SELECT peran, jabatan, norm_wilayah(cabang) AS cabang FROM app_user WHERE id = $1 AND aktif AND suspended_at IS NULL`, [s.sub]);
-  const tolak = new HttpError(403, "Menu ini hanya untuk Atasan dengan jabatan BCH.");
-  if (!u) throw tolak;
-  if (u.peran === "atasan" ? !jabatanRpk(u.jabatan) : u.peran === "karyawan" || (u.peran !== "admin" && !menuSesi(s.peran, s.menu).includes("rpk"))) throw tolak;
+    `SELECT nik, peran, jabatan, norm_wilayah(cabang) AS cabang FROM app_user WHERE id = $1 AND aktif AND suspended_at IS NULL`, [s.sub]);
+  const bolehIsi = u?.peran === "atasan" && jabatanRpk(u.jabatan);
+  const nasional = !!u && (u.peran === "admin" || await nikNasional(u.nik));
+  if (!bolehIsi && !nasional) throw new HttpError(403, "Menu ini hanya untuk BCH cabang dan NIK yang diberi akses nasional.");
   if (petaSusunan(await muatSusunan()).get("rpk")?.aktif === false) throw new HttpError(403, "Menu ini sedang dinonaktifkan.");
-  if (u.peran === "atasan") return { nik: s.nik, bolehIsi: true, cabang: u.cabang, pilihan: [] };
+  if (bolehIsi) return { nik: u.nik, bolehIsi, nasional, cabang: u.cabang, pilihan: [] };
   const c = await q<{ cabang: string }>(
     `SELECT DISTINCT norm_wilayah(cabang) AS cabang FROM cabang_api WHERE aktif AND norm_wilayah(cabang) IS NOT NULL ORDER BY 1`);
-  return { nik: s.nik, bolehIsi: false, cabang: null, pilihan: c.map((x) => x.cabang) };
+  return { nik: u.nik, bolehIsi, nasional, cabang: null, pilihan: c.map((x) => x.cabang) };
 }
 
 export async function daftarKolomRpk(): Promise<KolomRpk[]> {
@@ -58,9 +73,10 @@ export async function katalogLoc(): Promise<KolomLoc[]> {
   }));
 }
 
-export async function aturanRpk(): Promise<AturanRpk> {
-  const [r] = await q<any>(`SELECT aturan FROM rpk_setting WHERE id = 1`);
-  return r?.aturan ?? { gabung: "dan", syarat: [] };
+/** Aturan kontrak dan jumlah kolom yang dibekukan (bawaan 1, juga sebelum migrasi v57). */
+export async function settingRpk(): Promise<{ aturan: AturanRpk; beku: number }> {
+  const [r] = await q<any>(`SELECT to_jsonb(s) AS s FROM rpk_setting s WHERE id = 1`);
+  return { aturan: r?.s?.aturan ?? { gabung: "dan", syarat: [] }, beku: r?.s?.beku ?? 1 };
 }
 
 /** Memeriksa aturan dari layar; nama kolom wajib ada di katalog LOC. */
@@ -101,14 +117,14 @@ export const SQL_CABANG = (n: number) => `d.branch_id IN (SELECT branch_id FROM 
 export const periodeRpk = () => hariIniJakarta().slice(0, 8) + "01";
 
 export type LembarRpk = {
-  cabang: string; periode: string; hariIni: string; kolom: KolomRpk[]; medan: string[]; jenisLoc: Record<string, TipeRpk>;
+  cabang: string; periode: string; hariIni: string; beku: number; kolom: KolomRpk[]; medan: string[]; jenisLoc: Record<string, TipeRpk>;
   baris: Sel[][]; isian: Record<string, IsianRpk>; ditarikPada: string | null; waktu: string;
 };
 export type IsianRpk = { nilai: Record<string, Sel>; oleh: string; pada: string };
 
 /** Kontrak satu cabang beserta rencananya bulan ini. */
 export async function muatLembar(cabang: string): Promise<LembarRpk> {
-  const [kolom, loc, aturan] = await Promise.all([daftarKolomRpk(), katalogLoc(), aturanRpk()]);
+  const [kolom, loc, { aturan, beku }] = await Promise.all([daftarKolomRpk(), katalogLoc(), settingRpk()]);
   const perlu = kebutuhan(kolom);
   const ambil = loc.filter((k) => k.kolom !== KUNCI_RPK && perlu.has(k.kolom));
   const params: any[] = [cabang];
@@ -127,7 +143,7 @@ export async function muatLembar(cabang: string): Promise<LembarRpk> {
   const ada = new Set<string>();
   const baris = rows.filter((r) => !ada.has(r[KUNCI_RPK]) && ada.add(r[KUNCI_RPK])).map((r) => medan.map((m) => r[m] ?? null));
   return {
-    cabang, periode, hariIni: hariIniJakarta(), kolom, medan, baris, isian,
+    cabang, periode, hariIni: hariIniJakarta(), beku, kolom, medan, baris, isian,
     jenisLoc: Object.fromEntries(ambil.map((k) => [k.kolom, k.jenis])),
     ditarikPada: t?.pada ? new Date(t.pada).toISOString() : null, waktu: new Date(t.kini).toISOString(),
   };
