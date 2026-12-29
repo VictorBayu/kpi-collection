@@ -61,5 +61,5 @@ function redirect(req: NextRequest, to: string) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/harian/:path*", "/request/:path*", "/tim/:path*", "/admin/:path*"],
+  matcher: ["/dashboard/:path*", "/harian/:path*", "/request/:path*", "/tim/:path*", "/rpk/:path*", "/admin/:path*"],
 };

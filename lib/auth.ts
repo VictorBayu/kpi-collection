@@ -81,10 +81,10 @@ export async function requireMenu(kode: string): Promise<Session> {
 
 export async function verifyLogin(nik: string, password: string) {
   const rows = await q<{
-    id: string; nik: string; nama: string; peran: Session["peran"];
+    id: string; nik: string; nama: string; peran: Session["peran"]; jabatan: string | null;
     password_hash: string; aktif: boolean; must_change_password: boolean;
     suspended_at: string | null; bisa_login: boolean;
-  }>(`SELECT id, nik, nama, peran, password_hash, aktif, must_change_password, suspended_at, bisa_login
+  }>(`SELECT id, nik, nama, peran, jabatan, password_hash, aktif, must_change_password, suspended_at, bisa_login
         FROM app_user WHERE nik = $1`, [nik.trim()]);
 
   const u = rows[0];

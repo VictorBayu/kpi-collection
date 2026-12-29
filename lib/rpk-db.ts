@@ -1,0 +1,144 @@
+import { q } from "./db";
+import { HttpError, readSession } from "./auth";
+import { menuSesi } from "./menu";
+import { petaSusunan } from "./menu-susunan";
+import { muatSusunan } from "./menu-db";
+import { potonganSyarat } from "./rumus";
+import { hariIniJakarta, kebutuhan, KUNCI_RPK, OPERATOR_RPK, type AturanRpk, type KolomLoc, type KolomRpk, type Sel, type TipeRpk } from "./rpk";
+
+/** RPK diisi Atasan berjabatan BCH (BCH F, BCH FE, BCH ME, termasuk MIX). */
+export const jabatanRpk = (jabatan: string | null | undefined) => /^BCH\b/i.test((jabatan ?? "").trim());
+
+export type AksesRpk = { nik: string; bolehIsi: boolean; cabang: string | null; pilihan: string[] };
+
+/**
+ * Hak membuka RPK, selalu dibaca dari database: cabang dan jabatan bisa
+ * berubah sesudah login. BCH mengisi cabangnya sendiri; peran lain yang
+ * diberi menu ini (mis. admin) memilih cabang dan hanya bisa membaca.
+ */
+export async function aksesRpk(): Promise<AksesRpk> {
+  const s = await readSession();
+  if (!s) throw new HttpError(401, "Sesi berakhir. Masuk kembali untuk melanjutkan.");
+  const [u] = await q<any>(
+    `SELECT peran, jabatan, norm_wilayah(cabang) AS cabang FROM app_user WHERE id = $1 AND aktif AND suspended_at IS NULL`, [s.sub]);
+  const tolak = new HttpError(403, "Menu ini hanya untuk Atasan dengan jabatan BCH.");
+  if (!u) throw tolak;
+  if (u.peran === "atasan" ? !jabatanRpk(u.jabatan) : u.peran === "karyawan" || (u.peran !== "admin" && !menuSesi(s.peran, s.menu).includes("rpk"))) throw tolak;
+  if (petaSusunan(await muatSusunan()).get("rpk")?.aktif === false) throw new HttpError(403, "Menu ini sedang dinonaktifkan.");
+  if (u.peran === "atasan") return { nik: s.nik, bolehIsi: true, cabang: u.cabang, pilihan: [] };
+  const c = await q<{ cabang: string }>(
+    `SELECT DISTINCT norm_wilayah(cabang) AS cabang FROM cabang_api WHERE aktif AND norm_wilayah(cabang) IS NOT NULL ORDER BY 1`);
+  return { nik: s.nik, bolehIsi: false, cabang: null, pilihan: c.map((x) => x.cabang) };
+}
+
+export async function daftarKolomRpk(): Promise<KolomRpk[]> {
+  return q<KolomRpk>(
+    `SELECT kode, label, asal, tipe, opsi, rumus, wajib, tampil, urutan, lebar
+       FROM rpk_kolom ORDER BY (kode = '${KUNCI_RPK}') DESC, urutan, label`);
+}
+
+const TERSEMBUNYI = ["id", "ditarik_pada"];
+const SINGKATAN = /\b(id|nik|ro|sp|wo|ovd|ptp|bch|spv|pic|kd|sa|tt|ral)\b/gi;
+
+/**
+ * Seluruh kolom hasil tarikan LOC. Dibaca dari susunan tabelnya, bukan hanya
+ * dari CRUD Kolom API, karena sebagian kolom inti (mis. Model) tidak
+ * terdaftar di sana. Labelnya mengikuti CRUD Kolom API bila ada.
+ */
+export async function katalogLoc(): Promise<KolomLoc[]> {
+  const rows = await q<any>(
+    `SELECT c.column_name AS kolom, c.data_type AS tipe, m.label
+       FROM information_schema.columns c
+       LEFT JOIN mentah_kolom m ON m.kolom = c.column_name AND COALESCE(m.sumber, 'api') = 'api'
+      WHERE c.table_schema = 'public' AND c.table_name = 'data_mentah' ORDER BY COALESCE(m.label, c.column_name)`);
+  return rows.filter((r) => !TERSEMBUNYI.includes(r.kolom) && /^[a-z][a-z0-9_]{0,60}$/.test(r.kolom)).map((r) => ({
+    kolom: r.kolom,
+    label: r.label ?? r.kolom.replace(/_/g, " ").replace(/\b\w/g, (h: string) => h.toUpperCase()).replace(SINGKATAN, (h: string) => h.toUpperCase()),
+    jenis: r.tipe === "date" ? "tanggal" : /int|numeric|double|real/.test(r.tipe) ? "angka" : "teks",
+  }));
+}
+
+export async function aturanRpk(): Promise<AturanRpk> {
+  const [r] = await q<any>(`SELECT aturan FROM rpk_setting WHERE id = 1`);
+  return r?.aturan ?? { gabung: "dan", syarat: [] };
+}
+
+/** Memeriksa aturan dari layar; nama kolom wajib ada di katalog LOC. */
+export function periksaAturan(a: any, loc: KolomLoc[]): AturanRpk {
+  const peta = new Map(loc.map((k) => [k.kolom, k]));
+  if (!Array.isArray(a?.syarat) || a.syarat.length > 20) throw new HttpError(400, "Aturan tidak sah.");
+  const syarat = a.syarat.map((s: any) => {
+    const k = peta.get(String(s?.kolom ?? ""));
+    if (!k) throw new HttpError(400, "Pilih kolom LOC di setiap syarat.");
+    const op = OPERATOR_RPK.find((o) => o.nilai === s.operator && o.jenis.includes(k.jenis));
+    if (!op) throw new HttpError(400, `Pilih pembanding untuk ${k.label}.`);
+    const nilai = (Array.isArray(s.nilai) ? s.nilai : []).map((v: any) => String(v).trim()).filter(Boolean).slice(0, 200);
+    const butuh = op.isi === "banyak" ? 1 : op.isi;
+    if (nilai.length < butuh) throw new HttpError(400, `Nilai syarat ${k.label} belum diisi.`);
+    if (k.jenis === "angka" && nilai.some((v: string) => !/^-?\d+(\.\d+)?$/.test(v))) throw new HttpError(400, `Nilai syarat ${k.label} harus angka.`);
+    if (k.jenis === "tanggal" && nilai.some((v: string) => !/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v)))) throw new HttpError(400, `Nilai syarat ${k.label} harus tanggal.`);
+    return { kolom: k.kolom, operator: op.nilai, nilai: op.isi === "banyak" ? nilai : nilai.slice(0, butuh) };
+  });
+  return { gabung: a.gabung === "atau" ? "atau" : "dan", syarat };
+}
+
+/** Potongan WHERE aturan kontrak. Nilai lewat parameter, kolom lewat katalog. */
+export function sqlAturan(a: AturanRpk, loc: KolomLoc[], params: any[]): string {
+  const peta = new Map(loc.map((k) => [k.kolom, k]));
+  const bagian = a.syarat.filter((s) => peta.has(s.kolom)).map((s) => {
+    const angka = peta.get(s.kolom)!.jenis === "angka";
+    // "sama" dibandingkan sebagai teks di potonganSyarat; 5 dan 5.00 harus dianggap sama.
+    if (angka && (s.operator === "sama" || s.operator === "tidak_sama")) {
+      params.push(s.nilai[0]);
+      return `d."${s.kolom}" ${s.operator === "sama" ? "=" : "IS DISTINCT FROM"} $${params.length}::numeric`;
+    }
+    return potonganSyarat(s, `d."${s.kolom}"`, params);
+  });
+  return bagian.length ? `(${bagian.join(a.gabung === "atau" ? " OR " : " AND ")})` : "TRUE";
+}
+
+export const SQL_CABANG = (n: number) => `d.branch_id IN (SELECT branch_id FROM cabang_api WHERE norm_wilayah(cabang) = $${n})`;
+export const periodeRpk = () => hariIniJakarta().slice(0, 8) + "01";
+
+export type LembarRpk = {
+  cabang: string; periode: string; hariIni: string; kolom: KolomRpk[]; medan: string[]; jenisLoc: Record<string, TipeRpk>;
+  baris: Sel[][]; isian: Record<string, IsianRpk>; ditarikPada: string | null; waktu: string;
+};
+export type IsianRpk = { nilai: Record<string, Sel>; oleh: string; pada: string };
+
+/** Kontrak satu cabang beserta rencananya bulan ini. */
+export async function muatLembar(cabang: string): Promise<LembarRpk> {
+  const [kolom, loc, aturan] = await Promise.all([daftarKolomRpk(), katalogLoc(), aturanRpk()]);
+  const perlu = kebutuhan(kolom);
+  const ambil = loc.filter((k) => k.kolom !== KUNCI_RPK && perlu.has(k.kolom));
+  const params: any[] = [cabang];
+  const syarat = sqlAturan(aturan, loc, params);
+  const pilih = ambil.map((k) => `d."${k.kolom}"${k.jenis === "tanggal" ? "::text" : k.jenis === "angka" ? "::float8" : ""} AS "${k.kolom}"`);
+  const periode = periodeRpk();
+  const [rows, isian, [t]] = await Promise.all([
+    q<any>(`SELECT ${[`d."${KUNCI_RPK}"`, ...pilih].join(", ")} FROM data_mentah d
+             WHERE ${SQL_CABANG(1)} AND d.${KUNCI_RPK} IS NOT NULL AND ${syarat}
+             ORDER BY d.due_date_harian NULLS LAST, d.${KUNCI_RPK}`, params),
+    perubahanIsian(cabang, periode),
+    q<any>(`SELECT max(d.ditarik_pada) AS pada, now() AS kini FROM data_mentah d WHERE ${SQL_CABANG(1)}`, [cabang]),
+  ]);
+  const medan = [KUNCI_RPK, ...ambil.map((k) => k.kolom)];
+  // Satu nomor kontrak = satu baris, supaya rencananya tidak muncul ganda.
+  const ada = new Set<string>();
+  const baris = rows.filter((r) => !ada.has(r[KUNCI_RPK]) && ada.add(r[KUNCI_RPK])).map((r) => medan.map((m) => r[m] ?? null));
+  return {
+    cabang, periode, hariIni: hariIniJakarta(), kolom, medan, baris, isian,
+    jenisLoc: Object.fromEntries(ambil.map((k) => [k.kolom, k.jenis])),
+    ditarikPada: t?.pada ? new Date(t.pada).toISOString() : null, waktu: new Date(t.kini).toISOString(),
+  };
+}
+
+/** Rencana yang tersimpan; dengan `sejak`, hanya yang berubah sesudahnya. */
+export async function perubahanIsian(cabang: string, periode: string, sejak?: string): Promise<Record<string, IsianRpk>> {
+  const rows = await q<any>(
+    `SELECT i.agreement_no, i.nilai, i.diubah_pada, COALESCE(u.nama, i.diubah_oleh) AS oleh
+       FROM rpk_isian i LEFT JOIN app_user u ON u.nik = i.diubah_oleh
+      WHERE i.periode = $1::date AND i.cabang = $2 AND ($3::timestamptz IS NULL OR i.diubah_pada >= $3::timestamptz - interval '5 seconds')`,
+    [periode, cabang, sejak ?? null]);
+  return Object.fromEntries(rows.map((r) => [r.agreement_no, { nilai: r.nilai, oleh: r.oleh, pada: new Date(r.diubah_pada).toISOString() }]));
+}

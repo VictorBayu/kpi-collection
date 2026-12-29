@@ -41,6 +41,18 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Kolom inti: nama dan jenisnya dikunci, dan tidak bisa dihapus. Bila tidak dipakai lagi, hilangkan centang Aktif (sembunyikan dari rumus) atau Ditarik (berhenti diambil dari API).
 - Kolom turunan tidak pernah diambil dari API — nilainya dihitung sesudah data masuk, lewat menu Kolom Turunan.
 
+## CRUD Kolom RPK
+
+- **Fungsi menu:** Mengatur kolom di lembar Rencana Penanganan Kontrak, isi pilihannya, dan kontrak mana yang muncul. Letaknya di menu Setting. Perubahan berlaku saat cabang memuat ulang halaman.
+- **Tab Kolom** memuat tiga asal kolom:
+  - **LOC:** semua kolom hasil tarikan LOC terjadwal, tidak ada tarikan tambahan. Termasuk kolom inti yang tidak terdaftar di CRUD Kolom API, mis. Model.
+  - **Isian cabang:** tipe Daftar tanggal otomatis, Daftar pilihan, Teks, Angka, Rupiah, atau Tanggal, dan bisa ditandai wajib. Daftar tanggal berganti sendiri tiap bulan; mulainya tanggal 1 atau hari ini, sampai akhir bulan berjalan atau akhir bulan depan.
+  - **Rumus:** ditulis seperti di Google Sheets, mis. `IF([ovd_days] > 30; "Prioritas"; "Pantau")`. Kode kolom di dalam kurung siku, teks di dalam tanda petik, pemisah titik koma atau koma, desimal memakai titik. Boleh menyebut kolom LOC yang tidak ditampilkan, isian cabang, dan rumus lain. Bila bahannya kosong, hasilnya kosong; bila gagal dihitung tampil #GALAT.
+- Fungsi rumus: IF, IFS, IFERROR, AND, OR, NOT, ISBLANK, SUM, AVERAGE, MIN, MAX, ROUND, ABS, TODAY, DATE, DAY, MONTH, YEAR, EOMONTH, CONCAT, LEFT, RIGHT, UPPER, LEN.
+- Urutan diubah dengan menyeret baris atau tombol panah. Agreement No selalu pertama dan tidak bisa dihapus.
+- Menghapus kolom isian tidak menghapus isian yang tersimpan. Kolom yang dipakai rumus tidak bisa dihapus sebelum rumusnya diubah.
+- **Tab Kontrak yang muncul:** aturan dari kolom LOC, digabung dengan “dan” atau “atau”. Jumlah kontraknya langsung dihitung sebelum disimpan. Bawaan: Bucket Awal Bulan bukan Current, dan OD Movement bukan Lunas, Lunas Pokok, atau Tarik.
+
 ## Create Indicator
 
 - **Fungsi menu:** Susun rumus indikator dari kolom data API, uji atas data mentah sungguhan, lalu daftarkan ke jabatan dan produk yang dinilai.
@@ -298,6 +310,18 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - SA Visit: target 25% (minggu 1–2), 20% (minggu 3–4). SA Interaksi: target 20% (minggu 1–2), 17,5% (minggu 3–4).
 - Persentase kumulatif sejak tanggal 1 s.d. akhir minggu. Merah = di bawah target pada minggu yang sudah selesai; abu-abu = minggu berjalan. Klik angka untuk rinciannya.
 - Penalty per target tidak tercapai: 0,15 (minggu 1–2) atau 0,10 (minggu 3–4); bobot 50% bila memegang TT dan SA. Total maksimal 1,00 dan nantinya mengurangi KPI akhir.
+
+## Rencana Penanganan Kontrak (RPK)
+
+- **Fungsi menu:** Rencana cabang untuk tiap kontrak: tanggal janji bayar, plan penyelesaian, kuadran bulan ini, dan kronologis.
+- **Yang mengisi:** peran Atasan dengan jabatan BCH (BCH F, BCH FE, BCH ME, termasuk MIX), hanya untuk cabangnya di Pengguna & Akses. Atasan lain tidak melihat menunya. Peran lain yang diberi menu ini di Peran & Menu, termasuk admin, bisa memilih cabang tetapi hanya membaca.
+- Satu rencana per kontrak per bulan, dipakai bersama semua BCH di cabang itu. Arahkan kursor ke nomor baris untuk melihat pengubah terakhir. Isian BCH lain muncul paling lambat satu menit.
+- Bulan baru dimulai dengan lembar kosong; rencana bulan lama tetap tersimpan di `rpk_isian`.
+- Kontraknya mengikuti tarikan LOC terakhir dan aturan di CRUD Kolom RPK. Kontrak yang tidak lagi memenuhi aturan (mis. sudah Lunas) hilang dari lembar, tetapi rencananya tetap tersimpan.
+- Isian tersimpan otomatis per sel. Bila koneksi putus, isiannya ditahan di layar dan dikirim ulang.
+- Nomor baris hijau = semua kolom wajib terisi; kuning = baru sebagian, dan sel yang kurang ikut kuning.
+- **Filter:** tombol di kepala kolom untuk mengurutkan, memilih nilai, dan rentang angka/tanggal. Filter beberapa kolom digabung. Baris yang sedang diisi tidak ikut tersaring sampai filternya diubah.
+- **Papan ketik:** panah, Tab, Enter/F2 mengubah, Esc batal, Delete mengosongkan, Shift+panah memilih banyak sel, Ctrl+C/Ctrl+V (juga dari Excel dan Google Sheets), Ctrl+D isi ke bawah, Ctrl+Z/Ctrl+Y. Titik di sudut sel bisa ditarik untuk mengisi ke bawah. Shift+Enter membuat baris baru di Kronologis.
 
 ## Report Bulanan
 

@@ -39,6 +39,7 @@ export const MENU: Menu[] = [
   { kode: "dashboard",   label: "Dasbor saya",     href: "/dashboard", ikon: "dashboard" },
   { kode: "harian_saya", label: "Progres harian",  href: "/harian", ikon: "calendar" },
   { kode: "tim",         label: "Tim saya",        href: "/tim", ikon: "users" },
+  { kode: "rpk",         label: "Rencana Penanganan Kontrak (RPK)", href: "/rpk", ikon: "sheet" },
   { kode: "request",     label: "Request",         href: "/request", lencana: true, ikon: "message" },
 
   // — pemantauan (admin area, tautan langsung) —
@@ -80,6 +81,7 @@ export const MENU: Menu[] = [
   { kode: "admin_cabang",       label: "Master Cabang API",   href: "/admin/cabang",       grup: "Master", ikon: "server" },
   { kode: "admin_pengguna",     label: "Pengguna & Akses",    href: "/admin/pengguna",     grup: "Master", ikon: "userCog" },
   { kode: "admin_peran",        label: "Peran & Hak Akses",   href: "/admin/peran",        grup: "Master", ikon: "shield" },
+  { kode: "admin_rpk_kolom",    label: "CRUD Kolom RPK",      href: "/admin/rpk-kolom",    grup: "Master", ikon: "columns" },
   { kode: "admin_master_menu",  label: "Master Menu",         href: "/admin/master-menu",  grup: "Master", ikon: "columns" },
 ];
 

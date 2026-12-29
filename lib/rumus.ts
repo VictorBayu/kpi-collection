@@ -65,7 +65,7 @@ export class RumusSalah extends Error {}
  * nilainya ke `params`. Nomor placeholder mengikuti panjang params saat itu,
  * sehingga potongan-potongan bisa disusun berurutan tanpa saling menimpa.
  */
-function potonganSyarat(s: Syarat, kolomSql: string, params: any[]): string {
+export function potonganSyarat(s: Syarat, kolomSql: string, params: any[]): string {
   const p = (v: any) => { params.push(v); return `$${params.length}`; };
   const satu = () => s.nilai[0] ?? "";
 
