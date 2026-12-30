@@ -1,6 +1,6 @@
 import { handler, HttpError } from "@/lib/auth";
 import { q } from "@/lib/db";
-import { aksesRpk, daftarKolomRpk, muatLembar, periodeRpk, perubahanIsian, SQL_CABANG } from "@/lib/rpk-db";
+import { aksesRpk, daftarKelompok, daftarKolomRpk, kelompokAkses, muatLembar, periodeRpk, perubahanIsian, pilihKelompok, SQL_CABANG } from "@/lib/rpk-db";
 import { bacaIsian, hariIniJakarta, type Sel } from "@/lib/rpk";
 
 export const runtime = "nodejs";
@@ -18,14 +18,15 @@ function cabangDiminta(a: Awaited<ReturnType<typeof aksesRpk>>, minta: string | 
 /** Seluruh lembar, atau dengan `sejak` hanya rencana yang berubah. */
 export const GET = handler(async (req) => {
   const p = new URL(req.url).searchParams;
-  const cabang = cabangDiminta(await aksesRpk(), p.get("cabang"));
+  const a = await aksesRpk();
+  const cabang = cabangDiminta(a, p.get("cabang"));
   const sejak = p.get("sejak");
   if (sejak) {
     if (Number.isNaN(Date.parse(sejak))) throw new HttpError(400, "Waktu tidak sah.");
     const [{ kini }] = await q<any>(`SELECT now() AS kini`);
     return Response.json({ periode: periodeRpk(), waktu: new Date(kini).toISOString(), isian: await perubahanIsian(cabang, periodeRpk(), sejak) });
   }
-  return Response.json(await muatLembar(cabang));
+  return Response.json(await muatLembar(cabang, pilihKelompok(kelompokAkses(a, await daftarKelompok()), p.get("rpk"))));
 });
 
 /**

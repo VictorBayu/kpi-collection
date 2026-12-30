@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Ikon from "@/components/Ikon";
 import JudulMenu from "@/components/JudulMenu";
@@ -13,7 +12,10 @@ import {
 } from "@/lib/rpk";
 import type { IsianRpk, LembarRpk } from "@/lib/rpk-db";
 import Editor from "./Editor";
+import { alirkanExcel, KOLOM_JEJAK, NAMA_STATUS, namaBerkas, TIPE_XLSX } from "@/lib/excel-rpk";
 import AlihTampilan from "./AlihTampilan";
+import PilihRpk, { type RpkRingkas } from "./PilihRpk";
+import Unduh from "./Unduh";
 import SaringKolom, { lolosSaring, type Saring } from "./SaringKolom";
 
 const TINGGI = 36, KEPALA = 48, LEBAR_NO = 52, CADANGAN = 8;
@@ -26,8 +28,9 @@ type Status = "semua" | "belum" | "lengkap";
  * tempel, tarik ke bawah, urungkan. Hanya baris yang terlihat yang digambar,
  * jadi ribuan kontrak tetap ringan. Isian tersimpan sendiri per sel.
  */
-export default function RpkClient({ awal, bolehIsi, pilihan, nasional }: { awal: LembarRpk; bolehIsi: boolean; pilihan: string[]; nasional: boolean }) {
-  const router = useRouter();
+export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kelompok, rpk }: {
+  awal: LembarRpk; saya: string; bolehIsi: boolean; pilihan: string[]; nasional: boolean; kelompok: RpkRingkas[]; rpk: string;
+}) {
   const { baris, medan, hariIni } = awal;
   const kolom = useMemo(() => awal.kolom.filter((k) => k.tampil), [awal.kolom]);
   const wajib = useMemo(() => kolom.filter((k) => k.asal === "isian" && k.wajib), [kolom]);
@@ -99,6 +102,19 @@ export default function RpkClient({ awal, bolehIsi, pilihan, nasional }: { awal:
 
   const lengkap = useMemo(() => baris.filter((b) => statusIsian(wajib, isian[b[0] as string]?.nilai) === "lengkap").length, [baris, isian, wajib]);
 
+  /** Excel berisi baris dan urutan yang sedang tampil, termasuk isian yang baru diketik. */
+  const buatExcel = () => {
+    function* isi() {
+      for (let i = 0; i < daftar.length; i += 500) yield daftar.slice(i, i + 500).map((r): Sel[] => {
+        const x = kini.current[baris[r][0] as string];
+        return [...kolom.map((k) => nilai(r, k.kode)), NAMA_STATUS[statusIsian(wajib, x?.nilai)], x?.oleh ?? null, x?.pada ?? null];
+      });
+    }
+    const alir = alirkanExcel({ nama: `RPK ${awal.cabang}`, beku: awal.beku, isi: isi(),
+      kolom: [...kolom.map((k) => ({ label: k.label, lebar: k.lebar, tipe: k.tipe, isian: k.asal === "isian" })), ...KOLOM_JEJAK] });
+    return new Response(alir, { headers: { "content-type": TIPE_XLSX } }).blob();
+  };
+
   // — simpan otomatis —
   const antre = useRef(new Map<string, Ubah>());
   const jam = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -141,6 +157,15 @@ export default function RpkClient({ awal, bolehIsi, pilihan, nasional }: { awal:
     return () => { window.removeEventListener("beforeunload", cegah); kirim(); };
   }, [kirim]);
 
+  /** Pindah cabang atau RPK sesudah isian terkirim, supaya lembar berikutnya sudah memuatnya. */
+  async function buka(cabang: string, pilih: string) {
+    for (let n = 0; n < 100 && kirimJalan.current; n++) await new Promise((r) => setTimeout(r, 100));
+    await kirim();
+    if (antre.current.size) { setPesan({ teks: "Isian terakhir belum tersimpan. Periksa koneksi, lalu coba lagi.", buruk: true }); return; }
+    // Dimuat penuh: router.push ke halaman yang sama kadang berhenti sebelum layarnya berganti.
+    window.location.assign("/rpk?" + new URLSearchParams({ ...(bolehIsi ? { tampil: "cabang" } : { cabang }), ...(pilih && { rpk: pilih }) }));
+  }
+
   // Isian BCH lain di cabang yang sama diambil tiap menit selama layar terlihat.
   useEffect(() => {
     let hidup = true;
@@ -174,7 +199,7 @@ export default function RpkClient({ awal, bolehIsi, pilihan, nasional }: { awal:
       const lama = n[u.a]?.nilai[u.k] ?? null;
       if (lama === u.v) continue;
       balik.push({ ...u, v: lama });
-      n[u.a] = { oleh: "Anda", pada: new Date().toISOString(), nilai: { ...n[u.a]?.nilai, [u.k]: u.v } };
+      n[u.a] = { oleh: saya, pada: new Date().toISOString(), nilai: { ...n[u.a]?.nilai, [u.k]: u.v } };
       antre.current.set(u.a + "|" + u.k, u);
     }
     if (!balik.length) return balik;
@@ -183,7 +208,7 @@ export default function RpkClient({ awal, bolehIsi, pilihan, nasional }: { awal:
     clearTimeout(jam.current);
     jam.current = setTimeout(kirim, 700);
     return balik.reverse();
-  }, [kirim]);
+  }, [kirim, saya]);
 
   /** Mengisi beberapa sel sekaligus; yang tidak sah dilewati dan diberitahukan. */
   const isi = useCallback((sel: { r: number; k: KolomRpk; teks: string }[]) => {
@@ -387,7 +412,8 @@ export default function RpkClient({ awal, bolehIsi, pilihan, nasional }: { awal:
             <p>{namaPeriode(awal.periode)} · {bolehIsi ? awal.cabang : "hanya baca"}{awal.ditarikPada && <> · Data LOC {waktu(awal.ditarikPada)}</>}</p>
           </div>
           {nasional && <AlihTampilan kini="cabang" labelCabang={bolehIsi ? awal.cabang : "Per cabang"} />}
-          {pilihan.length > 0 && <div className="rpk-cabang"><Pilih opsi={pilihan.map((c) => ({ nilai: c, label: c }))} nilai={awal.cabang} onPilih={(c) => router.push(`/rpk?cabang=${encodeURIComponent(c)}`)} /></div>}
+          {pilihan.length > 0 && <div className="rpk-cabang"><Pilih opsi={pilihan.map((c) => ({ nilai: c, label: c }))} nilai={awal.cabang} onPilih={(c) => buka(c, rpk)} /></div>}
+          <PilihRpk kelompok={kelompok} nilai={rpk} onPilih={(v) => buka(awal.cabang, v)} />
           {bolehIsi && (
             <div className={"rpk-simpan " + simpan.st} role="status">
               {simpan.st === "proses" && "Menyimpan…"}
@@ -416,6 +442,7 @@ export default function RpkClient({ awal, bolehIsi, pilihan, nasional }: { awal:
           ))}
           {adaSaring && <button className="rpk-bersih" onClick={bersihkan}>Hapus filter</button>}
           <span className="rpk-jumlah num" role="status">{daftar.length.toLocaleString("id-ID")} kontrak</span>
+          <Unduh jumlah={daftar.length} nama={namaBerkas("RPK", awal.cabang, kelompok.find((k) => k.id === rpk)?.nama, awal.periode.slice(0, 7))} buat={buatExcel} onGalat={(teks) => setPesan({ teks, buruk: true })} />
         </div>
       </div>
 

@@ -8,7 +8,10 @@ import Pager from "@/components/Pager";
 import { namaPeriode, waktu } from "@/lib/format";
 import { berangka, kolomBeku, tampilSel, type KolomRpk, type Sel } from "@/lib/rpk";
 import type { BarisNasional, SaringNasional, StatusNasional } from "@/lib/rpk-nasional";
+import { alirkanExcel, namaBerkas, TIPE_XLSX, type KolomExcel } from "@/lib/excel-rpk";
 import AlihTampilan from "./AlihTampilan";
+import PilihRpk, { type RpkRingkas } from "./PilihRpk";
+import Unduh from "./Unduh";
 import SaringKolom, { type Saring } from "./SaringKolom";
 
 const LEBAR_NO = 60, PER_HAL = 100;
@@ -18,6 +21,12 @@ type Panel = { kode: string; kotak: DOMRect; isi: { v: Sel; t: string; n: number
 const nf = (n: number) => n.toLocaleString("id-ID");
 const STATUS: [StatusNasional, string][] = [["terisi", "Sudah diisi"], ["lengkap", "Lengkap"], ["belum", "Belum lengkap"], ["semua", "Semua kontrak"]];
 
+const KOLOM_PROGRES: KolomExcel[] = [
+  { label: "Cabang", lebar: 150, tipe: "teks" }, { label: "Area", lebar: 180, tipe: "teks" }, { label: "Kontrak", lebar: 80, tipe: "angka" },
+  { label: "Sudah Diisi", lebar: 90, tipe: "angka" }, { label: "Lengkap", lebar: 80, tipe: "angka" }, { label: "Progres Lengkap", lebar: 90, tipe: "persen" },
+  { label: "Isian Terakhir", lebar: 130, tipe: "waktu" },
+];
+
 async function minta(badan: unknown, signal?: AbortSignal) {
   const r = await fetch("/api/rpk/nasional", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(badan), signal });
   const j = await r.json().catch(() => ({}));
@@ -26,8 +35,9 @@ async function minta(badan: unknown, signal?: AbortSignal) {
 }
 
 /** Gabungan rencana semua cabang untuk Head Office. Hanya baca. */
-export default function NasionalClient({ labelCabang }: { labelCabang: string }) {
+export default function NasionalClient({ labelCabang, kelompok }: { labelCabang: string; kelompok: RpkRingkas[] }) {
   const [bagian, setBagian] = useState<"kontrak" | "cabang">("kontrak");
+  const [rpk, setRpk] = useState("");
   const [status, setStatus] = useState<StatusNasional>("terisi");
   const [ketik, setKetik] = useState("");
   const [cari, setCari] = useState("");
@@ -48,10 +58,10 @@ export default function NasionalClient({ labelCabang }: { labelCabang: string })
   useEffect(() => { const t = setTimeout(() => { setCari(ketik); setHal(0); }, 400); return () => clearTimeout(t); }, [ketik]);
 
   const permintaan = useCallback(() => ({
-    status, cari, urut, hal,
+    kelompok: rpk, status, cari, urut, hal,
     saring: Object.fromEntries(Object.entries(saring).map(([k, s]): [string, SaringNasional] =>
       [k, { min: s.min, maks: s.maks, teks: s.teks, pilih: s.pilih && [...s.pilih].flatMap((t) => asli.current[k]?.get(t) ?? [t]) }])),
-  }), [status, cari, urut, hal, saring]);
+  }), [rpk, status, cari, urut, hal, saring]);
 
   useEffect(() => {
     const c = new AbortController();
@@ -60,7 +70,11 @@ export default function NasionalClient({ labelCabang }: { labelCabang: string })
       .catch((e) => { if (!c.signal.aborted) { setGalat(e.message); setMuat(false); } });
     return () => c.abort();
   }, [permintaan, ulang]);
-  useEffect(() => { minta({ ringkas: true }).then((j) => setCabang(j.cabang)).catch(() => {}); }, [ulang]);
+  useEffect(() => {
+    const c = new AbortController();
+    minta({ ringkas: true, kelompok: rpk }, c.signal).then((j) => setCabang(j.cabang)).catch(() => {});
+    return () => c.abort();
+  }, [ulang, rpk]);
 
   useLayoutEffect(() => {
     const ukur = () => {
@@ -95,6 +109,17 @@ export default function NasionalClient({ labelCabang }: { labelCabang: string })
     setSaring((s) => ({ ...s, n_cabang: { pilih: new Set([c]) } })); setStatus("terisi"); setBagian("kontrak");
   });
 
+  async function excelKontrak() {
+    const r = await fetch("/api/rpk/nasional/unduh", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(permintaan()) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "Gagal menyusun Excel. Coba lagi.");
+    return r.blob();
+  }
+  const excelProgres = () => new Response(alirkanExcel({ nama: "Progres Cabang", kolom: KOLOM_PROGRES, beku: 1,
+    isi: [(cabang ?? []).map((c) => [c.cabang, c.area, c.kontrak, c.terisi, c.lengkap, c.kontrak ? c.lengkap / c.kontrak : 0, c.terakhir])] }),
+    { headers: { "content-type": TIPE_XLSX } }).blob();
+  const namaRpk = kelompok.find((k) => k.id === rpk)?.nama;
+  const bulan = data?.periode.slice(0, 7);
+
   const kolom = data?.kolom ?? [];
   const beku = kolomBeku(kolom, data?.beku ?? 0, lebar);
   const kiri = kolom.map((_, c) => LEBAR_NO + kolom.slice(0, c).reduce((a, k) => a + k.lebar, 0));
@@ -115,6 +140,7 @@ export default function NasionalClient({ labelCabang }: { labelCabang: string })
             <p>{data ? namaPeriode(data.periode) : "…"} · Nasional{cabang && <> · {aktif} dari {cabang.length} cabang sudah mengisi</>}</p>
           </div>
           <AlihTampilan kini="nasional" labelCabang={labelCabang} />
+          <PilihRpk kelompok={kelompok} nilai={rpk} onPilih={(v) => ganti(() => setRpk(v))} />
           {cabang && (
             <div className="rpk-progres" role="img" aria-label={`${lengkap} dari ${total} kontrak lengkap`}>
               <span><b className="num">{nf(lengkap)}</b> dari <span className="num">{nf(total)}</span> lengkap</span>
@@ -145,6 +171,9 @@ export default function NasionalClient({ labelCabang }: { labelCabang: string })
             </>
           )}
           <button className="icobtn-t rpk-ulang" aria-label="Muat ulang data" title="Muat ulang data" onClick={() => setUlang((n) => n + 1)}><Ikon nama="refresh" ukuran={17} /></button>
+          {bagian === "kontrak"
+            ? <Unduh jumlah={muat ? 0 : data?.total ?? 0} nama={namaBerkas("RPK Nasional", namaRpk, bulan)} buat={excelKontrak} onGalat={setGalat} />
+            : <Unduh jumlah={cabang?.length ?? 0} satuan="cabang" nama={namaBerkas("Progres RPK", namaRpk, bulan)} buat={excelProgres} onGalat={setGalat} />}
         </div>
         {galat && <div className="alert-box bad" role="alert"><span className="alert-ikon">!</span><span>{galat}</span><button className="btn ghost sm" onClick={() => setUlang((n) => n + 1)}>Coba lagi</button></div>}
       </div>

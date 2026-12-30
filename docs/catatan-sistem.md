@@ -52,7 +52,11 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Urutan diubah dengan menyeret baris atau tombol panah. Agreement No selalu pertama dan tidak bisa dihapus.
 - **Bekukan kolom sampai:** kolom pertama sampai yang dipilih tetap diam saat lembar digeser ke samping (0–10 kolom, bawaan 1). Yang dihitung hanya kolom yang tampil. Kolom beku dibatasi 60% lebar layar, jadi di HP jumlahnya bisa lebih sedikit.
 - Menghapus kolom isian tidak menghapus isian yang tersimpan. Kolom yang dipakai rumus tidak bisa dihapus sebelum rumusnya diubah.
-- **Tab Kontrak yang muncul:** aturan dari kolom LOC, digabung dengan “dan” atau “atau”. Jumlah kontraknya langsung dihitung sebelum disimpan. Bawaan: Bucket Awal Bulan bukan Current, dan OD Movement bukan Lunas, Lunas Pokok, atau Tarik.
+- **Tab Kontrak yang muncul:** dibagi per RPK, mis. Front dan End. Tiap RPK punya nama, daftar jabatan BCH, dan aturan sendiri dari kolom LOC yang digabung dengan “dan” atau “atau”. Jumlah kontraknya langsung dihitung sebelum disimpan. RPK bisa ditambah dan dihapus, minimal tersisa satu.
+  - Satu jabatan boleh masuk beberapa RPK dan melihat gabungannya, mis. BCH FE di Front dan End. Jabatan BCH yang belum masuk RPK mana pun lembarnya kosong dan diperingatkan di tab ini.
+  - Bawaan migrasi v58: Front (BCH F, BCH FE) memakai aturan yang berlaku saat itu. End (BCH ME, BCH FE) memuat bucket selain Current, 1-30, dan 31-60, tanpa OD Movement Bukan SA. Jabatan MIX mengikuti pasangannya.
+  - Menghapus atau mengubah RPK tidak menghapus isian cabang.
+  - Tersimpan di `rpk_kelompok`. Sebelum migrasi v58 dijalankan, aturan lama di `rpk_setting` berlaku untuk semua BCH.
 - **Tab Akses nasional:** daftar NIK yang boleh melihat RPK semua cabang, apa pun peran dan jabatannya. Menunya muncul setelah NIK itu login ulang; pencabutan langsung berlaku.
 
 ## Create Indicator
@@ -319,10 +323,11 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - **Yang mengisi:** peran Atasan dengan jabatan BCH (BCH F, BCH FE, BCH ME, termasuk MIX), hanya untuk cabangnya di Pengguna & Akses. Selain itu, menu hanya muncul untuk admin dan NIK di Akses nasional (CRUD Kolom RPK), yang hanya bisa membaca. Centang RPK di Peran & Menu tidak menentukan hak ini.
 - Satu rencana per kontrak per bulan, dipakai bersama semua BCH di cabang itu. Arahkan kursor ke nomor baris untuk melihat pengubah terakhir. Isian BCH lain muncul paling lambat satu menit.
 - Bulan baru dimulai dengan lembar kosong; rencana bulan lama tetap tersimpan di `rpk_isian`.
-- Kontraknya mengikuti tarikan LOC terakhir dan aturan di CRUD Kolom RPK. Kontrak yang tidak lagi memenuhi aturan (mis. sudah Lunas) hilang dari lembar, tetapi rencananya tetap tersimpan.
+- Kontraknya mengikuti tarikan LOC terakhir dan aturan RPK untuk jabatan BCH itu di CRUD Kolom RPK. BCH dengan lebih dari satu RPK bisa memilih Front, End, atau semuanya; admin dan NIK nasional juga, baik di Nasional maupun Per cabang. Kontrak yang tidak lagi memenuhi aturan (mis. sudah Lunas) hilang dari lembar, tetapi rencananya tetap tersimpan.
 - Isian tersimpan otomatis per sel. Bila koneksi putus, isiannya ditahan di layar dan dikirim ulang.
 - **Pengisian bersamaan:** tiap kontrak punya baris sendiri, jadi antar cabang tidak bisa saling menimpa. Dua BCH di cabang yang sama boleh mengisi kontrak yang sama di kolom berbeda; bila selnya persis sama, yang terakhir disimpan yang berlaku. Selama tarikan LOC mengganti data, simpanan menunggu sebentar lalu tetap masuk.
 - **Nasional:** gabungan rencana semua cabang untuk admin dan NIK di Akses nasional. Bagian Kontrak memuat isian per kontrak, 100 baris per halaman, dengan filter dan urutan per kolom dari database. Bagian Progres cabang memuat jumlah kontrak, yang sudah diisi, dan yang lengkap; klik nama cabang untuk melihat isinya. Kolom rumus tampil tetapi tidak bisa difilter di sini. Data dimuat ulang lewat tombol panah melingkar.
+- **Unduh Excel:** berisi baris yang sedang tampil sesuai filter, pencarian, urutan, dan RPK yang dipilih, ditambah status pengisian, pengubah terakhir, dan waktunya (jam Jakarta). Di Nasional, semua halaman ikut terunduh, bukan hanya halaman yang terlihat, dan unduhannya tercatat di audit log (`rpk_nasional.unduh`). Di Progres cabang, yang diunduh tabel progresnya. Bila tarikan LOC mengganti data saat berkas nasional disusun, unduhan dihentikan dan perlu diulang.
 - Nomor baris hijau = semua kolom wajib terisi; kuning = baru sebagian, dan sel yang kurang ikut kuning.
 - **Filter:** tombol di kepala kolom untuk mengurutkan, memilih nilai, dan rentang angka/tanggal. Filter beberapa kolom digabung. Baris yang sedang diisi tidak ikut tersaring sampai filternya diubah.
 - **Papan ketik:** panah, Tab, Enter/F2 mengubah, Esc batal, Delete mengosongkan, Shift+panah memilih banyak sel, Ctrl+C/Ctrl+V (juga dari Excel dan Google Sheets), Ctrl+D isi ke bawah, Ctrl+Z/Ctrl+Y. Titik di sudut sel bisa ditarik untuk mengisi ke bawah. Shift+Enter membuat baris baru di Kronologis.

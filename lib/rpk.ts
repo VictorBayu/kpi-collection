@@ -13,6 +13,11 @@ export type KolomRpk = {
 };
 export type SyaratRpk = { kolom: string; operator: string; nilai: string[] };
 export type AturanRpk = { gabung: "dan" | "atau"; syarat: SyaratRpk[] };
+/**
+ * Satu RPK (mis. Front atau End): siapa yang mengerjakannya dan kontrak mana
+ * yang masuk. Satu jabatan boleh ada di beberapa RPK dan melihat gabungannya.
+ */
+export type KelompokRpk = { id: number; nama: string; jabatan: string[]; aturan: AturanRpk };
 /** Satu kolom yang tersedia di data LOC hasil tarikan. */
 export type KolomLoc = { kolom: string; label: string; jenis: "teks" | "angka" | "tanggal" };
 

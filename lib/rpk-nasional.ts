@@ -1,7 +1,8 @@
 import { q } from "./db";
 import { HttpError } from "./auth";
 import { berangka, bertanggal, hariIniJakarta, kebutuhan, KUNCI_RPK, penghitung, type KolomLoc, type KolomRpk, type Sel } from "./rpk";
-import { daftarKolomRpk, katalogLoc, periodeRpk, settingRpk, sqlAturan } from "./rpk-db";
+import { daftarKelompok, daftarKolomRpk, katalogLoc, periodeRpk, pilihKelompok, settingRpk, sqlKelompok } from "./rpk-db";
+import { KOLOM_JEJAK, NAMA_STATUS, type KolomExcel } from "./excel-rpk";
 
 /**
  * RPK Nasional: isian semua cabang digabung dalam satu tabel.
@@ -15,7 +16,7 @@ export const PER_HAL = 100;
 const MAKS_NILAI = 300;
 export type StatusNasional = "terisi" | "lengkap" | "belum" | "semua";
 export type SaringNasional = { pilih?: Sel[]; min?: string; maks?: string; teks?: string };
-export type MintaNasional = { hal?: number; cari?: string; status?: StatusNasional; saring?: Record<string, SaringNasional>; urut?: { kode: string; turun: boolean } | null };
+export type MintaNasional = { kelompok?: string; hal?: number; cari?: string; status?: StatusNasional; saring?: Record<string, SaringNasional>; urut?: { kode: string; turun: boolean } | null };
 export type BarisNasional = { sel: Sel[]; oleh: string | null; pada: string | null; status: "kosong" | "sebagian" | "lengkap" };
 
 /** Dua kolom tambahan khusus nasional. */
@@ -26,14 +27,14 @@ const TAMBAHAN: KolomRpk[] = [
 
 type Bahan = { semua: KolomRpk[]; kolom: KolomRpk[]; loc: Map<string, KolomLoc>; beku: number; dari: string; params: any[]; wajib: KolomRpk[]; isian: KolomRpk[] };
 
-async function siapkan(): Promise<Bahan> {
-  const [semua, loc, { aturan, beku }] = await Promise.all([daftarKolomRpk(), katalogLoc(), settingRpk()]);
+async function siapkan(kelompok?: string): Promise<Bahan> {
+  const [semua, loc, { beku }, rpk] = await Promise.all([daftarKolomRpk(), katalogLoc(), settingRpk(), daftarKelompok()]);
   const tampil = semua.filter((k) => k.tampil);
   const params: any[] = [periodeRpk()];
   const dari = `FROM data_mentah d
     JOIN cabang_api c ON c.branch_id = d.branch_id
     LEFT JOIN rpk_isian i ON i.periode = $1::date AND i.agreement_no = d.agreement_no
-   WHERE d.agreement_no IS NOT NULL AND ${sqlAturan(aturan, loc, params)}`;
+   WHERE d.agreement_no IS NOT NULL AND ${sqlKelompok(pilihKelompok(rpk, kelompok), loc, params)}`;
   const isian = tampil.filter((k) => k.asal === "isian");
   return {
     // Area disisipkan sesudah kolom beku supaya tidak memakan tempat yang diam.
@@ -93,9 +94,15 @@ function syarat(b: Bahan, m: MintaNasional, kecuali?: string): string {
   return w.map((x) => ` AND ${x}`).join("");
 }
 
-export async function halamanNasional(m: MintaNasional) {
-  const b = await siapkan();
-  const w = syarat(b, m);
+function urutan(b: Bahan, m: MintaNasional): string {
+  const uk = m.urut && b.kolom.find((k) => k.kode === m.urut!.kode);
+  const ue = uk ? ekspresi(b, uk) : null;
+  return (ue ? `NULLIF(${ue.nilai}${ue.jenis === "angka" ? "::text" : ""}, '')${ue.jenis === "angka" ? "::float8" : ""} ${m.urut!.turun ? "DESC" : "ASC"} NULLS LAST, ` : "")
+    + "norm_wilayah(c.cabang), d.agreement_no";
+}
+
+/** Mengambil baris menurut id, sesuai urutan id-nya, lalu menghitung kolom rumusnya. */
+function pengambil(b: Bahan) {
   const perlu = kebutuhan(b.semua);
   // Kolom LOC yang tampil atau disebut rumus, ditambah cabang dan area.
   const medan = [...TAMBAHAN, ...[...b.loc.values()].filter((k) => perlu.has(k.kolom)).map((k) => ({ ...TAMBAHAN[0], kode: k.kolom }))];
@@ -104,39 +111,70 @@ export async function halamanNasional(m: MintaNasional) {
     const e = l ? `d."${k.kode}"${l.jenis === "tanggal" ? "::text" : l.jenis === "angka" ? "::float8" : ""}` : ekspresi(b, k)!.nilai;
     return `${e} AS m${n}`;
   });
-  const uk = m.urut && b.kolom.find((k) => k.kode === m.urut!.kode);
-  const ue = uk ? ekspresi(b, uk) : null;
-  const urut = ue ? `NULLIF(${ue.nilai}${ue.jenis === "angka" ? "::text" : ""}, '')${ue.jenis === "angka" ? "::float8" : ""} ${m.urut!.turun ? "DESC" : "ASC"} NULLS LAST, ` : "";
-  const hal = Math.max(0, Math.min(1e5, Math.trunc(Number(m.hal) || 0)));
-
-  const [[{ n }], rows] = await Promise.all([
-    q<any>(`SELECT count(*)::int AS n ${b.dari}${w}`, b.params),
-    q<any>(`SELECT ${pilih.join(", ")}, i.nilai AS isian, i.diubah_pada, COALESCE(u.nama, i.diubah_oleh) AS oleh
-              FROM (SELECT d.id ${b.dari}${w} ORDER BY ${urut}norm_wilayah(c.cabang), d.agreement_no LIMIT ${PER_HAL} OFFSET ${hal * PER_HAL}) h
-              JOIN data_mentah d ON d.id = h.id JOIN cabang_api c ON c.branch_id = d.branch_id
-              LEFT JOIN rpk_isian i ON i.periode = $1::date AND i.agreement_no = d.agreement_no
-              LEFT JOIN app_user u ON u.nik = i.diubah_oleh
-             ORDER BY ${urut}norm_wilayah(c.cabang), d.agreement_no`, b.params),
-  ]);
-
   const hitung = penghitung(b.semua, Object.fromEntries([...b.loc.values()].map((k) => [k.kolom, k.jenis])), hariIniJakarta());
   const letak = new Map(medan.map((k, i) => [k.kode, "m" + i]));
-  const baris: BarisNasional[] = rows.map((r) => {
-    const isi = r.isian ?? {};
-    const dasar = (kode: string): Sel => letak.has(kode) ? r[letak.get(kode)!] ?? null : isi[kode] ?? null;
-    const ada = b.wajib.filter((k) => (isi[k.kode] ?? "") !== "").length;
-    return {
-      sel: b.kolom.map((k) => k.asal === "rumus" ? hitung(k.kode, dasar) : dasar(k.kode)),
-      oleh: r.oleh, pada: r.diubah_pada ? new Date(r.diubah_pada).toISOString() : null,
-      status: ada && ada === b.wajib.length ? "lengkap" : ada ? "sebagian" : "kosong",
-    };
-  });
+  return async (id: string[]): Promise<(BarisNasional & { no: string })[]> => {
+    if (!id.length) return [];
+    const rows = await q<any>(
+      `SELECT ${pilih.join(", ")}, d.agreement_no AS no, i.nilai AS isian, i.diubah_pada, COALESCE(u.nama, i.diubah_oleh) AS oleh
+         FROM unnest($2::bigint[]) WITH ORDINALITY h(id, n)
+         JOIN data_mentah d ON d.id = h.id JOIN cabang_api c ON c.branch_id = d.branch_id
+         LEFT JOIN rpk_isian i ON i.periode = $1::date AND i.agreement_no = d.agreement_no
+         LEFT JOIN app_user u ON u.nik = i.diubah_oleh ORDER BY h.n`, [b.params[0], id]);
+    return rows.map((r) => {
+      const isi = r.isian ?? {};
+      const dasar = (kode: string): Sel => letak.has(kode) ? r[letak.get(kode)!] ?? null : isi[kode] ?? null;
+      const ada = b.wajib.filter((k) => (isi[k.kode] ?? "") !== "").length;
+      return {
+        no: r.no, sel: b.kolom.map((k) => k.asal === "rumus" ? hitung(k.kode, dasar) : dasar(k.kode)),
+        oleh: r.oleh, pada: r.diubah_pada ? new Date(r.diubah_pada).toISOString() : null,
+        status: ada && ada === b.wajib.length ? "lengkap" : ada ? "sebagian" : "kosong",
+      };
+    });
+  };
+}
+
+export async function halamanNasional(m: MintaNasional) {
+  const b = await siapkan(m.kelompok);
+  const w = syarat(b, m);
+  const hal = Math.max(0, Math.min(1e5, Math.trunc(Number(m.hal) || 0)));
+  const [[{ n }], id] = await Promise.all([
+    q<any>(`SELECT count(*)::int AS n ${b.dari}${w}`, b.params),
+    q<any>(`SELECT d.id ${b.dari}${w} ORDER BY ${urutan(b, m)} LIMIT ${PER_HAL} OFFSET ${hal * PER_HAL}`, b.params),
+  ]);
+  const baris: BarisNasional[] = (await pengambil(b)(id.map((x) => String(x.id)))).map(({ no: _, ...x }) => x);
   return { kolom: b.kolom, beku: b.beku, periode: periodeRpk(), hal, total: n as number, baris };
+}
+
+const PER_AMBIL = 4000;
+
+/**
+ * Semua baris yang lolos filter, untuk Excel. Daftar kontraknya dikunci di
+ * depan lalu diambil sepotong-sepotong, supaya urutannya tetap walau ada
+ * cabang yang mengisi selama berkas disusun.
+ */
+export async function unduhanNasional(m: MintaNasional) {
+  const b = await siapkan(m.kelompok);
+  const w = syarat(b, m);
+  const daftar = await q<{ id: string; no: string }>(`SELECT d.id::text AS id, d.agreement_no AS no ${b.dari}${w} ORDER BY ${urutan(b, m)}`, b.params);
+  const ambil = pengambil(b);
+  async function* isi() {
+    for (let i = 0; i < daftar.length; i += PER_AMBIL) {
+      const minta = daftar.slice(i, i + PER_AMBIL);
+      const baris = await ambil(minta.map((x) => x.id));
+      // Tarikan LOC mengganti seluruh isi tabel. Lebih baik unduhan gagal
+      // daripada selesai dengan kontrak yang hilang atau tertukar.
+      if (baris.length !== minta.length || baris.some((x, n) => x.no !== minta[n].no)) throw new Error("Data LOC berganti saat berkas disusun.");
+      yield baris.map((x) => [...x.sel, NAMA_STATUS[x.status], x.oleh, x.pada] as Sel[]);
+    }
+  }
+  const kolom: KolomExcel[] = [...b.kolom.map((k) => ({ label: k.label, lebar: k.lebar, tipe: k.tipe, isian: k.asal === "isian" })), ...KOLOM_JEJAK];
+  return { kolom, beku: b.beku, jumlah: daftar.length, isi: isi() };
 }
 
 /** Nilai yang ada di satu kolom, sesudah filter kolom lain diterapkan. */
 export async function nilaiNasional(m: MintaNasional, kode: string) {
-  const b = await siapkan();
+  const b = await siapkan(m.kelompok);
   const k = b.kolom.find((x) => x.kode === kode);
   const e = k && ekspresi(b, k);
   if (!e) throw new HttpError(400, "Kolom ini tidak bisa difilter.");
@@ -147,8 +185,8 @@ export async function nilaiNasional(m: MintaNasional, kode: string) {
 }
 
 /** Progres pengisian tiap cabang. */
-export async function ringkasNasional() {
-  const b = await siapkan();
+export async function ringkasNasional(kelompok?: string) {
+  const b = await siapkan(kelompok);
   return q<{ cabang: string; area: string; kontrak: number; terisi: number; lengkap: number; terakhir: string | null }>(
     `SELECT norm_wilayah(c.cabang) AS cabang, min(c.area) AS area, count(*)::int AS kontrak,
             count(*) FILTER (WHERE ${sqlTerisi(b)})::int AS terisi, count(*) FILTER (WHERE ${sqlLengkap(b)})::int AS lengkap,

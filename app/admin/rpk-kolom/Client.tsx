@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import Ikon from "@/components/Ikon";
 import JudulHalaman from "@/components/JudulHalaman";
-import { KUNCI_RPK, NAMA_ASAL, NAMA_TIPE, type AturanRpk, type KolomLoc, type KolomRpk } from "@/lib/rpk";
+import { KUNCI_RPK, NAMA_ASAL, NAMA_TIPE, type KolomLoc, type KolomRpk } from "@/lib/rpk";
 import FormKolom, { type Contoh, type Draf } from "./FormKolom";
 import AksesNasional, { type PenggunaNasional } from "./AksesNasional";
 import Pilih from "@/components/Pilih";
-import AturanKontrak, { type Hitung } from "./AturanKontrak";
+import type { Hitung } from "./AturanKontrak";
+import DaftarRpk, { type KelompokHitung } from "./DaftarRpk";
 
-type Data = { kolom: KolomRpk[]; aturan: AturanRpk; beku: number; nasional: PenggunaNasional[]; loc: KolomLoc[]; contoh: Contoh[]; terisi: Record<string, number>; hitung: Hitung };
+type Data = { kolom: KolomRpk[]; kelompok: KelompokHitung[]; jabatan: string[]; beku: number; nasional: PenggunaNasional[]; loc: KolomLoc[]; contoh: Contoh[]; terisi: Record<string, number>; hitung: Hitung };
 
 /** Ringkasan isi kolom untuk tabel. */
 function ringkas(k: KolomRpk) {
@@ -108,7 +109,8 @@ export default function Client() {
       </div>
 
       {!data ? (!pesan && <div className="card empty">Memuat…</div>) : tab === "kontrak" ? (
-        <AturanKontrak awal={data.aturan} hitungAwal={data.hitung} loc={data.loc} onTersimpan={(aturan, hitung) => setData({ ...data, aturan, hitung })} />
+        <DaftarRpk kelompok={data.kelompok} jabatan={data.jabatan} loc={data.loc} onUbah={muat}
+          onHapus={async (id) => { const g = await kirim("DELETE", undefined, `?kelompok=${id}`); if (!g) await muat(); return g; }} />
       ) : tab === "nasional" ? (
         <AksesNasional daftar={data.nasional} onUbah={async (nik, hapus) => { const g = await kirim("PUT", { nasional: { nik, hapus } }); if (!g) await muat(); return g; }} />
       ) : (

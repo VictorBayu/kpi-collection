@@ -1,21 +1,21 @@
 import { requireMenu, handler, HttpError } from "@/lib/auth";
 import { q, auditLog } from "@/lib/db";
-import { daftarKolomRpk, katalogLoc, periksaAturan, periodeRpk, settingRpk, sqlAturan } from "@/lib/rpk-db";
-import { KUNCI_RPK, periksaRumus, TIPE_UNTUK, type KolomRpk } from "@/lib/rpk";
+import { daftarKelompok, daftarKolomRpk, jabatanRpk, katalogLoc, periksaAturan, periodeRpk, rapiJabatan, settingRpk, sqlKelompok } from "@/lib/rpk-db";
+import { KUNCI_RPK, periksaRumus, TIPE_UNTUK, type KelompokRpk, type KolomRpk } from "@/lib/rpk";
 import { kolomDipakai, urai } from "@/lib/rpk-rumus";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const MENU = "admin_rpk_kolom";
 
-/** Jumlah kontrak yang lolos aturan, per cabang. */
-async function hitungKontrak(aturan: any, loc: Awaited<ReturnType<typeof katalogLoc>>) {
+/** Jumlah kontrak yang masuk salah satu RPK ini, per cabang. */
+async function hitungKontrak(kelompok: KelompokRpk[], loc: Awaited<ReturnType<typeof katalogLoc>>) {
   const params: any[] = [];
   const [r] = await q<any>(
     `SELECT COALESCE(sum(n), 0)::int AS kontrak, count(*)::int AS cabang, COALESCE(max(n), 0)::int AS terbanyak,
             (SELECT count(*) FROM data_mentah)::int AS semua
        FROM (SELECT norm_wilayah(c.cabang) AS cabang, count(*) AS n FROM data_mentah d JOIN cabang_api c ON c.branch_id = d.branch_id
-              WHERE ${sqlAturan(aturan, loc, params)} GROUP BY 1) x`, params);
+              WHERE ${sqlKelompok(kelompok, loc, params)} GROUP BY 1) x`, params);
   return r;
 }
 
@@ -41,7 +41,7 @@ export const GET = handler(async (req) => {
         WHERE aktif AND bisa_login AND (nik ILIKE $1 OR nama ILIKE $1) ORDER BY nama LIMIT 20`, [`%${cari.replace(/[\\%_]/g, "\\$&")}%`]) });
   }
 
-  const [kolom, { aturan, beku }, terisi, contoh, nasional] = await Promise.all([
+  const [kolom, { beku }, terisi, contoh, nasional, kelompok, jabatan] = await Promise.all([
     daftarKolomRpk(), settingRpk(),
     q<any>(`SELECT e.key AS kode, count(*)::int AS n FROM rpk_isian i, jsonb_each_text(i.nilai) e
              WHERE i.periode = $1::date AND e.value IS NOT NULL GROUP BY 1`, [periodeRpk()]),
@@ -50,9 +50,13 @@ export const GET = handler(async (req) => {
               FROM data_mentah WHERE ovd_days > 0 ORDER BY id LIMIT 5`),
     q<any>(`SELECT n.nik, COALESCE(u.nama, '(tidak terdaftar)') AS nama, u.jabatan, u.cabang, COALESCE(u.aktif AND u.bisa_login AND u.suspended_at IS NULL, false) AS login
               FROM rpk_nasional n LEFT JOIN app_user u ON u.nik = n.nik ORDER BY u.nama`).catch((e) => { if (e?.code === "42P01") return []; throw e; }),
+    daftarKelompok(),
+    q<{ jabatan: string }>(`SELECT DISTINCT jabatan FROM app_user WHERE peran = 'atasan' AND aktif AND jabatan IS NOT NULL ORDER BY 1`),
   ]);
+  const [hitung, ...perKelompok] = await Promise.all([hitungKontrak(kelompok, loc), ...kelompok.map((k) => hitungKontrak([k], loc))]);
   return Response.json({
-    kolom, aturan, beku, nasional, loc, contoh, hitung: await hitungKontrak(aturan, loc),
+    kolom, beku, nasional, loc, contoh, hitung, kelompok: kelompok.map((k, i) => ({ ...k, hitung: perKelompok[i] })),
+    jabatan: [...new Set(jabatan.filter((j) => jabatanRpk(j.jabatan)).map((j) => rapiJabatan(j.jabatan)))],
     terisi: Object.fromEntries(terisi.map((r) => [r.kode, r.n])),
   });
 });
@@ -116,7 +120,7 @@ export const POST = handler(async (req) => {
   return Response.json({ ok: true, kode });
 });
 
-/** Urutan kolom, kolom beku, akses nasional, atau aturan kontrak (dengan `uji` hanya menghitung). */
+/** Urutan kolom, kolom beku, akses nasional, atau satu RPK (dengan `uji` hanya menghitung). */
 export const PUT = handler(async (req) => {
   const admin = await requireMenu(MENU);
   const b = await req.json();
@@ -143,20 +147,46 @@ export const PUT = handler(async (req) => {
     await auditLog(admin.sub, b.nasional.hapus ? "rpk_nasional.hapus" : "rpk_nasional.tambah", nik);
     return Response.json({ ok: true });
   }
+  if (!b.kelompok) throw new HttpError(400, "Permintaan tidak dikenal. Muat ulang halaman.");
   const loc = await katalogLoc();
-  const aturan = periksaAturan(b.aturan, loc);
+  const aturan = periksaAturan(b.kelompok.aturan, loc);
+  let id = Number(b.kelompok.id) || 0;
+  const nama = String(b.kelompok.nama ?? "").trim().replace(/\s+/g, " ");
+  const jabatan = [...new Set((Array.isArray(b.kelompok.jabatan) ? b.kelompok.jabatan : []).map((j: any) => rapiJabatan(String(j))))] as string[];
   if (!b.uji) {
-    await q(`INSERT INTO rpk_setting (id, aturan, diubah_oleh) VALUES (1, $1::jsonb, $2)
-             ON CONFLICT (id) DO UPDATE SET aturan = EXCLUDED.aturan, diubah_oleh = EXCLUDED.diubah_oleh, diubah_pada = now()`, [JSON.stringify(aturan), admin.nik]);
-    await auditLog(admin.sub, "rpk_aturan.ubah", undefined, aturan);
+    if (!nama || nama.length > 30) throw new HttpError(400, "Nama RPK wajib diisi, maksimal 30 huruf.");
+    if (!jabatan.length) throw new HttpError(400, "Pilih minimal satu jabatan.");
+    if (jabatan.length > 50 || jabatan.some((j) => !jabatanRpk(j) || j.length > 60)) throw new HttpError(400, "RPK hanya untuk jabatan BCH.");
+    try {
+      const r = id
+        ? await q<any>(`UPDATE rpk_kelompok SET nama = $2, jabatan = $3::text[], aturan = $4::jsonb, diubah_oleh = $5, diubah_pada = now() WHERE id = $1 RETURNING id`,
+            [id, nama, jabatan, JSON.stringify(aturan), admin.nik])
+        : await q<any>(`INSERT INTO rpk_kelompok (nama, jabatan, aturan, diubah_oleh) VALUES ($1, $2::text[], $3::jsonb, $4) RETURNING id`,
+            [nama, jabatan, JSON.stringify(aturan), admin.nik]);
+      if (!r.length) throw new HttpError(404, "RPK ini sudah dihapus. Muat ulang halaman.");
+      id = r[0].id;
+    } catch (e: any) {
+      if (e?.code === "42P01") throw new HttpError(409, "Jalankan dulu db/schema-rpk-kelompok-v58.sql di Neon.");
+      if (e?.code === "23505") throw new HttpError(400, `Nama "${nama}" sudah dipakai RPK lain.`);
+      throw e;
+    }
+    await auditLog(admin.sub, "rpk_kelompok.simpan", String(id), { nama, jabatan, aturan });
   }
-  return Response.json({ ok: true, aturan, hitung: await hitungKontrak(aturan, loc) });
+  const k = { id, nama, jabatan, aturan };
+  return Response.json({ ok: true, kelompok: k, hitung: await hitungKontrak([k], loc) });
 });
 
 /** Isian cabang yang sudah tersimpan tidak ikut terhapus. */
 export const DELETE = handler(async (req) => {
   const admin = await requireMenu(MENU);
-  const kode = new URL(req.url).searchParams.get("kode") ?? "";
+  const p = new URL(req.url).searchParams;
+  if (p.has("kelompok")) {
+    const r = await q<any>(`DELETE FROM rpk_kelompok WHERE id = $1 AND (SELECT count(*) FROM rpk_kelompok) > 1 RETURNING nama, jabatan, aturan`, [Number(p.get("kelompok")) || 0]);
+    if (!r.length) throw new HttpError(400, "RPK terakhir tidak bisa dihapus.");
+    await auditLog(admin.sub, "rpk_kelompok.hapus", p.get("kelompok")!, r[0]);
+    return Response.json({ ok: true });
+  }
+  const kode = p.get("kode") ?? "";
   if (kode === KUNCI_RPK) throw new HttpError(400, "Agreement No adalah kunci kontrak dan tidak bisa dihapus.");
   const kolom = await daftarKolomRpk();
   const k = kolom.find((x) => x.kode === kode);

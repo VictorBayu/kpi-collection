@@ -3,12 +3,12 @@ import { HttpError, readSession } from "./auth";
 import { petaSusunan } from "./menu-susunan";
 import { muatSusunan } from "./menu-db";
 import { potonganSyarat } from "./rumus";
-import { hariIniJakarta, kebutuhan, KUNCI_RPK, OPERATOR_RPK, type AturanRpk, type KolomLoc, type KolomRpk, type Sel, type TipeRpk } from "./rpk";
+import { hariIniJakarta, kebutuhan, KUNCI_RPK, OPERATOR_RPK, type AturanRpk, type KelompokRpk, type KolomLoc, type KolomRpk, type Sel, type TipeRpk } from "./rpk";
 
 /** RPK diisi Atasan berjabatan BCH (BCH F, BCH FE, BCH ME, termasuk MIX). */
 export const jabatanRpk = (jabatan: string | null | undefined) => /^BCH\b/i.test((jabatan ?? "").trim());
 
-export type AksesRpk = { nik: string; bolehIsi: boolean; nasional: boolean; cabang: string | null; pilihan: string[] };
+export type AksesRpk = { id: string; nik: string; nama: string; jabatan: string | null; bolehIsi: boolean; nasional: boolean; cabang: string | null; pilihan: string[] };
 
 /** NIK yang didaftarkan admin untuk melihat RPK semua cabang. */
 export async function nikNasional(nik: string): Promise<boolean> {
@@ -35,15 +35,15 @@ export async function aksesRpk(): Promise<AksesRpk> {
   const s = await readSession();
   if (!s) throw new HttpError(401, "Sesi berakhir. Masuk kembali untuk melanjutkan.");
   const [u] = await q<any>(
-    `SELECT nik, peran, jabatan, norm_wilayah(cabang) AS cabang FROM app_user WHERE id = $1 AND aktif AND suspended_at IS NULL`, [s.sub]);
+    `SELECT nik, nama, peran, jabatan, norm_wilayah(cabang) AS cabang FROM app_user WHERE id = $1 AND aktif AND suspended_at IS NULL`, [s.sub]);
   const bolehIsi = u?.peran === "atasan" && jabatanRpk(u.jabatan);
   const nasional = !!u && (u.peran === "admin" || await nikNasional(u.nik));
   if (!bolehIsi && !nasional) throw new HttpError(403, "Menu ini hanya untuk BCH cabang dan NIK yang diberi akses nasional.");
   if (petaSusunan(await muatSusunan()).get("rpk")?.aktif === false) throw new HttpError(403, "Menu ini sedang dinonaktifkan.");
-  if (bolehIsi) return { nik: u.nik, bolehIsi, nasional, cabang: u.cabang, pilihan: [] };
+  if (bolehIsi) return { id: s.sub, nik: u.nik, nama: u.nama, jabatan: u.jabatan, bolehIsi, nasional, cabang: u.cabang, pilihan: [] };
   const c = await q<{ cabang: string }>(
     `SELECT DISTINCT norm_wilayah(cabang) AS cabang FROM cabang_api WHERE aktif AND norm_wilayah(cabang) IS NOT NULL ORDER BY 1`);
-  return { nik: u.nik, bolehIsi, nasional, cabang: null, pilihan: c.map((x) => x.cabang) };
+  return { id: s.sub, nik: u.nik, nama: u.nama, jabatan: u.jabatan, bolehIsi, nasional, cabang: null, pilihan: c.map((x) => x.cabang) };
 }
 
 export async function daftarKolomRpk(): Promise<KolomRpk[]> {
@@ -73,11 +73,32 @@ export async function katalogLoc(): Promise<KolomLoc[]> {
   }));
 }
 
-/** Aturan kontrak dan jumlah kolom yang dibekukan (bawaan 1, juga sebelum migrasi v57). */
+/** Aturan lama (sebelum v58) dan jumlah kolom yang dibekukan (bawaan 1, juga sebelum migrasi v57). */
 export async function settingRpk(): Promise<{ aturan: AturanRpk; beku: number }> {
   const [r] = await q<any>(`SELECT to_jsonb(s) AS s FROM rpk_setting s WHERE id = 1`);
   return { aturan: r?.s?.aturan ?? { gabung: "dan", syarat: [] }, beku: r?.s?.beku ?? 1 };
 }
+
+/** Semua RPK. Sebelum migrasi v58, satu aturan lama berlaku untuk semua BCH. */
+export async function daftarKelompok(): Promise<KelompokRpk[]> {
+  try {
+    return await q<KelompokRpk>(`SELECT id, nama, jabatan, aturan FROM rpk_kelompok ORDER BY id`);
+  } catch (e: any) {
+    if (e?.code !== "42P01") throw e;
+    return [{ id: 0, nama: "Semua", jabatan: [], aturan: (await settingRpk()).aturan }];
+  }
+}
+export const rapiJabatan = (j: string | null | undefined) => (j ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+
+/** RPK yang boleh dibuka di lembar cabang: BCH menurut jabatannya, pemantau semuanya. */
+export function kelompokAkses(a: AksesRpk, semua: KelompokRpk[]): KelompokRpk[] {
+  return a.bolehIsi ? semua.filter((k) => k.id === 0 || k.jabatan.some((j) => rapiJabatan(j) === rapiJabatan(a.jabatan))) : semua;
+}
+/** Menyempitkan ke satu RPK bila diminta; permintaan yang tidak dikenal diabaikan. */
+export const pilihKelompok = (boleh: KelompokRpk[], minta: unknown) => {
+  const satu = boleh.filter((k) => String(k.id) === String(minta ?? ""));
+  return satu.length ? satu : boleh;
+};
 
 /** Memeriksa aturan dari layar; nama kolom wajib ada di katalog LOC. */
 export function periksaAturan(a: any, loc: KolomLoc[]): AturanRpk {
@@ -113,6 +134,10 @@ export function sqlAturan(a: AturanRpk, loc: KolomLoc[], params: any[]): string 
   return bagian.length ? `(${bagian.join(a.gabung === "atau" ? " OR " : " AND ")})` : "TRUE";
 }
 
+/** Kontrak yang masuk salah satu RPK. */
+export const sqlKelompok = (k: KelompokRpk[], loc: KolomLoc[], params: any[]) =>
+  k.length ? `(${k.map((x) => sqlAturan(x.aturan, loc, params)).join(" OR ")})` : "FALSE";
+
 export const SQL_CABANG = (n: number) => `d.branch_id IN (SELECT branch_id FROM cabang_api WHERE norm_wilayah(cabang) = $${n})`;
 export const periodeRpk = () => hariIniJakarta().slice(0, 8) + "01";
 
@@ -123,12 +148,12 @@ export type LembarRpk = {
 export type IsianRpk = { nilai: Record<string, Sel>; oleh: string; pada: string };
 
 /** Kontrak satu cabang beserta rencananya bulan ini. */
-export async function muatLembar(cabang: string): Promise<LembarRpk> {
-  const [kolom, loc, { aturan, beku }] = await Promise.all([daftarKolomRpk(), katalogLoc(), settingRpk()]);
+export async function muatLembar(cabang: string, kelompok: KelompokRpk[]): Promise<LembarRpk> {
+  const [kolom, loc, { beku }] = await Promise.all([daftarKolomRpk(), katalogLoc(), settingRpk()]);
   const perlu = kebutuhan(kolom);
   const ambil = loc.filter((k) => k.kolom !== KUNCI_RPK && perlu.has(k.kolom));
   const params: any[] = [cabang];
-  const syarat = sqlAturan(aturan, loc, params);
+  const syarat = sqlKelompok(kelompok, loc, params);
   const pilih = ambil.map((k) => `d."${k.kolom}"${k.jenis === "tanggal" ? "::text" : k.jenis === "angka" ? "::float8" : ""} AS "${k.kolom}"`);
   const periode = periodeRpk();
   const [rows, isian, [t]] = await Promise.all([
