@@ -7,7 +7,7 @@ import KotakCari from "@/components/KotakCari";
 import Pilih from "@/components/Pilih";
 import { namaPeriode, waktu } from "@/lib/format";
 import {
-  bacaIsian, berangka, kolomBeku, opsiIsian, penghitung, statusIsian, susunSalin, tampilSel, uraiTempel,
+  bacaIsian, berangka, berlaku, kolomBeku, opsiIsian, penghitung, statusIsian, susunSalin, tampilSel, uraiTempel, wajibUntuk,
   type KolomRpk, type Sel,
 } from "@/lib/rpk";
 import type { IsianRpk, LembarRpk } from "@/lib/rpk-db";
@@ -34,6 +34,14 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
   const { baris, medan, hariIni } = awal;
   const kolom = useMemo(() => awal.kolom.filter((k) => k.tampil), [awal.kolom]);
   const wajib = useMemo(() => kolom.filter((k) => k.asal === "isian" && k.wajib), [kolom]);
+
+  // Kolom wajib tiap kontrak mengikuti RPK-nya; kombinasinya sedikit, jadi disusun sekali.
+  const rpkDari = useMemo(() => {
+    const m = new Map<number, { id: number[]; wajib: KolomRpk[] }>();
+    for (const b of new Set(awal.rpkBaris)) { const id = awal.rpk.filter((_, n) => b & (1 << n)).map((g) => g.id); m.set(b, { id, wajib: wajibUntuk(wajib, id) }); }
+    return (r: number) => m.get(awal.rpkBaris[r])!;
+  }, [awal, wajib]);
+  const luar = (r: number, k: KolomRpk) => k.asal === "isian" && !berlaku(k, rpkDari(r).id);
 
   const [isian, setIsian] = useState<Record<string, IsianRpk>>(awal.isian);
   const kini = useRef(isian); kini.current = isian;
@@ -74,13 +82,13 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
     const aktifSaring = kolom.filter((k) => saring[k.kode] && k.kode !== kecuali);
     const hasil: number[] = [];
     for (let r = 0; r < baris.length; r++) {
-      if (status !== "semua" && (statusIsian(wajib, kini.current[baris[r][0] as string]?.nilai) === "lengkap") !== (status === "lengkap")) continue;
+      if (status !== "semua" && (statusIsian(rpkDari(r).wajib, kini.current[baris[r][0] as string]?.nilai) === "lengkap") !== (status === "lengkap")) continue;
       if (!aktifSaring.every((k) => lolosSaring(saring[k.kode], nilai(r, k.kode), tampil(r, k)))) continue;
       if (kata && !kolom.some((k) => tampil(r, k).toLowerCase().includes(kata))) continue;
       hasil.push(r);
     }
     return hasil;
-  }, [baris, cari, kolom, nilai, saring, status, tampil, wajib]);
+  }, [baris, cari, kolom, nilai, saring, status, tampil, rpkDari]);
 
   const daftar = useMemo(() => {
     const hasil = lolos();
@@ -100,14 +108,14 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
 
   useEffect(() => { setAktif((a) => ({ r: 0, c: a.c })); setUjung((a) => ({ r: 0, c: a.c })); wadah.current?.scrollTo({ top: 0 }); }, [saring, urut, cari, status]);
 
-  const lengkap = useMemo(() => baris.filter((b) => statusIsian(wajib, isian[b[0] as string]?.nilai) === "lengkap").length, [baris, isian, wajib]);
+  const lengkap = useMemo(() => baris.filter((b, r) => statusIsian(rpkDari(r).wajib, isian[b[0] as string]?.nilai) === "lengkap").length, [baris, isian, rpkDari]);
 
   /** Excel berisi baris dan urutan yang sedang tampil, termasuk isian yang baru diketik. */
   const buatExcel = () => {
     function* isi() {
       for (let i = 0; i < daftar.length; i += 500) yield daftar.slice(i, i + 500).map((r): Sel[] => {
         const x = kini.current[baris[r][0] as string];
-        return [...kolom.map((k) => nilai(r, k.kode)), NAMA_STATUS[statusIsian(wajib, x?.nilai)], x?.oleh ?? null, x?.pada ?? null];
+        return [...kolom.map((k) => nilai(r, k.kode)), NAMA_STATUS[statusIsian(rpkDari(r).wajib, x?.nilai)], x?.oleh ?? null, x?.pada ?? null];
       });
     }
     const alir = alirkanExcel({ nama: `RPK ${awal.cabang}`, beku: awal.beku, isi: isi(),
@@ -210,21 +218,26 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
     return balik.reverse();
   }, [kirim, saya]);
 
+  const khusus = (k: KolomRpk) => `${k.label} hanya untuk RPK ${awal.rpk.filter((g) => k.di?.includes(g.id)).map((g) => g.nama).join(", ")}.`;
+
   /** Mengisi beberapa sel sekaligus; yang tidak sah dilewati dan diberitahukan. */
   const isi = useCallback((sel: { r: number; k: KolomRpk; teks: string }[]) => {
     if (!bolehIsi) return;
     const ubah: Ubah[] = [], salah: string[] = [];
-    let terkunci = 0;
+    let terkunci = 0, lain: KolomRpk | null = null;
     for (const s of sel) {
       if (s.k.asal !== "isian") { terkunci++; continue; }
+      if (luar(s.r, s.k)) { if (s.teks) lain = s.k; continue; }
       const h = bacaIsian(s.k, s.teks, hariIni);
       if (h.ok) ubah.push({ a: baris[s.r][0] as string, k: s.k.kode, v: h.nilai }); else salah.push(h.pesan);
     }
     const balik = pasang(ubah);
     if (balik.length) { riwayat.current.mundur.push(balik); riwayat.current.mundur.splice(0, riwayat.current.mundur.length - 100); riwayat.current.maju = []; }
     if (salah.length) setPesan({ teks: salah.length === 1 ? salah[0] : `${salah.length} sel dilewati. ${salah[0]}`, buruk: true });
+    else if (lain) setPesan({ teks: khusus(lain), buruk: true });
     else if (terkunci) setPesan({ teks: "Kolom dari LOC dan rumus tidak bisa diubah.", buruk: true });
-  }, [baris, bolehIsi, hariIni, pasang]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [baris, bolehIsi, hariIni, pasang, rpkDari]);
 
   function urungkan(ke: "mundur" | "maju") {
     const x = riwayat.current[ke].pop();
@@ -281,6 +294,7 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
     const k = kolom[t.c];
     if (!bolehIsi || !k || daftar[t.r] === undefined) return;
     if (k.asal !== "isian") { if (teks !== null) setPesan({ teks: "Kolom dari LOC dan rumus tidak bisa diubah.", buruk: true }); return; }
+    if (luar(daftar[t.r], k)) { setPesan({ teks: khusus(k), buruk: true }); return; }
     tengok(t);
     const el = document.getElementById(idSel(t.r, t.c));
     if (el) setSunting({ kotak: el.getBoundingClientRect(), awal: teks });
@@ -467,7 +481,7 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
 
         <div style={{ height: daftar.length * TINGGI, width: lebarTotal, position: "relative" }} role="presentation">
           {daftar.slice(dariR, sampaiR).map((r, i) => {
-            const n = dariR + i, no = baris[r][0] as string, x = isian[no], st = statusIsian(wajib, x?.nilai);
+            const n = dariR + i, no = baris[r][0] as string, x = isian[no], st = statusIsian(rpkDari(r).wajib, x?.nilai);
             return (
               <div key={no} className="rpk-baris" role="row" aria-rowindex={n + 2} style={{ gridTemplateColumns: templat, width: lebarTotal, height: TINGGI, top: n * TINGGI }}>
                 <div className={"rpk-no " + st} role="rowheader" title={x ? `Terakhir diubah ${x.oleh}, ${waktu(x.pada)}` : undefined}>
@@ -478,12 +492,13 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
                   const pilih = n >= kotak.r1 && n <= kotak.r2 && c >= kotak.c1 && c <= kotak.c2;
                   const akanIsi = isiSampai !== null && n > kotak.r2 && n <= isiSampai && c >= kotak.c1 && c <= kotak.c2;
                   const fokusSel = n === aktif.r && c === aktif.c;
-                  const daftarSel = k.asal === "isian" && (k.tipe === "pilihan" || k.tipe === "daftar_tanggal");
+                  const lain = luar(r, k);
+                  const daftarSel = !lain && k.asal === "isian" && (k.tipe === "pilihan" || k.tipe === "daftar_tanggal");
                   return (
                     <div key={k.kode} id={idSel(n, c)} role="gridcell" data-sel={`${n},${c}`} aria-colindex={c + 2} aria-selected={pilih}
-                         aria-readonly={!bolehIsi || k.asal !== "isian"} title={t || undefined}
+                         aria-readonly={!bolehIsi || k.asal !== "isian" || lain} title={t || (lain ? khusus(k) : undefined)}
                          className={["rpk-sel", k.asal, berangka(k.tipe) && "kanan", kelasBeku(c).trim(), pilih && "pilih", fokusSel && "fokus", akanIsi && "akan",
-                           st === "sebagian" && k.wajib && k.asal === "isian" && t === "" && "kurang", t.startsWith("#") && k.asal === "rumus" && "galat"].filter(Boolean).join(" ")}
+                           lain && "luar", st === "sebagian" && rpkDari(r).wajib.includes(k) && k.asal === "isian" && t === "" && "kurang", t.startsWith("#") && k.asal === "rumus" && "galat"].filter(Boolean).join(" ")}
                          style={gayaBeku(c)}>
                       <span className={daftarSel && t ? "rpk-pil" : undefined}>{t}</span>
                       {daftarSel && bolehIsi && <span className="rpk-panah" aria-hidden><Ikon nama="chevronDown" ukuran={14} tebal={2.2} /></span>}

@@ -9,7 +9,8 @@ import {
 } from "@/lib/rpk";
 import { FUNGSI, kolomDipakai, urai } from "@/lib/rpk-rumus";
 
-export type Draf = Omit<KolomRpk, "urutan"> & { baru: boolean };
+export type LetakRpk = { id: number; nama: string; tampil: boolean; wajib: boolean };
+export type Draf = Omit<KolomRpk, "urutan" | "tampil" | "wajib"> & { baru: boolean; rpk: LetakRpk[] };
 export type Contoh = Record<string, Sel>;
 
 const JUDUL = { loc: "Kolom dari LOC", isian: "Kolom isian cabang", rumus: "Kolom rumus" } as const;
@@ -75,10 +76,19 @@ export default function FormKolom({ awal, kolom, loc, contoh, terisi, onSimpan, 
           )}
           {d.asal === "rumus" && <IsianRumus d={d} ubah={(rumus) => ubah({ rumus })} kolom={kolom} loc={loc} contoh={contoh} hariIni={hariIni} />}
 
-          <div className="rpk-centang">
-            {d.asal === "isian" && <label><input type="checkbox" checked={d.wajib} onChange={(e) => ubah({ wajib: e.target.checked })} /> Wajib diisi cabang</label>}
-            {d.kode !== KUNCI_RPK && <label><input type="checkbox" checked={d.tampil} onChange={(e) => ubah({ tampil: e.target.checked })} /> Tampilkan di lembar cabang</label>}
-          </div>
+          {d.kode !== KUNCI_RPK && (
+            <div className="rpk-letak">
+              {d.rpk.map((g) => {
+                const ganti = (x: Partial<LetakRpk>) => ubah({ rpk: d.rpk.map((y) => y.id === g.id ? { ...y, ...x } : y) });
+                return (
+                  <div className="rpk-centang" role="group" aria-label={`RPK ${g.nama}`} key={g.id}><b>RPK {g.nama}</b>
+                    <label><input type="checkbox" checked={g.tampil} onChange={(e) => ganti({ tampil: e.target.checked })} /> Tampil</label>
+                    {d.asal === "isian" && <label><input type="checkbox" checked={g.tampil && g.wajib} disabled={!g.tampil} onChange={(e) => ganti({ wajib: e.target.checked })} /> Wajib diisi</label>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {galat && <div className="alert-box bad" role="alert"><span className="alert-ikon">!</span><span>{galat}</span></div>}
           {yakin && <div className="alert-box warn" role="alert"><span className="alert-ikon">!</span><span>
             {terisi ? `Kolom ini sudah terisi di ${terisi.toLocaleString("id-ID")} kontrak bulan ini dan akan hilang dari lembar cabang.` : `Hapus kolom ${awal.label}?`}</span></div>}
@@ -114,7 +124,7 @@ function IsianRumus({ d, ubah, kolom, loc, contoh, hariIni }: {
   const hasil = useMemo(() => {
     if (!rumus.trim() || galat) return null;
     const kode = d.kode || "r_baru";
-    const hitung = penghitung([...kolom.filter((k) => k.kode !== kode), { ...d, kode }], Object.fromEntries(loc.map((k) => [k.kolom, k.jenis])), hariIni);
+    const hitung = penghitung([...kolom.filter((k) => k.kode !== kode), { ...d, kode, wajib: false, tampil: true, urutan: 0 }], Object.fromEntries(loc.map((k) => [k.kolom, k.jenis])), hariIni);
     const isian = kolom.filter((k) => k.asal === "isian" && kolomDipakai(urai(rumus)).has(k.kode)).map((k) => k.label);
     return { isian, baris: contoh.map((c) => ({ no: String(c[KUNCI_RPK] ?? ""), teks: tampilSel(hitung(kode, (x) => c[x] ?? null), d.tipe) })) };
   }, [rumus, galat, kolom, loc, contoh, d, hariIni]);

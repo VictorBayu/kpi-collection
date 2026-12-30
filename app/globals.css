@@ -6507,3 +6507,8 @@ body:has(.rpk-halaman) .remah-in{max-width:none}
 .rpk-identitas input{width:100%;height:36px;padding:0 10px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;font:inherit;font-size:13.5px;color:var(--ink)}
 .rpk-identitas input:focus{outline:2px solid var(--accent);outline-offset:-1px}
 @media (max-width:640px){.rpk-identitas{grid-template-columns:1fr}.rpk-pilih{flex:1 1 150px}.rpk-unduh{min-height:44px}.rpk-aksi{flex-wrap:wrap}}
+.rpk-sel.luar{background:repeating-linear-gradient(135deg,#F1F5F9 0 6px,#F8FAFC 6px 12px);cursor:default}
+.rpk-letak{border:1px solid var(--line);border-radius:10px}
+.rpk-letak .rpk-centang{align-items:center;padding:8px 14px}
+.rpk-letak .rpk-centang+.rpk-centang{border-top:1px solid var(--line)}
+.rpk-letak b{flex:0 1 160px;font-size:13.5px;font-weight:600}

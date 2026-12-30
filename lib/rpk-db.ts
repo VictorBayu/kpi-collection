@@ -3,7 +3,7 @@ import { HttpError, readSession } from "./auth";
 import { petaSusunan } from "./menu-susunan";
 import { muatSusunan } from "./menu-db";
 import { potonganSyarat } from "./rumus";
-import { hariIniJakarta, kebutuhan, KUNCI_RPK, OPERATOR_RPK, type AturanRpk, type KelompokRpk, type KolomLoc, type KolomRpk, type Sel, type TipeRpk } from "./rpk";
+import { hariIniJakarta, gabungTata, kebutuhan, KUNCI_RPK, OPERATOR_RPK, type AturanRpk, type KelompokRpk, type KolomLoc, type KolomRpk, type Sel, type TipeRpk } from "./rpk";
 
 /** RPK diisi Atasan berjabatan BCH (BCH F, BCH FE, BCH ME, termasuk MIX). */
 export const jabatanRpk = (jabatan: string | null | undefined) => /^BCH\b/i.test((jabatan ?? "").trim());
@@ -82,10 +82,10 @@ export async function settingRpk(): Promise<{ aturan: AturanRpk; beku: number }>
 /** Semua RPK. Sebelum migrasi v58, satu aturan lama berlaku untuk semua BCH. */
 export async function daftarKelompok(): Promise<KelompokRpk[]> {
   try {
-    return await q<KelompokRpk>(`SELECT id, nama, jabatan, aturan FROM rpk_kelompok ORDER BY id`);
+    return await q<KelompokRpk>(`SELECT k.id, k.nama, k.jabatan, k.aturan, to_jsonb(k)->'tata' AS tata FROM rpk_kelompok k ORDER BY k.id`);
   } catch (e: any) {
     if (e?.code !== "42P01") throw e;
-    return [{ id: 0, nama: "Semua", jabatan: [], aturan: (await settingRpk()).aturan }];
+    return [{ id: 0, nama: "Semua", jabatan: [], aturan: (await settingRpk()).aturan, tata: null }];
   }
 }
 export const rapiJabatan = (j: string | null | undefined) => (j ?? "").trim().replace(/\s+/g, " ").toUpperCase();
@@ -134,6 +134,9 @@ export function sqlAturan(a: AturanRpk, loc: KolomLoc[], params: any[]): string 
   return bagian.length ? `(${bagian.join(a.gabung === "atau" ? " OR " : " AND ")})` : "TRUE";
 }
 
+/** Keanggotaan tiap RPK sebagai ekspresi SQL yang tidak pernah NULL. */
+export const sqlAnggota = (k: KelompokRpk[], loc: KolomLoc[], params: any[]) =>
+  k.map((x) => `COALESCE(${sqlAturan(x.aturan, loc, params)}, FALSE)`);
 /** Kontrak yang masuk salah satu RPK. */
 export const sqlKelompok = (k: KelompokRpk[], loc: KolomLoc[], params: any[]) =>
   k.length ? `(${k.map((x) => sqlAturan(x.aturan, loc, params)).join(" OR ")})` : "FALSE";
@@ -143,22 +146,25 @@ export const periodeRpk = () => hariIniJakarta().slice(0, 8) + "01";
 
 export type LembarRpk = {
   cabang: string; periode: string; hariIni: string; beku: number; kolom: KolomRpk[]; medan: string[]; jenisLoc: Record<string, TipeRpk>;
+  /** RPK yang dibuka, dan nomor urut RPK tiap baris dalam bentuk bit. */
+  rpk: { id: number; nama: string }[]; rpkBaris: number[];
   baris: Sel[][]; isian: Record<string, IsianRpk>; ditarikPada: string | null; waktu: string;
 };
 export type IsianRpk = { nilai: Record<string, Sel>; oleh: string; pada: string };
 
 /** Kontrak satu cabang beserta rencananya bulan ini. */
 export async function muatLembar(cabang: string, kelompok: KelompokRpk[]): Promise<LembarRpk> {
-  const [kolom, loc, { beku }] = await Promise.all([daftarKolomRpk(), katalogLoc(), settingRpk()]);
+  const [master, loc, setting] = await Promise.all([daftarKolomRpk(), katalogLoc(), settingRpk()]);
+  const { kolom, beku } = gabungTata(master, kelompok, setting.beku);
   const perlu = kebutuhan(kolom);
   const ambil = loc.filter((k) => k.kolom !== KUNCI_RPK && perlu.has(k.kolom));
   const params: any[] = [cabang];
-  const syarat = sqlKelompok(kelompok, loc, params);
+  const anggota = sqlAnggota(kelompok, loc, params);
   const pilih = ambil.map((k) => `d."${k.kolom}"${k.jenis === "tanggal" ? "::text" : k.jenis === "angka" ? "::float8" : ""} AS "${k.kolom}"`);
   const periode = periodeRpk();
   const [rows, isian, [t]] = await Promise.all([
-    q<any>(`SELECT ${[`d."${KUNCI_RPK}"`, ...pilih].join(", ")} FROM data_mentah d
-             WHERE ${SQL_CABANG(1)} AND d.${KUNCI_RPK} IS NOT NULL AND ${syarat}
+    q<any>(`SELECT ${[`d."${KUNCI_RPK}"`, ...pilih, ...anggota.map((g, n) => `${g} AS _g${n}`)].join(", ")} FROM data_mentah d
+             WHERE ${SQL_CABANG(1)} AND d.${KUNCI_RPK} IS NOT NULL AND (${anggota.join(" OR ") || "FALSE"})
              ORDER BY d.due_date_harian NULLS LAST, d.${KUNCI_RPK}`, params),
     perubahanIsian(cabang, periode),
     q<any>(`SELECT max(d.ditarik_pada) AS pada, now() AS kini FROM data_mentah d WHERE ${SQL_CABANG(1)}`, [cabang]),
@@ -166,9 +172,11 @@ export async function muatLembar(cabang: string, kelompok: KelompokRpk[]): Promi
   const medan = [KUNCI_RPK, ...ambil.map((k) => k.kolom)];
   // Satu nomor kontrak = satu baris, supaya rencananya tidak muncul ganda.
   const ada = new Set<string>();
-  const baris = rows.filter((r) => !ada.has(r[KUNCI_RPK]) && ada.add(r[KUNCI_RPK])).map((r) => medan.map((m) => r[m] ?? null));
+  const satu = rows.filter((r) => !ada.has(r[KUNCI_RPK]) && ada.add(r[KUNCI_RPK]));
+  const baris = satu.map((r) => medan.map((m) => r[m] ?? null));
   return {
     cabang, periode, hariIni: hariIniJakarta(), beku, kolom, medan, baris, isian,
+    rpk: kelompok.map(({ id, nama }) => ({ id, nama })), rpkBaris: satu.map((r) => kelompok.reduce((a, _, n) => r["_g" + n] ? a | (1 << n) : a, 0)),
     jenisLoc: Object.fromEntries(ambil.map((k) => [k.kolom, k.jenis])),
     ditarikPada: t?.pada ? new Date(t.pada).toISOString() : null, waktu: new Date(t.kini).toISOString(),
   };

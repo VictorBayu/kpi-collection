@@ -10,14 +10,18 @@ export type OpsiRpk = { daftar?: string[]; mulai?: "awal" | "hari_ini"; sampai?:
 export type KolomRpk = {
   kode: string; label: string; asal: "loc" | "rumus" | "isian"; tipe: TipeRpk;
   opsi: OpsiRpk; rumus: string | null; wajib: boolean; tampil: boolean; urutan: number; lebar: number;
+  /** RPK yang menampilkan kolom ini dan yang mewajibkannya, bila beberapa RPK digabung. */
+  di?: number[]; wajibDi?: number[];
 };
+/** Susunan kolom satu RPK: urutan, mana yang tampil dan wajib, dan berapa yang beku. */
+export type TataKolom = { beku: number; kolom: { kode: string; tampil: boolean; wajib: boolean }[] };
 export type SyaratRpk = { kolom: string; operator: string; nilai: string[] };
 export type AturanRpk = { gabung: "dan" | "atau"; syarat: SyaratRpk[] };
 /**
  * Satu RPK (mis. Front atau End): siapa yang mengerjakannya dan kontrak mana
  * yang masuk. Satu jabatan boleh ada di beberapa RPK dan melihat gabungannya.
  */
-export type KelompokRpk = { id: number; nama: string; jabatan: string[]; aturan: AturanRpk };
+export type KelompokRpk = { id: number; nama: string; jabatan: string[]; aturan: AturanRpk; tata: TataKolom | null };
 /** Satu kolom yang tersedia di data LOC hasil tarikan. */
 export type KolomLoc = { kolom: string; label: string; jenis: "teks" | "angka" | "tanggal" };
 
@@ -204,6 +208,43 @@ export function kolomBeku(kolom: { lebar: number }[], beku: number, lebarLayar: 
   while (n < Math.min(beku, kolom.length) && (x += kolom[n].lebar) <= lebarLayar * 0.6) n++;
   return n;
 }
+
+/** Kolom menurut susunan satu RPK. Yang belum terdaftar di susunannya ada di akhir dan tidak tampil. */
+export function terapkanTata(kolom: KolomRpk[], tata: TataKolom | null): KolomRpk[] {
+  if (!tata) return kolom;
+  const peta = new Map(kolom.map((k) => [k.kode, k]));
+  const kunci = peta.get(KUNCI_RPK);
+  const susun = tata.kolom.filter((t) => peta.has(t.kode) && t.kode !== KUNCI_RPK).map((t) => ({ ...peta.get(t.kode)!, tampil: t.tampil, wajib: t.tampil && t.wajib }));
+  const ada = new Set(susun.map((k) => k.kode));
+  return [...(kunci ? [{ ...kunci, tampil: true }] : []), ...susun,
+    ...kolom.filter((k) => k.kode !== KUNCI_RPK && !ada.has(k.kode)).map((k) => ({ ...k, tampil: false, wajib: false }))];
+}
+
+/**
+ * Susunan untuk satu atau beberapa RPK sekaligus. Gabungan memakai urutan RPK
+ * pertama; kolom yang hanya ada di RPK lain disisipkan sesudah tetangganya.
+ */
+export function gabungTata(kolom: KolomRpk[], kelompok: KelompokRpk[], bekuBawaan: number): { kolom: KolomRpk[]; beku: number } {
+  const per = kelompok.map((g) => ({ id: g.id, isi: terapkanTata(kolom, g.tata).filter((k) => k.tampil) }));
+  const urut: string[] = [];
+  for (const { isi } of per) isi.forEach((k, i) => {
+    if (urut.includes(k.kode)) return;
+    urut.splice(i ? urut.indexOf(isi[i - 1].kode) + 1 : 0, 0, k.kode);
+  });
+  const peta = new Map(kolom.map((k) => [k.kode, k]));
+  const di = (kode: string, f: (k: KolomRpk) => boolean) => per.filter((p) => p.isi.some((k) => k.kode === kode && f(k))).map((p) => p.id);
+  const tampil = urut.map((kode): KolomRpk => {
+    const wajibDi = di(kode, (k) => k.wajib);
+    return { ...peta.get(kode)!, tampil: true, wajib: wajibDi.length > 0, di: di(kode, () => true), wajibDi };
+  });
+  return {
+    kolom: [...tampil, ...kolom.filter((k) => !urut.includes(k.kode)).map((k) => ({ ...k, tampil: false, wajib: false }))],
+    beku: kelompok[0]?.tata?.beku ?? bekuBawaan,
+  };
+}
+/** Apakah kolom ini milik salah satu RPK kontraknya. */
+export const berlaku = (k: KolomRpk, rpk: number[]) => !k.di || k.di.some((x) => rpk.includes(x));
+export const wajibUntuk = (wajib: KolomRpk[], rpk: number[]) => wajib.filter((k) => !k.wajibDi || k.wajibDi.some((x) => rpk.includes(x)));
 
 /** Status pengisian satu kontrak menurut kolom wajib yang tampil. */
 export function statusIsian(wajib: KolomRpk[], isi: Record<string, Sel> | undefined): "kosong" | "sebagian" | "lengkap" {

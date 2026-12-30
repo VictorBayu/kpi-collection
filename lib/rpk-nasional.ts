@@ -1,7 +1,7 @@
 import { q } from "./db";
 import { HttpError } from "./auth";
-import { berangka, bertanggal, hariIniJakarta, kebutuhan, KUNCI_RPK, penghitung, type KolomLoc, type KolomRpk, type Sel } from "./rpk";
-import { daftarKelompok, daftarKolomRpk, katalogLoc, periodeRpk, pilihKelompok, settingRpk, sqlKelompok } from "./rpk-db";
+import { berangka, bertanggal, gabungTata, hariIniJakarta, kebutuhan, KUNCI_RPK, penghitung, statusIsian, wajibUntuk, type KelompokRpk, type KolomLoc, type KolomRpk, type Sel } from "./rpk";
+import { daftarKelompok, daftarKolomRpk, katalogLoc, periodeRpk, pilihKelompok, settingRpk, sqlAnggota } from "./rpk-db";
 import { KOLOM_JEJAK, NAMA_STATUS, type KolomExcel } from "./excel-rpk";
 
 /**
@@ -25,21 +25,24 @@ const TAMBAHAN: KolomRpk[] = [
   { kode: "n_area", label: "Area", asal: "loc", tipe: "teks", opsi: {}, rumus: null, wajib: false, tampil: true, urutan: -1, lebar: 170 },
 ];
 
-type Bahan = { semua: KolomRpk[]; kolom: KolomRpk[]; loc: Map<string, KolomLoc>; beku: number; dari: string; params: any[]; wajib: KolomRpk[]; isian: KolomRpk[] };
+type Bahan = { semua: KolomRpk[]; kolom: KolomRpk[]; loc: Map<string, KolomLoc>; beku: number; dari: string; params: any[]; wajib: KolomRpk[]; isian: KolomRpk[]; rpk: KelompokRpk[]; anggota: string[] };
 
 async function siapkan(kelompok?: string): Promise<Bahan> {
-  const [semua, loc, { beku }, rpk] = await Promise.all([daftarKolomRpk(), katalogLoc(), settingRpk(), daftarKelompok()]);
+  const [master, loc, setting, kelompokSemua] = await Promise.all([daftarKolomRpk(), katalogLoc(), settingRpk(), daftarKelompok()]);
+  const rpk = pilihKelompok(kelompokSemua, kelompok);
+  const { kolom: semua, beku } = gabungTata(master, rpk, setting.beku);
   const tampil = semua.filter((k) => k.tampil);
   const params: any[] = [periodeRpk()];
+  const anggota = sqlAnggota(rpk, loc, params);
   const dari = `FROM data_mentah d
     JOIN cabang_api c ON c.branch_id = d.branch_id
     LEFT JOIN rpk_isian i ON i.periode = $1::date AND i.agreement_no = d.agreement_no
-   WHERE d.agreement_no IS NOT NULL AND ${sqlKelompok(pilihKelompok(rpk, kelompok), loc, params)}`;
+   WHERE d.agreement_no IS NOT NULL AND (${anggota.join(" OR ")})`;
   const isian = tampil.filter((k) => k.asal === "isian");
   return {
     // Area disisipkan sesudah kolom beku supaya tidak memakan tempat yang diam.
     semua, kolom: [TAMBAHAN[0], ...tampil.slice(0, beku), TAMBAHAN[1], ...tampil.slice(beku)],
-    loc: new Map(loc.map((k) => [k.kolom, k])), beku: beku + 1, dari, params, isian, wajib: isian.filter((k) => k.wajib),
+    loc: new Map(loc.map((k) => [k.kolom, k])), beku: beku + 1, dari, params, isian, rpk, anggota, wajib: isian.filter((k) => k.wajib),
   };
 }
 
@@ -58,7 +61,11 @@ function ekspresi(b: Bahan, k: KolomRpk): { nilai: string; jenis: "teks" | "angk
 }
 
 const TERISI = (kode: string) => `COALESCE(i.nilai->>'${kode}', '') <> ''`;
-const sqlLengkap = (b: Bahan) => b.wajib.length ? b.wajib.map((k) => TERISI(k.kode)).join(" AND ") : "FALSE";
+/** Lengkap = semua kolom wajib di setiap RPK kontrak itu terisi, dan memang ada yang wajib. */
+function sqlLengkap(b: Bahan): string {
+  const per = b.rpk.map((g, n) => ({ g: b.anggota[n], wajib: wajibUntuk(b.wajib, [g.id]).map((k) => TERISI(k.kode)) })).filter((x) => x.wajib.length);
+  return per.length ? `(${per.map((x) => x.g).join(" OR ")}) AND ${per.map((x) => `(NOT ${x.g} OR (${x.wajib.join(" AND ")}))`).join(" AND ")}` : "FALSE";
+}
 const sqlTerisi = (b: Bahan) => b.isian.length ? `(${b.isian.map((k) => TERISI(k.kode)).join(" OR ")})` : "FALSE";
 const polos = (s: string) => `%${s.replace(/[\\%_]/g, "\\$&")}%`;
 
@@ -113,22 +120,23 @@ function pengambil(b: Bahan) {
   });
   const hitung = penghitung(b.semua, Object.fromEntries([...b.loc.values()].map((k) => [k.kolom, k.jenis])), hariIniJakarta());
   const letak = new Map(medan.map((k, i) => [k.kode, "m" + i]));
+  const params: any[] = [b.params[0], null];
+  const anggota = sqlAnggota(b.rpk, [...b.loc.values()], params).map((g, n) => `${g} AS g${n}`);
   return async (id: string[]): Promise<(BarisNasional & { no: string })[]> => {
     if (!id.length) return [];
     const rows = await q<any>(
-      `SELECT ${pilih.join(", ")}, d.agreement_no AS no, i.nilai AS isian, i.diubah_pada, COALESCE(u.nama, i.diubah_oleh) AS oleh
+      `SELECT ${[...pilih, ...anggota].join(", ")}, d.agreement_no AS no, i.nilai AS isian, i.diubah_pada, COALESCE(u.nama, i.diubah_oleh) AS oleh
          FROM unnest($2::bigint[]) WITH ORDINALITY h(id, n)
          JOIN data_mentah d ON d.id = h.id JOIN cabang_api c ON c.branch_id = d.branch_id
          LEFT JOIN rpk_isian i ON i.periode = $1::date AND i.agreement_no = d.agreement_no
-         LEFT JOIN app_user u ON u.nik = i.diubah_oleh ORDER BY h.n`, [b.params[0], id]);
+         LEFT JOIN app_user u ON u.nik = i.diubah_oleh ORDER BY h.n`, [params[0], id, ...params.slice(2)]);
     return rows.map((r) => {
       const isi = r.isian ?? {};
       const dasar = (kode: string): Sel => letak.has(kode) ? r[letak.get(kode)!] ?? null : isi[kode] ?? null;
-      const ada = b.wajib.filter((k) => (isi[k.kode] ?? "") !== "").length;
       return {
         no: r.no, sel: b.kolom.map((k) => k.asal === "rumus" ? hitung(k.kode, dasar) : dasar(k.kode)),
         oleh: r.oleh, pada: r.diubah_pada ? new Date(r.diubah_pada).toISOString() : null,
-        status: ada && ada === b.wajib.length ? "lengkap" : ada ? "sebagian" : "kosong",
+        status: statusIsian(wajibUntuk(b.wajib, b.rpk.filter((_, n) => r["g" + n]).map((g) => g.id)), isi),
       };
     });
   };

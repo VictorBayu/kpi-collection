@@ -1,16 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Ikon from "@/components/Ikon";
 import JudulHalaman from "@/components/JudulHalaman";
-import { KUNCI_RPK, NAMA_ASAL, NAMA_TIPE, type KolomLoc, type KolomRpk } from "@/lib/rpk";
+import { KUNCI_RPK, NAMA_ASAL, NAMA_TIPE, terapkanTata, type KolomLoc, type KolomRpk, type TataKolom } from "@/lib/rpk";
 import FormKolom, { type Contoh, type Draf } from "./FormKolom";
 import AksesNasional, { type PenggunaNasional } from "./AksesNasional";
 import Pilih from "@/components/Pilih";
 import type { Hitung } from "./AturanKontrak";
 import DaftarRpk, { type KelompokHitung } from "./DaftarRpk";
 
-type Data = { kolom: KolomRpk[]; kelompok: KelompokHitung[]; jabatan: string[]; beku: number; nasional: PenggunaNasional[]; loc: KolomLoc[]; contoh: Contoh[]; terisi: Record<string, number>; hitung: Hitung };
+type Data = { kolom: KolomRpk[]; kelompok: KelompokHitung[]; jabatan: string[]; nasional: PenggunaNasional[]; loc: KolomLoc[]; contoh: Contoh[]; terisi: Record<string, number>; hitung: Hitung };
 
 /** Ringkasan isi kolom untuk tabel. */
 function ringkas(k: KolomRpk) {
@@ -20,15 +20,16 @@ function ringkas(k: KolomRpk) {
   return k.asal === "loc" ? k.kode : "";
 }
 
-const BARU: Record<KolomRpk["asal"], Draf> = {
-  loc: { baru: true, kode: "", label: "", asal: "loc", tipe: "teks", opsi: {}, rumus: null, wajib: false, tampil: true, lebar: 150 },
-  isian: { baru: true, kode: "", label: "", asal: "isian", tipe: "pilihan", opsi: {}, rumus: null, wajib: true, tampil: true, lebar: 150 },
-  rumus: { baru: true, kode: "", label: "", asal: "rumus", tipe: "teks", opsi: {}, rumus: "", wajib: false, tampil: true, lebar: 150 },
+const BARU: Record<KolomRpk["asal"], Omit<Draf, "rpk">> = {
+  loc: { baru: true, kode: "", label: "", asal: "loc", tipe: "teks", opsi: {}, rumus: null, lebar: 150 },
+  isian: { baru: true, kode: "", label: "", asal: "isian", tipe: "pilihan", opsi: {}, rumus: null, lebar: 150 },
+  rumus: { baru: true, kode: "", label: "", asal: "rumus", tipe: "teks", opsi: {}, rumus: "", lebar: 150 },
 };
 
 export default function Client() {
   const [data, setData] = useState<Data | null>(null);
   const [tab, setTab] = useState<"kolom" | "kontrak" | "nasional">("kolom");
+  const [rpkPilih, setRpkPilih] = useState<number | null>(null);
   const [draf, setDraf] = useState<Draf | null>(null);
   const [pesan, setPesan] = useState<{ teks: string; buruk?: boolean } | null>(null);
   const [seret, setSeret] = useState<string | null>(null);
@@ -48,31 +49,36 @@ export default function Client() {
     return r?.ok ? null : j?.error ?? "Gagal menyimpan. Periksa koneksi lalu coba lagi.";
   }
 
-  async function simpanUrutan(kolom: KolomRpk[]) {
-    setData((d) => d && { ...d, kolom });
-    const g = await kirim("PUT", { urutan: kolom.map((k) => k.kode) });
-    if (g) { setPesan({ teks: g, buruk: true }); muat(); }
+  // RPK yang susunannya sedang diatur. Definisi kolomnya sendiri dipakai bersama.
+  const rpk = data?.kelompok.find((k) => k.id === rpkPilih) ?? data?.kelompok[0];
+  const tata = rpk?.tata ?? { beku: 0, kolom: [] };
+  const kolom = data ? terapkanTata(data.kolom, tata) : [];
+  const tampil = kolom.filter((k) => k.tampil);
+
+  // Dikirim bergiliran: dua perubahan cepat tidak boleh sampai terbalik.
+  const giliran = useRef<Promise<unknown>>(Promise.resolve());
+  function simpanTata(baru: TataKolom) {
+    const id = rpk!.id;
+    setData((d) => d && { ...d, kelompok: d.kelompok.map((k) => k.id === id ? { ...k, tata: baru } : k) });
+    giliran.current = giliran.current.then(async () => {
+      const g = await kirim("PUT", { tata: { id, ...baru } });
+      if (g) { setPesan({ teks: g, buruk: true }); await muat(); }
+    });
   }
+  const letak = (k: KolomRpk[]) => k.map((x) => ({ kode: x.kode, tampil: x.tampil, wajib: x.wajib }));
   function geser(kode: string, ke: number) {
-    if (!data) return;
-    const dari = data.kolom.findIndex((k) => k.kode === kode);
+    const dari = kolom.findIndex((k) => k.kode === kode);
     // Agreement No selalu pertama karena dibekukan di kiri lembar.
-    if (dari < 1 || ke < 1 || ke >= data.kolom.length || dari === ke) return;
-    const k = [...data.kolom];
+    if (dari < 1 || ke < 1 || ke >= kolom.length || dari === ke) return;
+    const k = [...kolom];
     k.splice(ke, 0, ...k.splice(dari, 1));
-    simpanUrutan(k);
+    simpanTata({ ...tata, kolom: letak(k) });
   }
-  async function simpanBeku(beku: number) {
-    setData((d) => d && { ...d, beku });
-    const g = await kirim("PUT", { beku });
-    if (g) { setPesan({ teks: g, buruk: true }); muat(); }
-  }
-  const tampil = data?.kolom.filter((k) => k.tampil) ?? [];
-  async function alihTampil(k: KolomRpk) {
-    setData((d) => d && { ...d, kolom: d.kolom.map((x) => x.kode === k.kode ? { ...x, tampil: !x.tampil } : x) });
-    const g = await kirim("POST", { ...k, tampil: !k.tampil });
-    if (g) { setPesan({ teks: g, buruk: true }); muat(); }
-  }
+  const alihTampil = (kode: string) => simpanTata({ ...tata, kolom: letak(kolom).map((k) => k.kode === kode ? { ...k, tampil: !k.tampil } : k) });
+  const bukaDraf = (d: Omit<Draf, "rpk">) => setDraf({ ...d, rpk: data!.kelompok.map((g) => {
+    const x = d.baru ? { tampil: g.id === rpk!.id, wajib: d.asal === "isian" && g.id === rpk!.id } : g.tata!.kolom.find((t) => t.kode === d.kode);
+    return { id: g.id, nama: g.nama, tampil: !!x?.tampil, wajib: !!x?.wajib };
+  }) });
   async function simpan(d: Draf) {
     const g = await kirim("POST", d);
     if (!g) { setDraf(null); setPesan({ teks: `Kolom ${d.label.trim()} tersimpan.` }); await muat(); }
@@ -89,9 +95,9 @@ export default function Client() {
       <JudulHalaman eyebrow="Setting" judul="CRUD Kolom RPK"
         aksi={tab === "kolom" && data ? (
           <>
-            <button className="btn ghost" onClick={() => setDraf(BARU.loc)}><Ikon nama="database" ukuran={16} /> Tambah LOC</button>
-            <button className="btn ghost" onClick={() => setDraf(BARU.isian)}><Ikon nama="pencil" ukuran={16} /> Tambah isian</button>
-            <button className="btn" onClick={() => setDraf(BARU.rumus)}><Ikon nama="formula" ukuran={16} /> Tambah rumus</button>
+            <button className="btn ghost" onClick={() => bukaDraf(BARU.loc)}><Ikon nama="database" ukuran={16} /> Tambah LOC</button>
+            <button className="btn ghost" onClick={() => bukaDraf(BARU.isian)}><Ikon nama="pencil" ukuran={16} /> Tambah isian</button>
+            <button className="btn" onClick={() => bukaDraf(BARU.rumus)}><Ikon nama="formula" ukuran={16} /> Tambah rumus</button>
           </>
         ) : undefined} />
 
@@ -114,17 +120,23 @@ export default function Client() {
       ) : tab === "nasional" ? (
         <AksesNasional daftar={data.nasional} onUbah={async (nik, hapus) => { const g = await kirim("PUT", { nasional: { nik, hapus } }); if (!g) await muat(); return g; }} />
       ) : (
+        <>
+        <div className="rpk-kelompok">
+          <div className="rpk-segmen" role="group" aria-label="RPK">
+            {data.kelompok.map((g) => <button key={g.id} aria-pressed={g.id === rpk!.id} onClick={() => setRpkPilih(g.id)}>{g.nama} <span className="num">{terapkanTata(data.kolom, g.tata).filter((k) => k.tampil).length}</span></button>)}
+          </div>
+        </div>
         <section className="card rpk-atur">
           <div className="rpk-beku">
             <span>Bekukan kolom sampai</span>
-            <Pilih cari={false} nilai={String(Math.min(data.beku, tampil.length))} onPilih={(v) => simpanBeku(Number(v))}
+            <Pilih cari={false} nilai={String(Math.min(tata.beku, tampil.length))} onPilih={(v) => simpanTata({ ...tata, beku: Number(v) })}
                    opsi={[{ nilai: "0", label: "Tidak dibekukan" }, ...tampil.slice(0, 10).map((k, i) => ({ nilai: String(i + 1), label: `Kolom ${i + 1}: ${k.label}` }))]} />
           </div>
           <div className="tabel-scroll">
             <table className="pa-tabel">
               <thead><tr><th>Urutan</th><th>Kolom</th><th>Asal</th><th>Tipe</th><th>Isi</th><th>Tampil</th><th className="r">Aksi</th></tr></thead>
               <tbody>
-                {data.kolom.map((k, i) => {
+                {kolom.map((k, i) => {
                   const kunci = k.kode === KUNCI_RPK;
                   return (
                     <tr key={k.kode} className={(k.tampil ? "" : "mati") + (seret === k.kode ? " diseret" : "")} draggable={!kunci}
@@ -132,14 +144,14 @@ export default function Client() {
                         onDragOver={(e) => { if (seret && !kunci) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); if (seret) geser(seret, i); setSeret(null); }}>
                       <td><div className="rpk-geser">
                         <button disabled={i <= 1} aria-label={`Naikkan ${k.label}`} onClick={() => geser(k.kode, i - 1)}>↑</button>
-                        <button disabled={kunci || i === data.kolom.length - 1} aria-label={`Turunkan ${k.label}`} onClick={() => geser(k.kode, i + 1)}>↓</button>
+                        <button disabled={kunci || i === kolom.length - 1} aria-label={`Turunkan ${k.label}`} onClick={() => geser(k.kode, i + 1)}>↓</button>
                       </div></td>
-                      <td><b className="rpk-nama">{k.label}</b>{tampil.indexOf(k) >= 0 && tampil.indexOf(k) < data.beku && <span className="rpk-diam">Beku</span>}{k.wajib && <span className="rpk-wajib">Wajib</span>}</td>
+                      <td><b className="rpk-nama">{k.label}</b>{tampil.indexOf(k) >= 0 && tampil.indexOf(k) < tata.beku && <span className="rpk-diam">Beku</span>}{k.wajib && <span className="rpk-wajib">Wajib</span>}</td>
                       <td><span className={"rpk-asal " + k.asal}>{NAMA_ASAL[k.asal]}</span></td>
                       <td>{NAMA_TIPE[k.tipe]}</td>
                       <td className={"rpk-isi" + (k.asal === "isian" ? "" : " num")} title={ringkas(k)}>{ringkas(k)}</td>
-                      <td><button className="rpk-saklar" role="switch" aria-checked={k.tampil} disabled={kunci} aria-label={`Tampilkan ${k.label}`} onClick={() => alihTampil(k)}><i /></button></td>
-                      <td className="r"><button className="btn ghost sm" onClick={() => setDraf({ ...k, baru: false })}>Ubah</button></td>
+                      <td><button className="rpk-saklar" role="switch" aria-checked={k.tampil} disabled={kunci} aria-label={`Tampilkan ${k.label}`} onClick={() => alihTampil(k.kode)}><i /></button></td>
+                      <td className="r"><button className="btn ghost sm" onClick={() => bukaDraf({ ...k, baru: false })}>Ubah</button></td>
                     </tr>
                   );
                 })}
@@ -147,6 +159,7 @@ export default function Client() {
             </table>
           </div>
         </section>
+        </>
       )}
 
       {draf && data && (

@@ -15,7 +15,7 @@ export default function DaftarRpk({ kelompok, jabatan, loc, onUbah, onHapus }: {
   const [pilih, setPilih] = useState(kelompok[0]?.id ?? 0);
   const [draf, setDraf] = useState<number | null>(null);
   const semua: KelompokHitung[] = draf === null ? kelompok
-    : [...kelompok, { id: draf, nama: "", jabatan: [], aturan: { gabung: "dan", syarat: [{ kolom: "bucket_awal_bulan", operator: "termasuk", nilai: [] }] }, hitung: { ...NOL, semua: kelompok[0]?.hitung.semua ?? 0 } }];
+    : [...kelompok, { id: draf, nama: "", jabatan: [], aturan: { gabung: "dan", syarat: [{ kolom: "bucket_awal_bulan", operator: "termasuk", nilai: [] }] }, tata: null, hitung: { ...NOL, semua: kelompok[0]?.hitung.semua ?? 0 } }];
   const dipakai = new Set(kelompok.flatMap((k) => k.jabatan));
   // id 0 = aturan lama yang masih berlaku untuk semua BCH.
   const lewat = kelompok.some((k) => k.id === 0) ? [] : jabatan.filter((j) => !dipakai.has(j));

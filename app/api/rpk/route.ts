@@ -1,7 +1,7 @@
 import { handler, HttpError } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { aksesRpk, daftarKelompok, daftarKolomRpk, kelompokAkses, muatLembar, periodeRpk, perubahanIsian, pilihKelompok, SQL_CABANG } from "@/lib/rpk-db";
-import { bacaIsian, hariIniJakarta, type Sel } from "@/lib/rpk";
+import { bacaIsian, gabungTata, hariIniJakarta, type Sel } from "@/lib/rpk";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,7 +46,8 @@ export const POST = handler(async (req) => {
   if (!Array.isArray(b.sel) || !b.sel.length) return Response.json({ ok: true, ditolak: [] });
   if (b.sel.length > MAKS_SEL) throw new HttpError(400, `Maksimal ${MAKS_SEL.toLocaleString("id-ID")} sel sekali simpan.`);
 
-  const kolom = new Map((await daftarKolomRpk()).filter((k) => k.asal === "isian" && k.tampil).map((k) => [k.kode, k]));
+  const [master, semuaRpk] = await Promise.all([daftarKolomRpk(), daftarKelompok()]);
+  const kolom = new Map(gabungTata(master, kelompokAkses(a, semuaRpk), 0).kolom.filter((k) => k.asal === "isian" && k.tampil).map((k) => [k.kode, k]));
   const hariIni = hariIniJakarta();
   const ditolak: { a: string; k: string; pesan: string }[] = [];
   const kontrak = new Map<string, Record<string, Sel>>();
