@@ -133,6 +133,8 @@ export default function NavLoading() {
     // bukan perpindahan halaman, jadi tidak menyalakan penanda ini.
     const kirimForm = (e: Event) => {
       if (e.defaultPrevented) return;
+      // Form ber-method "dialog" hanya menutup jendela dialognya.
+      if ((e.target as HTMLFormElement).method === "dialog") return;
       mulai(e);
     };
     const sembunyi = () => berhenti();
