@@ -2,6 +2,7 @@ import { q } from "./db";
 import { HttpError } from "./auth";
 import { berangka, bertanggal, gabungTata, hariIniJakarta, kebutuhan, KUNCI_RPK, penghitung, statusIsian, wajibUntuk, type KelompokRpk, type KolomLoc, type KolomRpk, type Sel } from "./rpk";
 import { daftarKelompok, daftarKolomRpk, katalogLoc, periodeRpk, pilihKelompok, settingRpk, sqlAnggota } from "./rpk-db";
+import { bacaPosisi, isianDisimpan, locDisimpan, PERLU_V61 } from "./rpk-riwayat";
 import { KOLOM_JEJAK, NAMA_STATUS, type KolomExcel } from "./excel-rpk";
 
 /**
@@ -11,49 +12,88 @@ import { KOLOM_JEJAK, NAMA_STATUS, type KolomExcel } from "./excel-rpk";
  * filter, urutan, dan halamannya dikerjakan database; browser hanya menerima
  * satu halaman. Kolom rumus dihitung di aplikasi, jadi begitu difilter atau
  * diurutkan, nilainya dihitung dulu untuk semua kontrak yang lolos filter lain.
+ *
+ * Dengan `posisi`, sumbernya riwayat harian: keadaan terakhir tiap kontrak dari
+ * tanggal 1 sampai tanggal itu. Kolom LOC yang ikut disimpan memakai nilai
+ * simpanannya, sisanya data LOC saat ini. Kontrak yang sudah hilang dari
+ * tarikan tetap muncul karena RPK dan cabangnya ikut tersimpan.
  */
 export const PER_HAL = 100;
 const MAKS_NILAI = 300;
 const PER_HITUNG = 10000;
 export type StatusNasional = "terisi" | "lengkap" | "belum" | "semua";
 export type SaringNasional = { pilih?: Sel[]; min?: string; maks?: string; teks?: string };
-export type MintaNasional = { kelompok?: string; hal?: number; cari?: string; status?: StatusNasional; saring?: Record<string, SaringNasional>; urut?: { kode: string; turun: boolean } | null };
-export type BarisNasional = { sel: Sel[]; oleh: string | null; pada: string | null; status: "kosong" | "sebagian" | "lengkap" };
+export type MintaNasional = { posisi?: string; kelompok?: string; hal?: number; cari?: string; status?: StatusNasional; saring?: Record<string, SaringNasional>; urut?: { kode: string; turun: boolean } | null };
+export type BarisNasional = { no: string; sel: Sel[]; oleh: string | null; pada: string | null; status: "kosong" | "sebagian" | "lengkap" };
 
-/** Dua kolom tambahan khusus nasional. */
+/** Kolom tambahan khusus nasional. */
 const TAMBAHAN: KolomRpk[] = [
   { kode: "n_cabang", label: "Cabang", asal: "loc", tipe: "teks", opsi: {}, rumus: null, wajib: false, tampil: true, urutan: -2, lebar: 130 },
   { kode: "n_area", label: "Area", asal: "loc", tipe: "teks", opsi: {}, rumus: null, wajib: false, tampil: true, urutan: -1, lebar: 170 },
 ];
+const JEJAK: KolomRpk[] = [
+  { ...TAMBAHAN[0], kode: "n_update", label: "Jumlah Update", tipe: "angka", lebar: 100 },
+  { ...TAMBAHAN[0], kode: "n_terakhir", label: "Update Terakhir", tipe: "tanggal", lebar: 122 },
+];
 
-type Bahan = { semua: KolomRpk[]; kolom: KolomRpk[]; loc: Map<string, KolomLoc>; beku: number; dari: string; params: any[]; wajib: KolomRpk[]; isian: KolomRpk[]; rpk: KelompokRpk[]; anggota: string[] };
+type Bahan = {
+  posisi: string | null; periode: string; simpanan: Set<string>;
+  /** Ekspresi cabang, area, nomor kontrak, dan kunci barisnya; berbeda antara data saat ini dan posisi. */
+  cabang: string; no: string; id: string; tabel: string; menurutId: (n: number) => string;
+  semua: KolomRpk[]; kolom: KolomRpk[]; loc: Map<string, KolomLoc>; beku: number; dari: string; params: any[]; wajib: KolomRpk[]; isian: KolomRpk[]; rpk: KelompokRpk[]; anggota: string[] };
 
-async function siapkan(kelompok?: string): Promise<Bahan> {
-  const [master, loc, setting, kelompokSemua] = await Promise.all([daftarKolomRpk(), katalogLoc(), settingRpk(), daftarKelompok()]);
+async function siapkan(kelompok?: string, minta?: unknown): Promise<Bahan> {
+  const posisi = bacaPosisi(minta);
+  const [master, daftarLoc, setting, kelompokSemua] = await Promise.all([daftarKolomRpk(), katalogLoc(), settingRpk(), daftarKelompok()]);
+  if (posisi && !setting.riwayat) throw new HttpError(409, PERLU_V61);
   const rpk = pilihKelompok(kelompokSemua, kelompok);
   const { kolom: semua, beku } = gabungTata(master, rpk, setting.beku);
-  const tampil = semua.filter((k) => k.tampil);
-  const params: any[] = [periodeRpk()];
-  const anggota = sqlAnggota(rpk, loc, params);
-  const dari = `FROM data_mentah d
-    JOIN cabang_api c ON c.branch_id = d.branch_id
-    LEFT JOIN rpk_isian i ON i.periode = $1::date AND i.agreement_no = d.agreement_no
-   WHERE d.agreement_no IS NOT NULL AND (${anggota.join(" OR ")})`;
+  // Isian yang tidak disimpan akan tampak kosong di posisi lama, jadi kolomnya tidak ditampilkan.
+  const disimpan = posisi ? new Set(isianDisimpan(master, setting.riwayat!).map((k) => k.kode)) : null;
+  const tampil = semua.filter((k) => k.tampil && (!disimpan || k.asal !== "isian" || disimpan.has(k.kode)));
+  const bekuTampil = tampil.filter((k) => semua.indexOf(k) < beku).length;
+  const periode = posisi ? posisi.slice(0, 8) + "01" : periodeRpk();
+  const params: any[] = [periode];
+  let anggota = sqlAnggota(rpk, daftarLoc, params);
+  if (posisi) anggota = anggota.map((g, n) => `(CASE WHEN i.rpk IS NULL THEN ${g} ELSE ${Number(rpk[n].id)} = ANY(i.rpk) END)`);
+  // Tanggalnya sudah lolos bacaPosisi, jadi aman ditulis langsung.
+  const tabel = posisi
+    ? `FROM (SELECT DISTINCT ON (agreement_no) * FROM rpk_riwayat WHERE periode = $1::date AND tanggal <= '${posisi}'::date ORDER BY agreement_no, tanggal DESC) i
+       LEFT JOIN data_mentah d ON d.agreement_no = i.agreement_no
+       LEFT JOIN (SELECT norm_wilayah(cabang) AS nama, min(area) AS area FROM cabang_api GROUP BY 1) c ON c.nama = i.cabang`
+    : `FROM data_mentah d
+       JOIN cabang_api c ON c.branch_id = d.branch_id
+       LEFT JOIN rpk_isian i ON i.periode = $1::date AND i.agreement_no = d.agreement_no`;
+  const no = posisi ? "i.agreement_no" : "d.agreement_no";
   const isian = tampil.filter((k) => k.asal === "isian");
   return {
-    // Area disisipkan sesudah kolom beku supaya tidak memakan tempat yang diam.
-    semua, kolom: [TAMBAHAN[0], ...tampil.slice(0, beku), TAMBAHAN[1], ...tampil.slice(beku)],
-    loc: new Map(loc.map((k) => [k.kolom, k])), beku: beku + 1, dari, params, isian, rpk, anggota, wajib: isian.filter((k) => k.wajib),
+    posisi, periode, tabel, no, cabang: posisi ? "i.cabang" : "norm_wilayah(c.cabang)", id: posisi ? no : "d.id::text",
+    menurutId: (n) => posisi ? `${no} = ANY($${n}::text[])` : `d.id = ANY($${n}::bigint[])`,
+    simpanan: new Set(posisi ? locDisimpan(daftarLoc, setting.riwayat!).map((k) => k.kolom) : []),
+    // Area dan jejak update disisipkan sesudah kolom beku supaya tidak memakan tempat yang diam.
+    semua, kolom: [TAMBAHAN[0], ...tampil.slice(0, bekuTampil), TAMBAHAN[1], ...(setting.riwayat ? JEJAK : []), ...tampil.slice(bekuTampil)],
+    loc: new Map(daftarLoc.map((k) => [k.kolom, k])), beku: bekuTampil + 1, params, isian, rpk, anggota, wajib: isian.filter((k) => k.wajib),
+    dari: `${tabel} WHERE ${no} IS NOT NULL AND (${anggota.join(" OR ")})`,
   };
+}
+
+/** Nilai kolom LOC; di posisi lama, yang ikut disimpan diambil dari simpanannya. */
+function sqlLoc(b: Bahan, kode: string): string {
+  if (b.posisi && kode === KUNCI_RPK) return b.no;
+  const j = b.loc.get(kode)!.jenis, cor = j === "tanggal" ? "::text" : j === "angka" ? "::float8" : "";
+  const kini = `d."${kode}"${cor}`;
+  return b.simpanan.has(kode) ? `(CASE WHEN jsonb_exists(i.nilai, '${kode}') THEN (i.nilai->>'${kode}')${cor} ELSE ${kini} END)` : kini;
 }
 
 /** Ekspresi SQL satu kolom. Kodenya selalu berasal dari pengaturan, bukan dari permintaan. */
 function ekspresi(b: Bahan, k: KolomRpk): { nilai: string; jenis: "teks" | "angka" | "tanggal" } | null {
-  if (k.kode === "n_cabang") return { nilai: "norm_wilayah(c.cabang)", jenis: "teks" };
+  if (k.kode === "n_cabang") return { nilai: b.cabang, jenis: "teks" };
   if (k.kode === "n_area") return { nilai: "c.area", jenis: "teks" };
+  if (k.kode === "n_update") return { nilai: "i.jumlah_update::float8", jenis: "angka" };
+  if (k.kode === "n_terakhir") return { nilai: "(i.diubah_pada AT TIME ZONE 'Asia/Jakarta')::date::text", jenis: "tanggal" };
   if (k.asal === "rumus" || (k.asal === "loc" && !b.loc.has(k.kode))) return null;
   const asli = k.asal === "isian" ? "teks" : b.loc.get(k.kode)!.jenis;
-  const e = k.asal === "isian" ? `(i.nilai->>'${k.kode}')` : `d."${k.kode}"`;
+  const e = k.asal === "isian" ? `(i.nilai->>'${k.kode}')` : sqlLoc(b, k.kode);
   if (asli === "angka") return { nilai: `${e}::float8`, jenis: "angka" };
   if (asli === "tanggal") return { nilai: `${e}::text`, jenis: "tanggal" };
   // Teks yang ditampilkan sebagai angka: yang bukan angka dianggap kosong.
@@ -106,7 +146,7 @@ function urutan(b: Bahan, m: MintaNasional): string {
   const uk = m.urut && b.kolom.find((k) => k.kode === m.urut!.kode);
   const ue = uk ? ekspresi(b, uk) : null;
   return (ue ? `NULLIF(${ue.nilai}${ue.jenis === "angka" ? "::text" : ""}, '')${ue.jenis === "angka" ? "::float8" : ""} ${m.urut!.turun ? "DESC" : "ASC"} NULLS LAST, ` : "")
-    + "norm_wilayah(c.cabang), d.agreement_no";
+    + `${b.cabang}, ${b.no}`;
 }
 
 /** Lolos filter kolom rumus: aturannya sama dengan filter di lembar cabang. */
@@ -129,15 +169,13 @@ function lolosRumus(s: SaringNasional, pilih: Set<string> | null, v: Sel): boole
 async function hitungRumus(b: Bahan, id: string[], kode: string[]): Promise<Map<string, Sel[]>> {
   const perlu = kebutuhan(b.semua.map((k) => ({ ...k, tampil: kode.includes(k.kode) })));
   const loc = [...b.loc.values()].filter((k) => perlu.has(k.kolom));
-  const pilih = loc.map((k, n) => `, d."${k.kolom}"${k.jenis === "tanggal" ? "::text" : k.jenis === "angka" ? "::float8" : ""} AS m${n}`).join("");
+  const pilih = loc.map((k, n) => `, ${sqlLoc(b, k.kolom)} AS m${n}`).join("");
   const letak = new Map(loc.map((k, n) => [k.kolom, "m" + n]));
-  const hitung = penghitung(b.semua, Object.fromEntries([...b.loc.values()].map((k) => [k.kolom, k.jenis])), hariIniJakarta());
+  const hitung = penghitung(b.semua, Object.fromEntries([...b.loc.values()].map((k) => [k.kolom, k.jenis])), b.posisi ?? hariIniJakarta());
   const hasil = new Map<string, Sel[]>();
   for (let i = 0; i < id.length; i += PER_HITUNG) {
     const rows = await q<any>(
-      `SELECT d.id::text AS id, i.nilai AS isian${pilih} FROM data_mentah d
-         LEFT JOIN rpk_isian i ON i.periode = $1::date AND i.agreement_no = d.agreement_no
-        WHERE d.id = ANY($2::bigint[])`, [b.params[0], id.slice(i, i + PER_HITUNG)]);
+      `SELECT ${b.id} AS id, i.nilai AS isian${pilih} ${b.tabel} WHERE ${b.menurutId(2)}`, [b.params[0], id.slice(i, i + PER_HITUNG)]);
     for (const r of rows) {
       const dasar = (c: string): Sel => letak.has(c) ? r[letak.get(c)!] ?? null : r.isian?.[c] ?? null;
       hasil.set(r.id, kode.map((c) => hitung(c, dasar)));
@@ -157,7 +195,7 @@ async function penyaring(b: Bahan, m: MintaNasional, kecuali?: string): Promise<
   const disaring = rumus.filter((k) => k.kode !== kecuali && m.saring?.[k.kode]);
   const diurut = rumus.find((k) => k.kode === m.urut?.kode);
   if (!disaring.length && !diurut) return { w, terurut: null };
-  const calon = await q<{ id: string }>(`SELECT d.id::text AS id ${b.dari}${w} ORDER BY ${urutan(b, m)}`, b.params);
+  const calon = await q<{ id: string }>(`SELECT ${b.id} AS id ${b.dari}${w} ORDER BY ${urutan(b, m)}`, b.params);
   const kode = [...new Set([...disaring, ...(diurut ? [diurut] : [])].map((k) => k.kode))];
   const nilai = await hitungRumus(b, calon.map((x) => x.id), kode);
   const aturan = disaring.map((k) => {
@@ -176,31 +214,33 @@ async function penyaring(b: Bahan, m: MintaNasional, kecuali?: string): Promise<
       return String(a).localeCompare(String(c), "id") * arah;
     });
   }
-  return { w: `${w} AND d.id = ANY($${b.params.push(id)}::bigint[])`, terurut: diurut ? id : null };
+  return { w: `${w} AND ${b.menurutId(b.params.push(id))}`, terurut: diurut ? id : null };
 }
 
 /** Mengambil baris menurut id, sesuai urutan id-nya, lalu menghitung kolom rumusnya. */
 function pengambil(b: Bahan) {
   const perlu = kebutuhan(b.semua);
   // Kolom LOC yang tampil atau disebut rumus, ditambah cabang dan area.
-  const medan = [...TAMBAHAN, ...[...b.loc.values()].filter((k) => perlu.has(k.kolom)).map((k) => ({ ...TAMBAHAN[0], kode: k.kolom }))];
+  const jejak = b.kolom.filter((k) => JEJAK.includes(k));
+  const medan = [...TAMBAHAN, ...jejak, ...[...b.loc.values()].filter((k) => perlu.has(k.kolom)).map((k) => ({ ...TAMBAHAN[0], kode: k.kolom }))];
   const pilih = medan.map((k, n) => {
     const l = b.loc.get(k.kode);
-    const e = l ? `d."${k.kode}"${l.jenis === "tanggal" ? "::text" : l.jenis === "angka" ? "::float8" : ""}` : ekspresi(b, k)!.nilai;
+    const e = l ? sqlLoc(b, k.kode) : ekspresi(b, k)!.nilai;
     return `${e} AS m${n}`;
   });
-  const hitung = penghitung(b.semua, Object.fromEntries([...b.loc.values()].map((k) => [k.kolom, k.jenis])), hariIniJakarta());
+  const hitung = penghitung(b.semua, Object.fromEntries([...b.loc.values()].map((k) => [k.kolom, k.jenis])), b.posisi ?? hariIniJakarta());
   const letak = new Map(medan.map((k, i) => [k.kode, "m" + i]));
   const params: any[] = [b.params[0], null];
-  const anggota = sqlAnggota(b.rpk, [...b.loc.values()], params).map((g, n) => `${g} AS g${n}`);
-  return async (id: string[]): Promise<(BarisNasional & { no: string })[]> => {
+  // Aturannya ditulis ulang karena nomor parameternya berbeda dari kueri utama.
+  const anggota = sqlAnggota(b.rpk, [...b.loc.values()], params)
+    .map((g, n) => `${b.posisi ? `(CASE WHEN i.rpk IS NULL THEN ${g} ELSE ${Number(b.rpk[n].id)} = ANY(i.rpk) END)` : g} AS g${n}`);
+  return async (id: string[]): Promise<BarisNasional[]> => {
     if (!id.length) return [];
     const rows = await q<any>(
-      `SELECT ${[...pilih, ...anggota].join(", ")}, d.agreement_no AS no, i.nilai AS isian, i.diubah_pada, COALESCE(u.nama, i.diubah_oleh) AS oleh
-         FROM unnest($2::bigint[]) WITH ORDINALITY h(id, n)
-         JOIN data_mentah d ON d.id = h.id JOIN cabang_api c ON c.branch_id = d.branch_id
-         LEFT JOIN rpk_isian i ON i.periode = $1::date AND i.agreement_no = d.agreement_no
-         LEFT JOIN app_user u ON u.nik = i.diubah_oleh ORDER BY h.n`, [params[0], id, ...params.slice(2)]);
+      `SELECT ${[...pilih, ...anggota].join(", ")}, ${b.id} AS id, ${b.no} AS no, i.nilai AS isian, i.diubah_pada, COALESCE(u.nama, i.diubah_oleh) AS oleh
+         ${b.tabel} LEFT JOIN app_user u ON u.nik = i.diubah_oleh WHERE ${b.menurutId(2)}`, [params[0], id, ...params.slice(2)]);
+    const letakId = new Map(id.map((x, n) => [x, n]));
+    rows.sort((x, y) => letakId.get(x.id)! - letakId.get(y.id)!);
     return rows.map((r) => {
       const isi = r.isian ?? {};
       const dasar = (kode: string): Sel => letak.has(kode) ? r[letak.get(kode)!] ?? null : isi[kode] ?? null;
@@ -214,16 +254,16 @@ function pengambil(b: Bahan) {
 }
 
 export async function halamanNasional(m: MintaNasional) {
-  const b = await siapkan(m.kelompok);
+  const b = await siapkan(m.kelompok, m.posisi);
   const { w, terurut } = await penyaring(b, m);
   const hal = Math.max(0, Math.min(1e5, Math.trunc(Number(m.hal) || 0)));
   const [[{ n }], id] = await Promise.all([
     q<any>(`SELECT count(*)::int AS n ${b.dari}${w}`, b.params),
     terurut ? terurut.slice(hal * PER_HAL, (hal + 1) * PER_HAL).map((x) => ({ id: x }))
-      : q<any>(`SELECT d.id ${b.dari}${w} ORDER BY ${urutan(b, m)} LIMIT ${PER_HAL} OFFSET ${hal * PER_HAL}`, b.params),
+      : q<any>(`SELECT ${b.id} AS id ${b.dari}${w} ORDER BY ${urutan(b, m)} LIMIT ${PER_HAL} OFFSET ${hal * PER_HAL}`, b.params),
   ]);
-  const baris: BarisNasional[] = (await pengambil(b)(id.map((x) => String(x.id)))).map(({ no: _, ...x }) => x);
-  return { kolom: b.kolom, beku: b.beku, periode: periodeRpk(), hal, total: n as number, baris };
+  const baris: BarisNasional[] = await pengambil(b)(id.map((x) => String(x.id)));
+  return { kolom: b.kolom, beku: b.beku, periode: b.periode, posisi: b.posisi, simpanan: [...b.simpanan], hal, total: n as number, baris };
 }
 
 const PER_AMBIL = 4000;
@@ -234,9 +274,9 @@ const PER_AMBIL = 4000;
  * cabang yang mengisi selama berkas disusun.
  */
 export async function unduhanNasional(m: MintaNasional) {
-  const b = await siapkan(m.kelompok);
+  const b = await siapkan(m.kelompok, m.posisi);
   const { w, terurut } = await penyaring(b, m);
-  let daftar = await q<{ id: string; no: string }>(`SELECT d.id::text AS id, d.agreement_no AS no ${b.dari}${w} ORDER BY ${urutan(b, m)}`, b.params);
+  let daftar = await q<{ id: string; no: string }>(`SELECT ${b.id} AS id, ${b.no} AS no ${b.dari}${w} ORDER BY ${urutan(b, m)}`, b.params);
   if (terurut) {
     const peta = new Map(daftar.map((x) => [x.id, x]));
     daftar = terurut.flatMap((x) => peta.get(x) ?? []);
@@ -258,7 +298,7 @@ export async function unduhanNasional(m: MintaNasional) {
 
 /** Nilai yang ada di satu kolom, sesudah filter kolom lain diterapkan. */
 export async function nilaiNasional(m: MintaNasional, kode: string) {
-  const b = await siapkan(m.kelompok);
+  const b = await siapkan(m.kelompok, m.posisi);
   const k = b.kolom.find((x) => x.kode === kode);
   const e = k && ekspresi(b, k);
   if (!k || (!e && k.asal !== "rumus")) throw new HttpError(400, "Kolom ini tidak bisa difilter.");
@@ -268,7 +308,7 @@ export async function nilaiNasional(m: MintaNasional, kode: string) {
     rows = await q<any>(
       `SELECT v, count(*)::int AS n FROM (SELECT ${e.jenis === "angka" ? e.nilai : `NULLIF(${e.nilai}, '')`} AS v ${b.dari}${w}) x GROUP BY 1 LIMIT ${MAKS_NILAI + 1}`, b.params);
   } else {
-    const id = await q<{ id: string }>(`SELECT d.id::text AS id ${b.dari}${w}`, b.params);
+    const id = await q<{ id: string }>(`SELECT ${b.id} AS id ${b.dari}${w}`, b.params);
     const jumlah = new Map<Sel, number>();
     for (const [v] of (await hitungRumus(b, id.map((x) => x.id), [kode])).values()) {
       const x = v === "" ? null : v;
@@ -281,10 +321,10 @@ export async function nilaiNasional(m: MintaNasional, kode: string) {
 }
 
 /** Progres pengisian tiap cabang. */
-export async function ringkasNasional(kelompok?: string) {
-  const b = await siapkan(kelompok);
+export async function ringkasNasional(kelompok?: string, posisi?: unknown) {
+  const b = await siapkan(kelompok, posisi);
   return q<{ cabang: string; area: string; kontrak: number; terisi: number; lengkap: number; terakhir: string | null }>(
-    `SELECT norm_wilayah(c.cabang) AS cabang, min(c.area) AS area, count(*)::int AS kontrak,
+    `SELECT ${b.cabang} AS cabang, min(c.area) AS area, count(*)::int AS kontrak,
             count(*) FILTER (WHERE ${sqlTerisi(b)})::int AS terisi, count(*) FILTER (WHERE ${sqlLengkap(b)})::int AS lengkap,
             max(i.diubah_pada) AS terakhir ${b.dari} GROUP BY 1 ORDER BY 1`, b.params);
 }

@@ -7,12 +7,14 @@ import KotakCari from "@/components/KotakCari";
 import Pilih from "@/components/Pilih";
 import { namaPeriode, waktu } from "@/lib/format";
 import {
-  bacaIsian, berangka, berlaku, kolomBeku, opsiIsian, penghitung, statusIsian, susunSalin, tampilSel, uraiTempel, wajibUntuk,
+  bacaIsian, berangka, berlaku, kolomBeku, KUNCI_RPK, opsiIsian, penghitung, statusIsian, susunSalin, tampilSel, uraiTempel, wajibUntuk,
   type KolomRpk, type Sel,
 } from "@/lib/rpk";
 import type { IsianRpk, LembarRpk } from "@/lib/rpk-db";
 import Editor from "./Editor";
 import { alirkanExcel, KOLOM_JEJAK, NAMA_STATUS, namaBerkas, TIPE_XLSX } from "@/lib/excel-rpk";
+import AturTampil, { useSembunyi } from "./AturTampil";
+import IsiMassal from "./IsiMassal";
 import AlihTampilan from "./AlihTampilan";
 import PilihRpk, { type RpkRingkas } from "./PilihRpk";
 import Unduh from "./Unduh";
@@ -32,8 +34,12 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
   awal: LembarRpk; saya: string; bolehIsi: boolean; pilihan: string[]; nasional: boolean; kelompok: RpkRingkas[]; rpk: string;
 }) {
   const { baris, medan, hariIni } = awal;
-  const kolom = useMemo(() => awal.kolom.filter((k) => k.tampil), [awal.kolom]);
-  const wajib = useMemo(() => kolom.filter((k) => k.asal === "isian" && k.wajib), [kolom]);
+  // Kolom menurut pengaturan, lalu yang tidak disembunyikan di perangkat ini. Filter,
+  // pencarian, status lengkap, dan Excel tetap memakai semuanya.
+  const semuaKolom = useMemo(() => awal.kolom.filter((k) => k.tampil), [awal.kolom]);
+  const [sembunyi, setSembunyi] = useSembunyi();
+  const kolom = useMemo(() => semuaKolom.filter((k) => k.kode === KUNCI_RPK || !sembunyi.has(k.kode)), [semuaKolom, sembunyi]);
+  const wajib = useMemo(() => semuaKolom.filter((k) => k.asal === "isian" && k.wajib), [semuaKolom]);
 
   // Kolom wajib tiap kontrak mengikuti RPK-nya; kombinasinya sedikit, jadi disusun sekali.
   const rpkDari = useMemo(() => {
@@ -55,7 +61,8 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
   const [bukaSaring, setBukaSaring] = useState<{ kode: string; kotak: DOMRect } | null>(null);
   const [isiSampai, setIsiSampai] = useState<number | null>(null);
   const [gulir, setGulir] = useState({ atas: 0, tinggi: 600, lebar: 1200 });
-  const [pesan, setPesan] = useState<{ teks: string; buruk?: boolean } | null>(null);
+  const [pesan, setPesan] = useState<{ teks: string; buruk?: boolean; urung?: boolean } | null>(null);
+  const [massal, setMassal] = useState(false);
   const [simpan, setSimpan] = useState<{ st: "diam" | "proses" | "ok" | "gagal"; teks?: string }>({ st: "diam" });
 
   const wadah = useRef<HTMLDivElement>(null);
@@ -79,20 +86,20 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
    */
   const lolos = useCallback((kecuali?: string) => {
     const kata = cari.trim().toLowerCase();
-    const aktifSaring = kolom.filter((k) => saring[k.kode] && k.kode !== kecuali);
+    const aktifSaring = semuaKolom.filter((k) => saring[k.kode] && k.kode !== kecuali);
     const hasil: number[] = [];
     for (let r = 0; r < baris.length; r++) {
       if (status !== "semua" && (statusIsian(rpkDari(r).wajib, kini.current[baris[r][0] as string]?.nilai) === "lengkap") !== (status === "lengkap")) continue;
       if (!aktifSaring.every((k) => lolosSaring(saring[k.kode], nilai(r, k.kode), tampil(r, k)))) continue;
-      if (kata && !kolom.some((k) => tampil(r, k).toLowerCase().includes(kata))) continue;
+      if (kata && !semuaKolom.some((k) => tampil(r, k).toLowerCase().includes(kata))) continue;
       hasil.push(r);
     }
     return hasil;
-  }, [baris, cari, kolom, nilai, saring, status, tampil, rpkDari]);
+  }, [baris, cari, semuaKolom, nilai, saring, status, tampil, rpkDari]);
 
   const daftar = useMemo(() => {
     const hasil = lolos();
-    const k = urut && kolom.find((x) => x.kode === urut.kode);
+    const k = urut && semuaKolom.find((x) => x.kode === urut.kode);
     if (!k) return hasil;
     const kunci = new Map(hasil.map((r) => [r, nilai(r, k.kode)]));
     const nomor = (v: Sel) => berangka(k.tipe) && v !== null ? Number(v) : NaN;
@@ -104,7 +111,7 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
       const d = !Number.isNaN(m) && !Number.isNaN(n) ? m - n : String(a).localeCompare(String(b), "id", { numeric: true });
       return (urut!.turun ? -d : d) || x - y;
     });
-  }, [lolos, urut, kolom, nilai]);
+  }, [lolos, urut, semuaKolom, nilai]);
 
   useEffect(() => { setAktif((a) => ({ r: 0, c: a.c })); setUjung((a) => ({ r: 0, c: a.c })); wadah.current?.scrollTo({ top: 0 }); }, [saring, urut, cari, status]);
 
@@ -115,11 +122,11 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
     function* isi() {
       for (let i = 0; i < daftar.length; i += 500) yield daftar.slice(i, i + 500).map((r): Sel[] => {
         const x = kini.current[baris[r][0] as string];
-        return [...kolom.map((k) => nilai(r, k.kode)), NAMA_STATUS[statusIsian(rpkDari(r).wajib, x?.nilai)], x?.oleh ?? null, x?.pada ?? null];
+        return [...semuaKolom.map((k) => nilai(r, k.kode)), NAMA_STATUS[statusIsian(rpkDari(r).wajib, x?.nilai)], x?.oleh ?? null, x?.pada ?? null];
       });
     }
     const alir = alirkanExcel({ nama: `RPK ${awal.cabang}`, beku: awal.beku, isi: isi(),
-      kolom: [...kolom.map((k) => ({ label: k.label, lebar: k.lebar, tipe: k.tipe, isian: k.asal === "isian" })), ...KOLOM_JEJAK] });
+      kolom: [...semuaKolom.map((k) => ({ label: k.label, lebar: k.lebar, tipe: k.tipe, isian: k.asal === "isian" })), ...KOLOM_JEJAK] });
     return new Response(alir, { headers: { "content-type": TIPE_XLSX } }).blob();
   };
 
@@ -244,13 +251,23 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
     if (x) riwayat.current[ke === "mundur" ? "maju" : "mundur"].push(pasang(x));
   }
 
-  useEffect(() => { if (!pesan) return; const t = setTimeout(() => setPesan(null), 6000); return () => clearTimeout(t); }, [pesan]);
+  function isiMassal(sel: { r: number; k: string; v: Sel }[], kontrak: number) {
+    setMassal(false);
+    const balik = pasang(sel.map((s) => ({ a: baris[s.r][0] as string, k: s.k, v: s.v })));
+    if (balik.length) { riwayat.current.mundur.push(balik); riwayat.current.maju = []; }
+    setPesan({ teks: `${kontrak.toLocaleString("id-ID")} kontrak diisi.`, urung: true });
+    fokus();
+  }
+  /** Mengganti kolom yang tampil; pilihan sel dikembalikan ke kolom pertama karena nomor kolomnya berubah. */
+  const aturTampil = (s: Set<string>) => { setSunting(null); setAktif((a) => ({ r: a.r, c: 0 })); setUjung((a) => ({ r: a.r, c: 0 })); setSembunyi(s); };
+
+  useEffect(() => { if (!pesan) return; const t = setTimeout(() => setPesan(null), pesan.urung ? 12000 : 6000); return () => clearTimeout(t); }, [pesan]);
 
   // — ukuran dan posisi —
   const kiri = useMemo(() => { let x = LEBAR_NO; return kolom.map((k) => { const y = x; x += k.lebar; return y; }); }, [kolom]);
   const lebarTotal = LEBAR_NO + kolom.reduce((a, k) => a + k.lebar, 0);
   const templat = `${LEBAR_NO}px ${kolom.map((k) => k.lebar + "px").join(" ")}`;
-  const beku = kolomBeku(kolom, awal.beku, gulir.lebar);
+  const beku = kolomBeku(kolom, semuaKolom.slice(0, awal.beku).filter((k) => kolom.includes(k)).length, gulir.lebar);
   const lebarBeku = LEBAR_NO + kolom.slice(0, beku).reduce((a, k) => a + k.lebar, 0);
   const kelasBeku = (c: number) => c < beku ? (c === beku - 1 ? " beku batas" : " beku") : "";
   const gayaBeku = (c: number) => c < beku ? { left: kiri[c] } : undefined;
@@ -411,7 +428,7 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
 
   const dariR = Math.max(0, Math.floor(gulir.atas / TINGGI) - CADANGAN);
   const sampaiR = Math.min(daftar.length, Math.ceil((gulir.atas + gulir.tinggi) / TINGGI) + CADANGAN);
-  const tersaring = kolom.filter((k) => saring[k.kode]);
+  const tersaring = semuaKolom.filter((k) => saring[k.kode]);
   const adaSaring = tersaring.length > 0 || !!cari || status !== "semua";
   const bersihkan = () => { setSaring({}); setCari(""); setStatus("semua"); };
   const gagangBoleh = bolehIsi && kolom.slice(kotak.c1, kotak.c2 + 1).every((k) => k.asal === "isian");
@@ -456,6 +473,8 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
           ))}
           {adaSaring && <button className="rpk-bersih" onClick={bersihkan}>Hapus filter</button>}
           <span className="rpk-jumlah num" role="status">{daftar.length.toLocaleString("id-ID")} kontrak</span>
+          {bolehIsi && <button type="button" className="rpk-unduh" disabled={!daftar.length || !semuaKolom.some((k) => k.asal === "isian")} onClick={() => setMassal(true)}><Ikon nama="pencil" ukuran={16} /> Isi massal</button>}
+          <AturTampil kolom={semuaKolom} sembunyi={sembunyi} onUbah={aturTampil} />
           <Unduh jumlah={daftar.length} nama={namaBerkas("RPK", awal.cabang, kelompok.find((k) => k.id === rpk)?.nama, awal.periode.slice(0, 7))} buat={buatExcel} onGalat={(teks) => setPesan({ teks, buruk: true })} />
         </div>
       </div>
@@ -524,14 +543,16 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
                 nilai={nilai(daftar[aktif.r], kolom[aktif.c].kode)} hariIni={hariIni} onSelesai={selesai} />
       )}
       {bukaSaring && (() => {
-        const k = kolom.find((x) => x.kode === bukaSaring.kode)!;
+        const k = semuaKolom.find((x) => x.kode === bukaSaring.kode)!;
         return <SaringKolom key={k.kode} kolom={k} kotak={bukaSaring.kotak} nilai={saring[k.kode]} arah={urut?.kode === k.kode ? (urut.turun ? "turun" : "naik") : null}
           baris={lolos(k.kode).map((r) => ({ v: nilai(r, k.kode), t: tampil(r, k) }))}
           onUrut={(a) => { setUrut(a ? { kode: k.kode, turun: a === "turun" } : null); setBukaSaring(null); fokus(); }}
           onTerap={(s) => { setSaring(({ [k.kode]: _, ...x }) => s ? { ...x, [k.kode]: s } : x); setBukaSaring(null); fokus(); }}
           onTutup={() => { setBukaSaring(null); fokus(); }} />;
       })()}
-      {pesan && <div className={"rpk-pesan" + (pesan.buruk ? " buruk" : "")} role="alert"><span>{pesan.teks}</span><button aria-label="Tutup pesan" onClick={() => setPesan(null)}>×</button></div>}
+      {massal && <IsiMassal kolom={semuaKolom.filter((k) => k.asal === "isian")} baris={daftar} hariIni={hariIni} disaring={adaSaring} nilai={nilai}
+        boleh={(r, k) => !luar(r, k)} onIsi={isiMassal} onTutup={() => setMassal(false)} />}
+      {pesan && <div className={"rpk-pesan" + (pesan.buruk ? " buruk" : "")} role="alert"><span>{pesan.teks}</span>{pesan.urung && <button className="urung" onClick={() => { urungkan("mundur"); setPesan(null); }}>Urungkan</button>}<button aria-label="Tutup pesan" onClick={() => setPesan(null)}>×</button></div>}
     </>
   );
 }

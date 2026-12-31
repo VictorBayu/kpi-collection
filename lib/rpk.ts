@@ -6,7 +6,8 @@ import { hitung, keTgl, kolomDipakai, Tgl, urai, type Nilai, type Pohon } from "
  * layar pengaturan, dan API supaya ketiganya menilai isian dengan cara sama.
  */
 export type TipeRpk = "teks" | "angka" | "rupiah" | "persen" | "tanggal" | "pilihan" | "daftar_tanggal";
-export type OpsiRpk = { daftar?: string[]; mulai?: "awal" | "hari_ini"; sampai?: "akhir" | "akhir_depan" };
+/** `label` sejajar dengan `daftar`: judul kelompok tiap pilihan. Pilihan selabel selalu berurutan. */
+export type OpsiRpk = { daftar?: string[]; label?: string[]; mulai?: "awal" | "hari_ini"; sampai?: "akhir" | "akhir_depan" };
 export type KolomRpk = {
   kode: string; label: string; asal: "loc" | "rumus" | "isian"; tipe: TipeRpk;
   opsi: OpsiRpk; rumus: string | null; wajib: boolean; tampil: boolean; urutan: number; lebar: number;
@@ -15,6 +16,8 @@ export type KolomRpk = {
 };
 /** Susunan kolom satu RPK: urutan, mana yang tampil dan wajib, dan berapa yang beku. */
 export type TataKolom = { beku: number; kolom: { kode: string; tampil: boolean; wajib: boolean }[] };
+/** Riwayat harian: isian yang tidak disimpan, kolom LOC yang ikut, dan lama simpan dalam bulan. */
+export type SetelanRiwayat = { tanpa: string[]; loc: string[]; bulan: number };
 export type SyaratRpk = { kolom: string; operator: string; nilai: string[] };
 export type AturanRpk = { gabung: "dan" | "atau"; syarat: SyaratRpk[] };
 /**
@@ -72,6 +75,8 @@ export function daftarTanggal(o: OpsiRpk, hariIni: string): string[] {
   const sampai = Date.UTC(y, o.sampai === "akhir_depan" ? m + 1 : m, 0) / 86400000;
   return Array.from({ length: sampai - mulai + 1 }, (_, i) => new Tgl(mulai + i).iso);
 }
+/** Pilihan → labelnya; kosong bila kolomnya tidak memakai label. */
+export const labelOpsi = (k: Pick<KolomRpk, "opsi">) => new Map((k.opsi.label ?? []).map((l, i) => [k.opsi.daftar?.[i] ?? "", l] as const));
 export const opsiIsian = (k: KolomRpk, hariIni: string): string[] =>
   k.tipe === "daftar_tanggal" ? daftarTanggal(k.opsi, hariIni) : k.tipe === "pilihan" ? k.opsi.daftar ?? [] : [];
 
@@ -258,7 +263,6 @@ export function statusIsian(wajib: KolomRpk[], isi: Record<string, Sel> | undefi
   return n === wajib.length && n > 0 ? "lengkap" : n ? "sebagian" : "kosong";
 }
 
-/** Rekap potensi dengan tanggal sebagai kolom. `ukuran` 0 = jumlah kontrak, 1 dst. = nilai ke-n. */
 /** Semua RPK dalam satu tabel dengan kolom RPK. Null bila susunan kolomnya berbeda (simpanan lama). */
 export function gabungPotensi(semua: HasilPotensi[]): HasilPotensi | null {
   const susunan = (h: HasilPotensi) => JSON.stringify([h.kelompok, h.nilai].map((d) => d.map((x) => x.kode)));
@@ -270,6 +274,7 @@ export function gabungPotensi(semua: HasilPotensi[]): HasilPotensi | null {
   };
 }
 
+/** Rekap potensi dengan tanggal sebagai kolom. `ukuran` 0 = jumlah kontrak, 1 dst. = nilai ke-n. */
 export function pivotPotensi(h: HasilPotensi, periode: string, ukuran: number) {
   const g = 2 + h.kelompok.length;
   const tanggal = [...new Set([...daftarTanggal({}, periode), ...h.baris.map((b) => String(b[0]))])].sort();

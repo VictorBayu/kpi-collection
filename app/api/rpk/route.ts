@@ -1,6 +1,7 @@
 import { handler, HttpError } from "@/lib/auth";
 import { q } from "@/lib/db";
-import { aksesRpk, daftarKelompok, daftarKolomRpk, kelompokAkses, muatLembar, periodeRpk, perubahanIsian, pilihKelompok, SQL_CABANG } from "@/lib/rpk-db";
+import { aksesRpk, daftarKelompok, daftarKolomRpk, katalogLoc, kelompokAkses, muatLembar, periodeRpk, perubahanIsian, pilihKelompok, settingRpk, sqlAnggota, SQL_CABANG } from "@/lib/rpk-db";
+import { locDisimpan } from "@/lib/rpk-riwayat";
 import { bacaIsian, gabungTata, hariIniJakarta, type Sel } from "@/lib/rpk";
 
 export const runtime = "nodejs";
@@ -35,6 +36,11 @@ export const GET = handler(async (req) => {
  * saling menimpa. Barisnya dikunci menurut urutan nomor kontrak (ORDER BY)
  * supaya dua simpanan besar di cabang yang sama saling menunggu, bukan
  * saling mengunci sampai salah satunya digagalkan database.
+ *
+ * Riwayat hariannya dicatat dalam perintah yang sama, jadi tidak pernah ada
+ * isian tersimpan tanpa riwayatnya, dan tidak ada perjalanan tambahan ke
+ * database. Simpan otomatis mengirim berkali-kali selama orang mengetik;
+ * satu "update" = pengisian oleh orang yang sama tanpa jeda 10 menit.
  */
 export const POST = handler(async (req) => {
   const a = await aksesRpk();
@@ -46,7 +52,7 @@ export const POST = handler(async (req) => {
   if (!Array.isArray(b.sel) || !b.sel.length) return Response.json({ ok: true, ditolak: [] });
   if (b.sel.length > MAKS_SEL) throw new HttpError(400, `Maksimal ${MAKS_SEL.toLocaleString("id-ID")} sel sekali simpan.`);
 
-  const [master, semuaRpk] = await Promise.all([daftarKolomRpk(), daftarKelompok()]);
+  const [master, semuaRpk, { riwayat }, loc] = await Promise.all([daftarKolomRpk(), daftarKelompok(), settingRpk(), katalogLoc()]);
   const kolom = new Map(gabungTata(master, kelompokAkses(a, semuaRpk), 0).kolom.filter((k) => k.asal === "isian" && k.tampil).map((k) => [k.kode, k]));
   const hariIni = hariIniJakarta();
   const ditolak: { a: string; k: string; pesan: string }[] = [];
@@ -58,16 +64,33 @@ export const POST = handler(async (req) => {
     kontrak.set(no, { ...kontrak.get(no), [kode]: h.nilai });
   }
   if (kontrak.size) {
-    const masuk = await q<{ agreement_no: string }>(
-      `INSERT INTO rpk_isian (periode, agreement_no, cabang, nilai, diubah_oleh)
+    const params: any[] = [cabang, periode, a.nik, JSON.stringify([...kontrak].map(([no, n]) => ({ a: no, n })))];
+    // Nilai null dibiarkan sampai penggabungan di bawah: itulah tanda selnya dikosongkan.
+    const simpan = `INSERT INTO rpk_isian (periode, agreement_no, cabang, nilai, diubah_oleh)
        SELECT $2::date, x.a, $1, x.n, $3 FROM jsonb_to_recordset($4::jsonb) AS x(a text, n jsonb)
         WHERE EXISTS (SELECT 1 FROM data_mentah d WHERE d.agreement_no = x.a AND ${SQL_CABANG(1)})
         ORDER BY x.a
        ON CONFLICT (periode, agreement_no) DO UPDATE
          SET nilai = jsonb_strip_nulls(rpk_isian.nilai || EXCLUDED.nilai), cabang = EXCLUDED.cabang,
-             diubah_oleh = EXCLUDED.diubah_oleh, diubah_pada = now()
-       RETURNING agreement_no`,
-      [cabang, periode, a.nik, JSON.stringify([...kontrak].map(([no, n]) => ({ a: no, n })))]);
+             diubah_oleh = EXCLUDED.diubah_oleh, diubah_pada = now()`;
+    let perintah = `${simpan} RETURNING agreement_no`;
+    if (riwayat) {
+      const ikut = locDisimpan(loc, riwayat).map((k) => `'${k.kolom}', d."${k.kolom}"`);
+      const tanpa = `$${params.push(riwayat.tanpa)}::text[]`;
+      const rpk = sqlAnggota(semuaRpk, loc, params).map((g, n) => `CASE WHEN ${g} THEN ${Number(semuaRpk[n].id)} END`);
+      perintah = `WITH masuk AS (${simpan},
+             jumlah_update = rpk_isian.jumlah_update + CASE WHEN jsonb_strip_nulls(rpk_isian.nilai || EXCLUDED.nilai) IS DISTINCT FROM rpk_isian.nilai
+               AND (rpk_isian.diubah_oleh <> EXCLUDED.diubah_oleh OR rpk_isian.diubah_pada < now() - interval '10 minutes') THEN 1 ELSE 0 END
+           RETURNING agreement_no, cabang, nilai, jumlah_update),
+         catat AS (INSERT INTO rpk_riwayat (periode, agreement_no, tanggal, cabang, nilai, rpk, jumlah_update, diubah_oleh)
+           SELECT $2::date, m.agreement_no, (now() AT TIME ZONE 'Asia/Jakarta')::date, m.cabang, (m.nilai - ${tanpa})${ikut.length ? ` || jsonb_build_object(${ikut.join(", ")})` : ""},
+                  array_remove(ARRAY[${rpk.join(", ")}]::int[], NULL), m.jumlah_update, $3
+             FROM masuk m JOIN data_mentah d ON d.agreement_no = m.agreement_no
+           ON CONFLICT (periode, agreement_no, tanggal) DO UPDATE SET cabang = EXCLUDED.cabang, nilai = EXCLUDED.nilai, rpk = EXCLUDED.rpk,
+             jumlah_update = EXCLUDED.jumlah_update, diubah_oleh = EXCLUDED.diubah_oleh, diubah_pada = now())
+         SELECT agreement_no FROM masuk`;
+    }
+    const masuk = await q<{ agreement_no: string }>(perintah, params);
     const ok = new Set(masuk.map((r) => r.agreement_no));
     for (const [no, n] of kontrak) if (!ok.has(no)) for (const k of Object.keys(n)) ditolak.push({ a: no, k, pesan: `Kontrak ${no} sudah tidak ada di data LOC cabang ini.` });
   }

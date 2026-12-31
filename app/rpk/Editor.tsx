@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MAKS_TEKS, berangka, tampilSel, type KolomRpk, type Sel } from "@/lib/rpk";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { MAKS_TEKS, berangka, labelOpsi, tampilSel, type KolomRpk, type Sel } from "@/lib/rpk";
 
 type Arah = "bawah" | "kanan" | "kiri" | "diam";
 
@@ -16,7 +16,9 @@ export default function Editor({ kolom, kotak, awalan, opsi, nilai, hariIni, onS
 }) {
   const berdaftar = kolom.tipe === "pilihan" || kolom.tipe === "daftar_tanggal";
   const [teks, setTeks] = useState(awalan ?? (berdaftar ? "" : nilai === null ? "" : berangka(kolom.tipe) ? String(nilai).replace(".", ",") : String(nilai)));
-  const cocok = opsi.filter((o) => { const k = teks.trim().toLowerCase(); return !k || tampilSel(o, kolom.tipe).toLowerCase().includes(k); });
+  const label = labelOpsi(kolom), berlabel = label.size > 0;
+  // Mengetik nama labelnya menampilkan seluruh pilihan di bawah label itu.
+  const cocok = opsi.filter((o) => { const k = teks.trim().toLowerCase(); return !k || tampilSel(o, kolom.tipe).toLowerCase().includes(k) || !!label.get(o)?.toLowerCase().includes(k); });
   // Mengetik "5" menuju tanggal 5, bukan 15 atau 25.
   if (teks && kolom.tipe === "daftar_tanggal") cocok.sort((a, b) => Number(+b.slice(8) === +teks) - Number(+a.slice(8) === +teks));
   const [sorot, setSorot] = useState(() => Math.max(0, awalan === null ? opsi.indexOf(String(nilai ?? (kolom.tipe === "daftar_tanggal" ? hariIni : ""))) : 0));
@@ -49,9 +51,9 @@ export default function Editor({ kolom, kotak, awalan, opsi, nilai, hariIni, onS
     }
   }
 
-  const lebar = Math.max(kotak.width, berdaftar ? 200 : 0);
+  const lebar = Math.max(kotak.width, berlabel ? Math.min(380, window.innerWidth - 16) : berdaftar ? 200 : 0), tinggi = berlabel ? 400 : 260;
   const kiri = Math.max(8, Math.min(kotak.left, window.innerWidth - lebar - 8));
-  const keAtas = kotak.bottom + 260 > window.innerHeight && kotak.top > 270;
+  const keAtas = kotak.bottom + tinggi > window.innerHeight && kotak.top > window.innerHeight - kotak.bottom;
   const properti = {
     ref: isian, value: teks, onKeyDown: tombol, "aria-label": kolom.label,
     onChange: (e: any) => { setTeks(e.target.value); setSorot(0); },
@@ -69,14 +71,17 @@ export default function Editor({ kolom, kotak, awalan, opsi, nilai, hariIni, onS
     );
   }
   return (
-    <div className="rpk-daftar" style={{ left: kiri, width: lebar, ...(keAtas ? { bottom: window.innerHeight - kotak.top + 4 } : { top: kotak.bottom + 4 }) }}>
+    <div className={"rpk-daftar" + (berlabel ? " berlabel" : "")} style={{ left: kiri, width: lebar, ...(keAtas ? { bottom: window.innerHeight - kotak.top + 4 } : { top: kotak.bottom + 4 }) }}>
       <input {...properti} role="combobox" aria-expanded aria-controls="rpk-opsi" aria-activedescendant={cocok[sorot] ? `rpk-o-${sorot}` : undefined} placeholder="Ketik untuk mencari" />
       <div id="rpk-opsi" role="listbox" ref={daftar} aria-label={kolom.label}>
         {cocok.map((o, i) => (
-          <div key={o} id={`rpk-o-${i}`} role="option" aria-selected={o === nilai} className={(i === sorot ? "sorot" : "") + (o === nilai ? " ini" : "")}
+          <Fragment key={o}>
+          {label.get(o) && label.get(o) !== label.get(cocok[i - 1]) && <div className="rpk-grup" role="presentation">{label.get(o)}</div>}
+          <div id={`rpk-o-${i}`} role="option" aria-selected={o === nilai} className={(i === sorot ? "sorot" : "") + (o === nilai ? " ini" : "")}
                onPointerDown={(e) => e.preventDefault()} onPointerMove={() => setSorot(i)} onClick={() => tutup(o, "bawah")}>
             {tampilSel(o, kolom.tipe)}{o === hariIni && <small>hari ini</small>}
           </div>
+          </Fragment>
         ))}
         {!cocok.length && <p>Tidak ada pilihan yang cocok</p>}
       </div>

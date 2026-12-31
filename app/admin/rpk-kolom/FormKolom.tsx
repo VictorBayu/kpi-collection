@@ -7,6 +7,7 @@ import {
   daftarTanggal, hariIniJakarta, KUNCI_RPK, NAMA_TIPE, penghitung, periksaRumus, tampilSel, tampilTanggal, TIPE_UNTUK,
   type KolomLoc, type KolomRpk, type Sel, type TipeRpk,
 } from "@/lib/rpk";
+import IsiPilihan, { dariGrup, keGrup } from "./IsiPilihan";
 import { FUNGSI, kolomDipakai, urai } from "@/lib/rpk-rumus";
 
 export type LetakRpk = { id: number; nama: string; tampil: boolean; wajib: boolean };
@@ -22,7 +23,7 @@ export default function FormKolom({ awal, kolom, loc, contoh, terisi, onSimpan, 
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [d, setD] = useState<Draf>(awal);
-  const [pilihan, setPilihan] = useState((awal.opsi.daftar ?? []).join("\n"));
+  const [pilihan, setPilihan] = useState({ grup: keGrup(awal.opsi), berlabel: !!awal.opsi.label });
   const [galat, setGalat] = useState<string | null>(null);
   const [sibuk, setSibuk] = useState(false);
   const [yakin, setYakin] = useState(false);
@@ -35,13 +36,13 @@ export default function FormKolom({ awal, kolom, loc, contoh, terisi, onSimpan, 
     setSibuk(false);
     if (g) { setGalat(g); setYakin(false); }
   }
-  const simpan = () => jalankan(() => onSimpan({ ...d, opsi: d.tipe === "pilihan" ? { daftar: pilihan.split("\n") } : d.opsi }));
+  const simpan = () => jalankan(() => onSimpan({ ...d, opsi: d.tipe === "pilihan" ? dariGrup(pilihan.grup, pilihan.berlabel) : d.opsi }));
   const hariIni = hariIniJakarta();
   const tanggal = d.tipe === "daftar_tanggal" ? daftarTanggal(d.opsi, hariIni) : [];
   const belum = loc.filter((k) => !kolom.some((x) => x.kode === k.kolom));
 
   return (
-    <dialog ref={ref} className={"rpk-dialog" + (d.asal === "rumus" ? " lebar" : "")} onClose={onTutup} aria-labelledby="rpk-dj">
+    <dialog ref={ref} className={"rpk-dialog" + (d.asal === "rumus" ? " lebar" : d.tipe === "pilihan" ? " gulir" : "")} onClose={onTutup} aria-labelledby="rpk-dj">
       <form onSubmit={(e) => { e.preventDefault(); simpan(); }}>
         <header><h2 id="rpk-dj">{d.baru ? JUDUL[d.asal] : awal.label}</h2><button type="button" className="pa-tutup" onClick={onTutup} aria-label="Tutup">×</button></header>
         <div className="rpk-form">
@@ -60,8 +61,7 @@ export default function FormKolom({ awal, kolom, loc, contoh, terisi, onSimpan, 
           </div>
 
           {d.tipe === "pilihan" && (
-            <label className="field"><span>Pilihan, satu per baris</span>
-              <textarea rows={5} value={pilihan} onChange={(e) => { setPilihan(e.target.value); setGalat(null); }} /></label>
+            <IsiPilihan {...pilihan} onUbah={(grup, berlabel) => { setPilihan({ grup, berlabel }); setGalat(null); }} />
           )}
           {d.tipe === "daftar_tanggal" && (
             <>

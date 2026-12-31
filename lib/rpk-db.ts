@@ -3,7 +3,7 @@ import { HttpError, readSession } from "./auth";
 import { petaSusunan } from "./menu-susunan";
 import { muatSusunan } from "./menu-db";
 import { potonganSyarat } from "./rumus";
-import { hariIniJakarta, gabungTata, kebutuhan, KUNCI_RPK, OPERATOR_RPK, type AturanRpk, type KelompokRpk, type KolomLoc, type KolomRpk, type Sel, type TipeRpk } from "./rpk";
+import { hariIniJakarta, gabungTata, kebutuhan, KUNCI_RPK, OPERATOR_RPK, type AturanRpk, type KelompokRpk, type KolomLoc, type KolomRpk, type Sel, type SetelanRiwayat, type TipeRpk } from "./rpk";
 
 /** RPK diisi Atasan berjabatan BCH (BCH F, BCH FE, BCH ME, termasuk MIX). */
 export const jabatanRpk = (jabatan: string | null | undefined) => /^BCH\b/i.test((jabatan ?? "").trim());
@@ -74,9 +74,11 @@ export async function katalogLoc(): Promise<KolomLoc[]> {
 }
 
 /** Aturan lama (sebelum v58) dan jumlah kolom yang dibekukan (bawaan 1, juga sebelum migrasi v57). */
-export async function settingRpk(): Promise<{ aturan: AturanRpk; beku: number }> {
+export async function settingRpk(): Promise<{ aturan: AturanRpk; beku: number; riwayat: SetelanRiwayat | null }> {
   const [r] = await q<any>(`SELECT to_jsonb(s) AS s FROM rpk_setting s WHERE id = 1`);
-  return { aturan: r?.s?.aturan ?? { gabung: "dan", syarat: [] }, beku: r?.s?.beku ?? 1 };
+  return { aturan: r?.s?.aturan ?? { gabung: "dan", syarat: [] }, beku: r?.s?.beku ?? 1,
+    // Kolomnya belum ada = migrasi v61 belum dijalankan; ada tetapi NULL = belum diatur, semua isian disimpan.
+    riwayat: r?.s && "riwayat" in r.s ? { tanpa: [], loc: [], bulan: 12, ...r.s.riwayat } : null };
 }
 
 /** Semua RPK. Sebelum migrasi v58, satu aturan lama berlaku untuk semua BCH. */

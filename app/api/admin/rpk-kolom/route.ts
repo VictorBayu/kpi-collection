@@ -2,6 +2,7 @@ import { requireMenu, handler, HttpError } from "@/lib/auth";
 import { q, auditLog } from "@/lib/db";
 import { daftarKelompok, daftarKolomRpk, jabatanRpk, katalogLoc, periksaAturan, periodeRpk, rapiJabatan, settingRpk, sqlKelompok } from "@/lib/rpk-db";
 import { KUNCI_RPK, periksaRumus, terapkanTata, TIPE_UNTUK, type KelompokRpk, type KolomRpk, type TataKolom } from "@/lib/rpk";
+import { periksaRiwayat, PERLU_V61, ukuranRiwayat } from "@/lib/rpk-riwayat";
 import { kolomDipakai, urai } from "@/lib/rpk-rumus";
 
 export const runtime = "nodejs";
@@ -22,6 +23,12 @@ async function hitungKontrak(kelompok: KelompokRpk[], loc: Awaited<ReturnType<ty
 export const GET = handler(async (req) => {
   await requireMenu(MENU);
   const loc = await katalogLoc();
+
+  if (new URL(req.url).searchParams.has("riwayat")) {
+    const { riwayat } = await settingRpk();
+    if (!riwayat) throw new HttpError(409, PERLU_V61);
+    return Response.json({ riwayat, ukuran: await ukuranRiwayat() });
+  }
 
   // Nilai yang ada di satu kolom teks, untuk pilihan syarat.
   const minta = new URL(req.url).searchParams.get("nilai");
@@ -104,11 +111,23 @@ export const POST = handler(async (req) => {
 
   let opsi = {}, rumus: string | null = null;
   if (b.tipe === "pilihan") {
-    const daftar = [...new Map((Array.isArray(b.opsi?.daftar) ? b.opsi.daftar : []).map((x: any) => String(x).trim()).filter(Boolean)
-      .map((x: string) => [x.toLowerCase(), x])).values()] as string[];
+    const rapi = (x: any) => String(x ?? "").trim().replace(/\s+/g, " ");
+    const label: any[] = Array.isArray(b.opsi?.label) ? b.opsi.label : [];
+    const isi = new Map<string, { v: string; l: string }>();
+    (Array.isArray(b.opsi?.daftar) ? b.opsi.daftar : []).forEach((x: any, i: number) => {
+      const v = rapi(x), l = rapi(label[i]), ada = isi.get(v.toLowerCase());
+      if (!v) return;
+      // Yang tersimpan di isian hanya pilihannya, jadi labelnya harus bisa dipastikan dari situ.
+      if (ada && ada.l.toLowerCase() !== l.toLowerCase()) throw new HttpError(400, `"${v}" ada di dua label. Satu pilihan hanya boleh punya satu label.`);
+      if (!ada) isi.set(v.toLowerCase(), { v, l });
+    });
+    const daftar = [...isi.values()];
     if (!daftar.length) throw new HttpError(400, "Isi minimal satu pilihan.");
-    if (daftar.length > 100 || daftar.some((x) => x.length > 80)) throw new HttpError(400, "Maksimal 100 pilihan, masing-masing 80 huruf.");
-    opsi = { daftar };
+    if (daftar.length > 100 || daftar.some((x) => x.v.length > 80 || x.l.length > 60)) throw new HttpError(400, "Maksimal 100 pilihan, masing-masing 80 huruf, dan label 60 huruf.");
+    // Yang selabel dirapatkan; yang tanpa label di depan supaya tidak terbaca milik label sebelumnya.
+    const urut = [...new Set(["", ...daftar.map((x) => x.l.toLowerCase())])];
+    daftar.sort((x, y) => urut.indexOf(x.l.toLowerCase()) - urut.indexOf(y.l.toLowerCase()));
+    opsi = { daftar: daftar.map((x) => x.v), ...(daftar.some((x) => x.l) && { label: daftar.map((x) => x.l) }) };
   } else if (b.tipe === "daftar_tanggal") {
     opsi = { mulai: b.opsi?.mulai === "hari_ini" ? "hari_ini" : "awal", sampai: b.opsi?.sampai === "akhir_depan" ? "akhir_depan" : "akhir" };
   }
@@ -156,6 +175,14 @@ export const PUT = handler(async (req) => {
     await simpanTata(g.id, tata, admin.nik);
     await auditLog(admin.sub, "rpk_tata.ubah", g.nama, tata);
     return Response.json({ ok: true });
+  }
+  if (b.riwayat) {
+    if (!(await settingRpk()).riwayat) throw new HttpError(409, PERLU_V61);
+    const [kolom, loc] = await Promise.all([daftarKolomRpk(), katalogLoc()]);
+    const riwayat = periksaRiwayat(b.riwayat, kolom, loc);
+    await q(`UPDATE rpk_setting SET riwayat = $1::jsonb, diubah_oleh = $2, diubah_pada = now() WHERE id = 1`, [JSON.stringify(riwayat), admin.nik]);
+    await auditLog(admin.sub, "rpk_riwayat.atur", undefined, riwayat);
+    return Response.json({ riwayat });
   }
   if (b.nasional) {
     const nik = String(b.nasional.nik ?? "");
