@@ -120,10 +120,8 @@ export default function NasionalClient({ labelCabang, kelompok }: { labelCabang:
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "Gagal menyusun Excel. Coba lagi.");
     return r.blob();
   }
-  // Riwayat hanya memuat kontrak yang diisi, jadi jumlah seluruh kontrak pada tanggal lama tidak diketahui.
-  const TOTAL = [2, 5];
-  const excelProgres = () => new Response(alirkanExcel({ nama: "Progres Cabang", kolom: KOLOM_PROGRES.filter((_, i) => !posisi || !TOTAL.includes(i)), beku: 1,
-    isi: [(cabang ?? []).map((c) => [c.cabang, c.area, c.kontrak, c.terisi, c.lengkap, c.kontrak ? c.lengkap / c.kontrak : 0, c.terakhir].filter((_, i) => !posisi || !TOTAL.includes(i)))] }),
+  const excelProgres = () => new Response(alirkanExcel({ nama: "Progres Cabang", kolom: KOLOM_PROGRES, beku: 1,
+    isi: [(cabang ?? []).map((c) => [c.cabang, c.area, c.kontrak, c.terisi, c.lengkap, c.kontrak ? c.lengkap / c.kontrak : 0, c.terakhir])] }),
     { headers: { "content-type": TIPE_XLSX } }).blob();
   const namaRpk = kelompok.find((k) => k.id === rpk)?.nama;
   const bulan = posisi || data?.periode.slice(0, 7);
@@ -136,7 +134,7 @@ export default function NasionalClient({ labelCabang, kelompok }: { labelCabang:
   const kelas = (c: number) => c < beku ? (c === beku - 1 ? " beku batas" : " beku") : "";
   const tersaring = kolom.filter((k) => saring[k.kode]);
   const jml = (f: (c: Cabang) => number) => (cabang ?? []).reduce((a, c) => a + f(c), 0);
-  const total = jml((c) => posisi ? c.terisi : c.kontrak), lengkap = jml((c) => c.lengkap), terisi = jml((c) => c.terisi);
+  const total = jml((c) => c.kontrak), lengkap = jml((c) => c.lengkap), terisi = jml((c) => c.terisi);
   const aktif = (cabang ?? []).filter((c) => c.terisi).length;
 
   const segmen = (
@@ -153,14 +151,14 @@ export default function NasionalClient({ labelCabang, kelompok }: { labelCabang:
         <div className="rpk-kepala">
           <div>
             <h1><JudulMenu asli="Rencana Penanganan Kontrak" /></h1>
-            <p>{data ? namaPeriode(data.periode) : "…"} · Nasional{posisi && <> · posisi {tampilTanggal(posisi)}</>}{cabang && <> · {aktif}{!posisi && ` dari ${cabang.length}`} cabang sudah mengisi</>}</p>
+            <p>{data ? namaPeriode(data.periode) : "…"} · Nasional{posisi && <> · posisi {tampilTanggal(posisi)}</>}{cabang && <> · {aktif} dari {cabang.length} cabang sudah mengisi</>}</p>
           </div>
           <AlihTampilan kini="nasional" labelCabang={labelCabang} />
           {bagian !== "potensi" && <PilihRpk kelompok={kelompok} nilai={rpk} onPilih={(v) => ganti(() => setRpk(v))} />}
           {bagian !== "potensi" && awal && (
             <div className={"rpk-posisi" + (posisi ? " aktif" : "")}>
               <label><span>Posisi tanggal</span><input type="date" min={awal} max={hariIniJakarta()} value={posisi}
-                onChange={(e) => { const v = e.target.value; if (!v || (v >= awal && v <= hariIniJakarta())) ganti(() => { setPosisi(v); if (v && status === "semua") setStatus("terisi"); }); }} /></label>
+                onChange={(e) => { const v = e.target.value; if (!v || (v >= awal && v <= hariIniJakarta())) ganti(() => { setPosisi(v); if (v && !posisi) setStatus("semua"); }); }} /></label>
               {posisi && <button type="button" onClick={() => ganti(() => setPosisi(""))}>Kembali ke saat ini</button>}
             </div>
           )}
@@ -176,7 +174,7 @@ export default function NasionalClient({ labelCabang, kelompok }: { labelCabang:
           {bagian === "kontrak" && (
             <>
               <div className="rpk-segmen" role="group" aria-label="Status pengisian">
-                {STATUS.filter(([v]) => !posisi || v !== "semua").map(([v, l]) => (
+                {STATUS.map(([v, l]) => (
                   <button key={v} aria-pressed={status === v} onClick={() => ganti(() => setStatus(v))}>{l}{cabang && <> <span className="num">{nf(v === "terisi" ? terisi : v === "lengkap" ? lengkap : v === "belum" ? total - lengkap : total)}</span></>}</button>
                 ))}
               </div>
@@ -201,15 +199,15 @@ export default function NasionalClient({ labelCabang, kelompok }: { labelCabang:
       {bagian === "potensi" ? <PotensiNasional segmen={segmen} /> : bagian === "cabang" ? (
         <div className="rpk-lembar rpk-ringkas" ref={wadah} key="cabang">
           <table>
-            <thead><tr><th>Cabang</th><th>Area</th>{!posisi && <th className="r">Kontrak</th>}<th className="r">Sudah diisi</th><th className="r">Lengkap</th>{!posisi && <th>Progres lengkap</th>}<th>Isian terakhir</th></tr></thead>
+            <thead><tr><th>Cabang</th><th>Area</th><th className="r">Kontrak</th><th className="r">Sudah diisi</th><th className="r">Lengkap</th><th>Progres lengkap</th><th>Isian terakhir</th></tr></thead>
             <tbody>
               {(cabang ?? []).map((c) => {
                 const p = c.kontrak ? c.lengkap / c.kontrak * 100 : 0;
                 return (
                   <tr key={c.cabang}>
                     <td><button className="rpk-tautan" onClick={() => lihatCabang(c.cabang)}>{c.cabang}</button></td><td>{c.area}</td>
-                    {!posisi && <td className="r num">{nf(c.kontrak)}</td>}<td className="r num">{nf(c.terisi)}</td><td className="r num">{nf(c.lengkap)}</td>
-                    {!posisi && <td><span className="rpk-bilah"><i><i style={{ width: p + "%" }} /></i><span className="num">{p > 0 && p < 1 ? "<1" : Math.floor(p)}%</span></span></td>}
+                    <td className="r num">{nf(c.kontrak)}</td><td className="r num">{nf(c.terisi)}</td><td className="r num">{nf(c.lengkap)}</td>
+                    <td><span className="rpk-bilah"><i><i style={{ width: p + "%" }} /></i><span className="num">{p > 0 && p < 1 ? "<1" : Math.floor(p)}%</span></span></td>
                     <td>{c.terakhir ? waktu(c.terakhir) : <span className="muted">Belum mengisi</span>}</td>
                   </tr>
                 );
@@ -217,7 +215,6 @@ export default function NasionalClient({ labelCabang, kelompok }: { labelCabang:
             </tbody>
           </table>
           {!cabang && <div className="rpk-kosong">Memuat…</div>}
-          {cabang && !cabang.length && <div className="rpk-kosong"><b>Belum ada cabang yang mengisi sampai tanggal ini</b></div>}
         </div>
       ) : (
         <>

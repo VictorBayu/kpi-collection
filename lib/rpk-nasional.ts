@@ -13,10 +13,10 @@ import { KOLOM_JEJAK, NAMA_STATUS, type KolomExcel } from "./excel-rpk";
  * satu halaman. Kolom rumus dihitung di aplikasi, jadi begitu difilter atau
  * diurutkan, nilainya dihitung dulu untuk semua kontrak yang lolos filter lain.
  *
- * Dengan `posisi`, sumbernya riwayat harian: keadaan terakhir tiap kontrak dari
- * tanggal 1 sampai tanggal itu. Kolom LOC yang ikut disimpan memakai nilai
- * simpanannya, sisanya data LOC saat ini. Kontrak yang sudah hilang dari
- * tarikan tetap muncul karena RPK dan cabangnya ikut tersimpan.
+ * Dengan `posisi`, semua kontrak tetap muncul, tetapi isiannya diambil dari
+ * riwayat harian: keadaan terakhir dari tanggal 1 sampai tanggal itu. Kolom LOC
+ * yang ikut disimpan memakai nilai simpanannya, sisanya data LOC saat ini.
+ * Kontrak yang pernah diisi tetapi sudah hilang dari tarikan ikut ditampilkan.
  */
 export const PER_HAL = 100;
 const MAKS_NILAI = 300;
@@ -39,8 +39,20 @@ const JEJAK: KolomRpk[] = [
 type Bahan = {
   posisi: string | null; periode: string; simpanan: Set<string>;
   /** Ekspresi cabang, area, nomor kontrak, dan kunci barisnya; berbeda antara data saat ini dan posisi. */
-  cabang: string; no: string; id: string; tabel: string; menurutId: (n: number) => string;
-  semua: KolomRpk[]; kolom: KolomRpk[]; loc: Map<string, KolomLoc>; beku: number; dari: string; params: any[]; wajib: KolomRpk[]; isian: KolomRpk[]; rpk: KelompokRpk[]; anggota: string[] };
+  cabang: string; no: string; id: string; tabel: string; tabelId: string; menurutId: (n: number) => string;
+  semua: KolomRpk[]; kolom: KolomRpk[]; loc: Map<string, KolomLoc>; beku: number; dari: string; params: any[]; wajib: KolomRpk[]; isian: KolomRpk[]; rpk: KelompokRpk[]; semuaRpk: KelompokRpk[]; anggota: string[] };
+
+/**
+ * Keanggotaan RPK di posisi lama. Mengikuti aturan saat ini, sama seperti
+ * tampilan biasa. RPK yang tercatat baru dipakai bila kontraknya sekarang tidak
+ * masuk RPK mana pun (mis. sudah lunas atau hilang dari LOC).
+ */
+function anggotaPosisi(rpk: KelompokRpk[], semua: KelompokRpk[], loc: KolomLoc[], params: any[]): string[] {
+  // Tanpa data LOC, syarat seperti "bukan salah satu dari" akan selalu lolos.
+  const aturan = new Map(sqlAnggota(semua, loc, params).map((g, n) => [semua[n].id, `(d.agreement_no IS NOT NULL AND ${g})`]));
+  const luar = `NOT (${[...aturan.values()].join(" OR ")})`;
+  return rpk.map((k) => `(${aturan.get(k.id)} OR (${luar} AND COALESCE(${Number(k.id)} = ANY(i.rpk), FALSE)))`);
+}
 
 async function siapkan(kelompok?: string, minta?: unknown): Promise<Bahan> {
   const posisi = bacaPosisi(minta);
@@ -54,26 +66,30 @@ async function siapkan(kelompok?: string, minta?: unknown): Promise<Bahan> {
   const bekuTampil = tampil.filter((k) => semua.indexOf(k) < beku).length;
   const periode = posisi ? posisi.slice(0, 8) + "01" : periodeRpk();
   const params: any[] = [periode];
-  let anggota = sqlAnggota(rpk, daftarLoc, params);
-  if (posisi) anggota = anggota.map((g, n) => `(CASE WHEN i.rpk IS NULL THEN ${g} ELSE ${Number(rpk[n].id)} = ANY(i.rpk) END)`);
+  const anggota = posisi ? anggotaPosisi(rpk, kelompokSemua, daftarLoc, params) : sqlAnggota(rpk, daftarLoc, params);
   // Tanggalnya sudah lolos bacaPosisi, jadi aman ditulis langsung.
-  const tabel = posisi
-    ? `FROM (SELECT DISTINCT ON (agreement_no) * FROM rpk_riwayat WHERE periode = $1::date AND tanggal <= '${posisi}'::date ORDER BY agreement_no, tanggal DESC) i
-       LEFT JOIN data_mentah d ON d.agreement_no = i.agreement_no
-       LEFT JOIN (SELECT norm_wilayah(cabang) AS nama, min(area) AS area FROM cabang_api GROUP BY 1) c ON c.nama = i.cabang`
+  const catatan = `FROM rpk_riwayat WHERE periode = $1::date AND tanggal <= '${posisi}'::date`;
+  const susun = (riwayat: string) => `FROM (SELECT agreement_no AS no FROM data_mentah UNION SELECT agreement_no ${catatan}) k
+       LEFT JOIN data_mentah d ON d.agreement_no = k.no
+       ${riwayat}
+       LEFT JOIN (SELECT branch_id, norm_wilayah(cabang) AS nama FROM cabang_api) b ON b.branch_id = d.branch_id
+       LEFT JOIN (SELECT norm_wilayah(cabang) AS nama, min(area) AS area FROM cabang_api GROUP BY 1) c ON c.nama = COALESCE(i.cabang, b.nama)`;
+  const tabel = posisi ? susun(`LEFT JOIN (SELECT DISTINCT ON (agreement_no) * ${catatan} ORDER BY agreement_no, tanggal DESC) i ON i.agreement_no = k.no`)
     : `FROM data_mentah d
        JOIN cabang_api c ON c.branch_id = d.branch_id
        LEFT JOIN rpk_isian i ON i.periode = $1::date AND i.agreement_no = d.agreement_no`;
-  const no = posisi ? "i.agreement_no" : "d.agreement_no";
+  // Untuk sedikit kontrak, catatan terakhirnya dicari satu per satu lewat indeks, bukan menyusun seluruh bulan.
+  const tabelId = posisi ? susun(`LEFT JOIN LATERAL (SELECT * ${catatan} AND agreement_no = k.no ORDER BY tanggal DESC LIMIT 1) i ON TRUE`) : tabel;
+  const no = posisi ? "k.no" : "d.agreement_no";
   const isian = tampil.filter((k) => k.asal === "isian");
   return {
-    posisi, periode, tabel, no, cabang: posisi ? "i.cabang" : "norm_wilayah(c.cabang)", id: posisi ? no : "d.id::text",
+    posisi, periode, tabel, tabelId, no, cabang: posisi ? "COALESCE(i.cabang, b.nama)" : "norm_wilayah(c.cabang)", id: posisi ? no : "d.id::text",
     menurutId: (n) => posisi ? `${no} = ANY($${n}::text[])` : `d.id = ANY($${n}::bigint[])`,
     simpanan: new Set(posisi ? locDisimpan(daftarLoc, setting.riwayat!).map((k) => k.kolom) : []),
     // Area dan jejak update disisipkan sesudah kolom beku supaya tidak memakan tempat yang diam.
     semua, kolom: [TAMBAHAN[0], ...tampil.slice(0, bekuTampil), TAMBAHAN[1], ...(setting.riwayat ? JEJAK : []), ...tampil.slice(bekuTampil)],
-    loc: new Map(daftarLoc.map((k) => [k.kolom, k])), beku: bekuTampil + 1, params, isian, rpk, anggota, wajib: isian.filter((k) => k.wajib),
-    dari: `${tabel} WHERE ${no} IS NOT NULL AND (${anggota.join(" OR ")})`,
+    loc: new Map(daftarLoc.map((k) => [k.kolom, k])), beku: bekuTampil + 1, params, isian, rpk, semuaRpk: kelompokSemua, anggota, wajib: isian.filter((k) => k.wajib),
+    dari: `${tabel} WHERE ${no} IS NOT NULL${posisi ? " AND (i.cabang IS NOT NULL OR b.nama IS NOT NULL)" : ""} AND (${anggota.join(" OR ")})`,
   };
 }
 
@@ -175,7 +191,7 @@ async function hitungRumus(b: Bahan, id: string[], kode: string[]): Promise<Map<
   const hasil = new Map<string, Sel[]>();
   for (let i = 0; i < id.length; i += PER_HITUNG) {
     const rows = await q<any>(
-      `SELECT ${b.id} AS id, i.nilai AS isian${pilih} ${b.tabel} WHERE ${b.menurutId(2)}`, [b.params[0], id.slice(i, i + PER_HITUNG)]);
+      `SELECT ${b.id} AS id, i.nilai AS isian${pilih} ${b.tabelId} WHERE ${b.menurutId(2)}`, [b.params[0], id.slice(i, i + PER_HITUNG)]);
     for (const r of rows) {
       const dasar = (c: string): Sel => letak.has(c) ? r[letak.get(c)!] ?? null : r.isian?.[c] ?? null;
       hasil.set(r.id, kode.map((c) => hitung(c, dasar)));
@@ -232,13 +248,13 @@ function pengambil(b: Bahan) {
   const letak = new Map(medan.map((k, i) => [k.kode, "m" + i]));
   const params: any[] = [b.params[0], null];
   // Aturannya ditulis ulang karena nomor parameternya berbeda dari kueri utama.
-  const anggota = sqlAnggota(b.rpk, [...b.loc.values()], params)
-    .map((g, n) => `${b.posisi ? `(CASE WHEN i.rpk IS NULL THEN ${g} ELSE ${Number(b.rpk[n].id)} = ANY(i.rpk) END)` : g} AS g${n}`);
+  const loc = [...b.loc.values()];
+  const anggota = (b.posisi ? anggotaPosisi(b.rpk, b.semuaRpk, loc, params) : sqlAnggota(b.rpk, loc, params)).map((g, n) => `${g} AS g${n}`);
   return async (id: string[]): Promise<BarisNasional[]> => {
     if (!id.length) return [];
     const rows = await q<any>(
       `SELECT ${[...pilih, ...anggota].join(", ")}, ${b.id} AS id, ${b.no} AS no, i.nilai AS isian, i.diubah_pada, COALESCE(u.nama, i.diubah_oleh) AS oleh
-         ${b.tabel} LEFT JOIN app_user u ON u.nik = i.diubah_oleh WHERE ${b.menurutId(2)}`, [params[0], id, ...params.slice(2)]);
+         ${b.tabelId} LEFT JOIN app_user u ON u.nik = i.diubah_oleh WHERE ${b.menurutId(2)}`, [params[0], id, ...params.slice(2)]);
     const letakId = new Map(id.map((x, n) => [x, n]));
     rows.sort((x, y) => letakId.get(x.id)! - letakId.get(y.id)!);
     return rows.map((r) => {
