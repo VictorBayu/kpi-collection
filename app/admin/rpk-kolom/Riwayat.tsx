@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import Ikon from "@/components/Ikon";
 import Pilih from "@/components/Pilih";
 import { tampilTanggal, type KolomLoc, type KolomRpk, type SetelanRiwayat } from "@/lib/rpk";
@@ -31,7 +31,9 @@ export default function Riwayat({ kolom, loc }: { kolom: KolomRpk[]; loc: KolomL
 
   const peringatan = galat && <div className="alert-box bad" role="alert"><span className="alert-ikon">!</span><span>{galat}</span>{!data && <button className="btn ghost sm" onClick={muat}>Coba lagi</button>}</div>;
   if (!data || !s) return peringatan || <div className="card empty">Memuat…</div>;
-  const isian = kolom.filter((k) => k.asal === "isian"), berubah = sidik(s) !== sidik(data.riwayat);
+  const bagian = ([["isian", "Isian cabang"], ["rumus", "Kolom rumus"]] as const)
+    .map(([asal, judul]) => [judul, kolom.filter((k) => k.asal === asal)] as const).filter(([, isi]) => isi.length);
+  const berubah = sidik(s) !== sidik(data.riwayat);
   const label = (k: string) => kolom.find((x) => x.kode === k)?.label ?? loc.find((x) => x.kolom === k)?.label ?? k;
   const ubah = (x: Partial<SetelanRiwayat>) => { setOk(false); setGalat(null); setS({ ...s, ...x }); };
   async function simpan() {
@@ -50,17 +52,21 @@ export default function Riwayat({ kolom, loc }: { kolom: KolomRpk[]; loc: KolomL
         <div><b className="num">{mb(data.ukuran.ukuran)}</b><span>ruang database</span></div>
         <div><b>{data.ukuran.awal ? tampilTanggal(data.ukuran.awal) : "–"}</b><span>catatan pertama</span></div>
       </div>
-      <h2>Isian cabang</h2>
-      <ul>
-        {isian.map((k) => {
-          const nyala = !s.tanpa.includes(k.kode);
-          return (
-            <li key={k.kode}><span>{k.label}</span>
-              <button type="button" className="rpk-saklar" role="switch" aria-checked={nyala} aria-label={`Simpan riwayat ${k.label}`}
-                      onClick={() => ubah({ tanpa: nyala ? [...s.tanpa, k.kode] : s.tanpa.filter((x) => x !== k.kode) })}><i /></button></li>
-          );
-        })}
-      </ul>
+      {bagian.map(([judul, isi]) => (
+        <Fragment key={judul}>
+          <h2>{judul}</h2>
+          <ul>
+            {isi.map((k) => {
+              const nyala = !s.tanpa.includes(k.kode);
+              return (
+                <li key={k.kode}><span>{k.label}</span>
+                  <button type="button" className="rpk-saklar" role="switch" aria-checked={nyala} aria-label={`Simpan riwayat ${k.label}`}
+                          onClick={() => ubah({ tanpa: nyala ? [...s.tanpa, k.kode] : s.tanpa.filter((x) => x !== k.kode) })}><i /></button></li>
+              );
+            })}
+          </ul>
+        </Fragment>
+      ))}
       <h2>Kolom LOC yang ikut disimpan</h2>
       <div className="rpk-s-nilai">
         <Terkunci nama={label("agreement_no")} />

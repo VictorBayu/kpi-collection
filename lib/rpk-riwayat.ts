@@ -1,6 +1,6 @@
 import { q } from "./db";
 import { HttpError } from "./auth";
-import { hariIniJakarta, KUNCI_RPK, type KolomLoc, type KolomRpk, type Sel, type SetelanRiwayat } from "./rpk";
+import { hariIniJakarta, kebutuhan, KUNCI_RPK, penghitung, type KolomLoc, type KolomRpk, type Sel, type SetelanRiwayat } from "./rpk";
 import { daftarKolomRpk, katalogLoc, periodeRpk, settingRpk } from "./rpk-db";
 
 /**
@@ -13,18 +13,53 @@ export const PERLU_V61 = "Jalankan dulu db/schema-rpk-riwayat-v61.sql di Neon.";
 
 /** Kolom isian yang disimpan. Yang dicatat adalah pengecualiannya, jadi kolom isian baru otomatis ikut. */
 export const isianDisimpan = (kolom: KolomRpk[], s: SetelanRiwayat) => kolom.filter((k) => k.asal === "isian" && !s.tanpa.includes(k.kode));
+/** Kolom rumus yang disimpan; aturannya sama dengan isian. */
+export const rumusDisimpan = (kolom: KolomRpk[], s: SetelanRiwayat) => kolom.filter((k) => k.asal === "rumus" && !s.tanpa.includes(k.kode));
 /** Kolom LOC yang ikut disimpan dan masih ada di data tarikan. */
 export const locDisimpan = (loc: KolomLoc[], s: SetelanRiwayat) => loc.filter((k) => s.loc.includes(k.kolom));
 
 export function periksaRiwayat(x: any, kolom: KolomRpk[], loc: KolomLoc[]): SetelanRiwayat {
-  const isian = new Set(kolom.filter((k) => k.asal === "isian").map((k) => k.kode)), ada = new Set(loc.map((k) => k.kolom));
+  const catat = new Set(kolom.filter((k) => k.asal !== "loc").map((k) => k.kode)), ada = new Set(loc.map((k) => k.kolom));
   const unik = (v: any) => [...new Set((Array.isArray(v) ? v : []).map(String))];
-  const s = { tanpa: unik(x?.tanpa).filter((k) => isian.has(k)), loc: unik(x?.loc), bulan: Number(x?.bulan) };
+  const s = { tanpa: unik(x?.tanpa).filter((k) => catat.has(k)), loc: unik(x?.loc), bulan: Number(x?.bulan) };
   if (s.loc.some((k) => !ada.has(k) || k === KUNCI_RPK)) throw new HttpError(400, "Pilihan kolom LOC tidak sah. Muat ulang halaman.");
   if (s.loc.length > MAKS_LOC) throw new HttpError(400, `Maksimal ${MAKS_LOC} kolom LOC.`);
   if (!LAMA_SIMPAN.includes(s.bulan)) throw new HttpError(400, "Pilih lama penyimpanan.");
-  if (s.tanpa.length === isian.size) throw new HttpError(400, "Pilih minimal satu kolom isian.");
+  if (!isianDisimpan(kolom, s).length) throw new HttpError(400, "Pilih minimal satu kolom isian.");
   return s;
+}
+
+/**
+ * Mencatat hasil rumus. Rumus dihitung aplikasi, bukan database, jadi ditulis
+ * sesudah isiannya tersimpan. `bahan` = kolom LOC yang disebut rumusnya.
+ */
+export function pencatatRumus(kolom: KolomRpk[], loc: KolomLoc[], s: SetelanRiwayat) {
+  const simpan = rumusDisimpan(kolom, s);
+  const perlu = kebutuhan(kolom.map((k) => ({ ...k, tampil: simpan.includes(k) })));
+  const bahan = simpan.length ? loc.filter((k) => perlu.has(k.kolom)) : [];
+  return {
+    ada: simpan.length > 0,
+    pilih: bahan.map((k, n) => `, d."${k.kolom}"${k.jenis === "tanggal" ? "::text" : k.jenis === "angka" ? "::float8" : ""} AS m${n}`).join(""),
+    async catat(periode: string, rows: any[]) {
+      if (!simpan.length || !rows.length) return;
+      const letak = new Map(bahan.map((k, n) => [k.kolom, "m" + n]));
+      const hitung = penghitung(kolom, Object.fromEntries(loc.map((k) => [k.kolom, k.jenis])), hariIniJakarta());
+      const isi = rows.map((r) => {
+        const dasar = (c: string): Sel => letak.has(c) ? r[letak.get(c)!] ?? null : r.nilai?.[c] ?? null;
+        // Rumus yang galat tidak dicatat, supaya hasilnya muncul lagi begitu rumusnya dibetulkan.
+        return { a: r.agreement_no, n: Object.fromEntries(simpan.map((k) => [k.kode, hitung(k.kode, dasar)] as const).filter(([, v]) => !String(v ?? "").startsWith("#"))) };
+      });
+      // Hanya mengisi catatan yang belum ditimpa simpanan lain sejak dibaca, dikunci berurutan supaya tidak saling menunggu.
+      await q(
+        `WITH x AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(a text, n jsonb)),
+              kunci AS (SELECT agreement_no, tanggal FROM rpk_riwayat
+                 WHERE periode = $1::date AND tanggal = ($3::timestamptz AT TIME ZONE 'Asia/Jakarta')::date AND diubah_pada = $3::timestamptz
+                   AND agreement_no IN (SELECT a FROM x) ORDER BY agreement_no FOR UPDATE)
+         UPDATE rpk_riwayat r SET nilai = r.nilai || x.n FROM x, kunci
+          WHERE r.periode = $1::date AND r.agreement_no = kunci.agreement_no AND r.tanggal = kunci.tanggal AND x.a = kunci.agreement_no`,
+        [periode, JSON.stringify(isi), rows[0].pada]);
+    },
+  };
 }
 
 /** Tanggal pertama yang bisa dipilih di Nasional; null bila riwayat belum ada. */
@@ -75,13 +110,15 @@ export async function riwayatKontrak(no: string, posisi: string | null): Promise
       WHERE r.periode = $1::date AND r.agreement_no = $2 AND r.tanggal <= $3::date ORDER BY r.tanggal`,
     [(posisi ?? periodeRpk()).slice(0, 8) + "01", no, posisi ?? hariIniJakarta()])]);
   const label = new Map(kolom.map((k) => [k.kode, k]));
-  const lihat = [...isianDisimpan(kolom, s).map((k) => ({ kode: k.kode, label: k.label, tipe: k.tipe })),
-    ...locDisimpan(loc, s).map((k) => ({ kode: k.kolom, label: label.get(k.kolom)?.label ?? k.label, tipe: label.get(k.kolom)?.tipe ?? k.jenis }))];
+  const lihat = [...isianDisimpan(kolom, s).map((k) => ({ kode: k.kode, label: k.label, tipe: k.tipe, rumus: false })),
+    ...rumusDisimpan(kolom, s).map((k) => ({ kode: k.kode, label: k.label, tipe: k.tipe, rumus: true })),
+    ...locDisimpan(loc, s).map((k) => ({ kode: k.kolom, label: label.get(k.kolom)?.label ?? k.label, tipe: label.get(k.kolom)?.tipe ?? k.jenis, rumus: false }))];
   let lalu: Record<string, Sel> = {}, kali = 0;
   const hari = rows.map((r): HariRiwayat => {
-    const ubah = lihat.map((k) => ({ label: k.label, tipe: k.tipe, dari: lalu[k.kode] ?? null, ke: (r.nilai[k.kode] ?? null) as Sel })).filter((x) => x.dari !== x.ke);
+    // Catatan tanpa hasil rumus berarti belum disimpan waktu itu, bukan dikosongkan.
+    const ubah = lihat.filter((k) => !k.rumus || k.kode in r.nilai).map((k) => ({ label: k.label, tipe: k.tipe, dari: lalu[k.kode] ?? null, ke: (r.nilai[k.kode] ?? null) as Sel })).filter((x) => x.dari !== x.ke);
     const x = { tanggal: r.tanggal, oleh: r.oleh, pada: new Date(r.diubah_pada).toISOString(), kali: r.jumlah_update - kali, ubah };
-    lalu = r.nilai; kali = r.jumlah_update;
+    lalu = { ...Object.fromEntries(lihat.filter((k) => k.rumus && k.kode in lalu).map((k) => [k.kode, lalu[k.kode]])), ...r.nilai }; kali = r.jumlah_update;
     return x;
   });
   return { hari: hari.reverse(), total: kali };

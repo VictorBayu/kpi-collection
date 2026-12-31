@@ -1,7 +1,7 @@
 import { handler, HttpError } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { aksesRpk, daftarKelompok, daftarKolomRpk, katalogLoc, kelompokAkses, muatLembar, periodeRpk, perubahanIsian, pilihKelompok, settingRpk, sqlAnggota, SQL_CABANG } from "@/lib/rpk-db";
-import { locDisimpan } from "@/lib/rpk-riwayat";
+import { locDisimpan, pencatatRumus } from "@/lib/rpk-riwayat";
 import { bacaIsian, gabungTata, hariIniJakarta, type Sel } from "@/lib/rpk";
 
 export const runtime = "nodejs";
@@ -40,7 +40,9 @@ export const GET = handler(async (req) => {
  * Riwayat hariannya dicatat dalam perintah yang sama, jadi tidak pernah ada
  * isian tersimpan tanpa riwayatnya, dan tidak ada perjalanan tambahan ke
  * database. Simpan otomatis mengirim berkali-kali selama orang mengetik;
- * satu "update" = pengisian oleh orang yang sama tanpa jeda 10 menit.
+ * Hasil rumus menyusul dalam satu perintah sesudahnya; bila gagal, isiannya
+ * tetap aman dan Nasional menghitungnya dari isian yang tersimpan.
+ * Satu "update" = pengisian oleh orang yang sama tanpa jeda 10 menit.
  */
 export const POST = handler(async (req) => {
   const a = await aksesRpk();
@@ -73,6 +75,7 @@ export const POST = handler(async (req) => {
        ON CONFLICT (periode, agreement_no) DO UPDATE
          SET nilai = jsonb_strip_nulls(rpk_isian.nilai || EXCLUDED.nilai), cabang = EXCLUDED.cabang,
              diubah_oleh = EXCLUDED.diubah_oleh, diubah_pada = now()`;
+    const rumus = riwayat && pencatatRumus(master, loc, riwayat);
     let perintah = `${simpan} RETURNING agreement_no`;
     if (riwayat) {
       const ikut = locDisimpan(loc, riwayat).map((k) => `'${k.kolom}', d."${k.kolom}"`);
@@ -88,9 +91,10 @@ export const POST = handler(async (req) => {
              FROM masuk m JOIN data_mentah d ON d.agreement_no = m.agreement_no
            ON CONFLICT (periode, agreement_no, tanggal) DO UPDATE SET cabang = EXCLUDED.cabang, nilai = EXCLUDED.nilai, rpk = EXCLUDED.rpk,
              jumlah_update = EXCLUDED.jumlah_update, diubah_oleh = EXCLUDED.diubah_oleh, diubah_pada = now())
-         SELECT agreement_no FROM masuk`;
+         SELECT m.agreement_no${rumus?.ada ? `, m.nilai, now()::text AS pada${rumus.pilih}` : ""} FROM masuk m${rumus?.ada ? " JOIN data_mentah d ON d.agreement_no = m.agreement_no" : ""}`;
     }
     const masuk = await q<{ agreement_no: string }>(perintah, params);
+    if (rumus) await rumus.catat(periode, masuk).catch((e) => console.error("Riwayat rumus gagal dicatat", e));
     const ok = new Set(masuk.map((r) => r.agreement_no));
     for (const [no, n] of kontrak) if (!ok.has(no)) for (const k of Object.keys(n)) ditolak.push({ a: no, k, pesan: `Kontrak ${no} sudah tidak ada di data LOC cabang ini.` });
   }

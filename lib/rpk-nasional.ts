@@ -2,7 +2,7 @@ import { q } from "./db";
 import { HttpError } from "./auth";
 import { berangka, bertanggal, gabungTata, hariIniJakarta, kebutuhan, KUNCI_RPK, penghitung, statusIsian, wajibUntuk, type KelompokRpk, type KolomLoc, type KolomRpk, type Sel } from "./rpk";
 import { daftarKelompok, daftarKolomRpk, katalogLoc, periodeRpk, pilihKelompok, settingRpk, sqlAnggota } from "./rpk-db";
-import { bacaPosisi, isianDisimpan, locDisimpan, PERLU_V61 } from "./rpk-riwayat";
+import { bacaPosisi, isianDisimpan, locDisimpan, PERLU_V61, rumusDisimpan } from "./rpk-riwayat";
 import { KOLOM_JEJAK, NAMA_STATUS, type KolomExcel } from "./excel-rpk";
 
 /**
@@ -15,7 +15,7 @@ import { KOLOM_JEJAK, NAMA_STATUS, type KolomExcel } from "./excel-rpk";
  *
  * Dengan `posisi`, semua kontrak tetap muncul, tetapi isiannya diambil dari
  * riwayat harian: keadaan terakhir dari tanggal 1 sampai tanggal itu. Kolom LOC
- * yang ikut disimpan memakai nilai simpanannya, sisanya data LOC saat ini.
+ * dan rumus yang ikut disimpan memakai nilai simpanannya, sisanya data LOC saat ini.
  * Kontrak yang pernah diisi tetapi sudah hilang dari tarikan ikut ditampilkan.
  */
 export const PER_HAL = 100;
@@ -37,7 +37,7 @@ const JEJAK: KolomRpk[] = [
 ];
 
 type Bahan = {
-  posisi: string | null; periode: string; simpanan: Set<string>;
+  posisi: string | null; periode: string; simpanan: Set<string>; rumusSimpanan: Set<string>;
   /** Ekspresi cabang, area, nomor kontrak, dan kunci barisnya; berbeda antara data saat ini dan posisi. */
   cabang: string; no: string; id: string; tabel: string; tabelId: string; menurutId: (n: number) => string;
   semua: KolomRpk[]; kolom: KolomRpk[]; loc: Map<string, KolomLoc>; beku: number; dari: string; params: any[]; wajib: KolomRpk[]; isian: KolomRpk[]; rpk: KelompokRpk[]; semuaRpk: KelompokRpk[]; anggota: string[] };
@@ -86,6 +86,7 @@ async function siapkan(kelompok?: string, minta?: unknown): Promise<Bahan> {
     posisi, periode, tabel, tabelId, no, cabang: posisi ? "COALESCE(i.cabang, b.nama)" : "norm_wilayah(c.cabang)", id: posisi ? no : "d.id::text",
     menurutId: (n) => posisi ? `${no} = ANY($${n}::text[])` : `d.id = ANY($${n}::bigint[])`,
     simpanan: new Set(posisi ? locDisimpan(daftarLoc, setting.riwayat!).map((k) => k.kolom) : []),
+    rumusSimpanan: new Set(posisi ? rumusDisimpan(master, setting.riwayat!).map((k) => k.kode) : []),
     // Area dan jejak update disisipkan sesudah kolom beku supaya tidak memakan tempat yang diam.
     semua, kolom: [TAMBAHAN[0], ...tampil.slice(0, bekuTampil), TAMBAHAN[1], ...(setting.riwayat ? JEJAK : []), ...tampil.slice(bekuTampil)],
     loc: new Map(daftarLoc.map((k) => [k.kolom, k])), beku: bekuTampil + 1, params, isian, rpk, semuaRpk: kelompokSemua, anggota, wajib: isian.filter((k) => k.wajib),
@@ -100,6 +101,10 @@ function sqlLoc(b: Bahan, kode: string): string {
   const kini = `d."${kode}"${cor}`;
   return b.simpanan.has(kode) ? `(CASE WHEN jsonb_exists(i.nilai, '${kode}') THEN (i.nilai->>'${kode}')${cor} ELSE ${kini} END)` : kini;
 }
+
+/** Hasil rumus: di posisi lama dari simpanannya bila ada, selain itu dihitung. */
+const nilaiRumus = (b: Bahan, kode: string, isian: Record<string, Sel> | null, hitung: () => Sel): Sel =>
+  b.rumusSimpanan.has(kode) && isian && kode in isian ? isian[kode] : hitung();
 
 /** Ekspresi SQL satu kolom. Kodenya selalu berasal dari pengaturan, bukan dari permintaan. */
 function ekspresi(b: Bahan, k: KolomRpk): { nilai: string; jenis: "teks" | "angka" | "tanggal" } | null {
@@ -194,7 +199,7 @@ async function hitungRumus(b: Bahan, id: string[], kode: string[]): Promise<Map<
       `SELECT ${b.id} AS id, i.nilai AS isian${pilih} ${b.tabelId} WHERE ${b.menurutId(2)}`, [b.params[0], id.slice(i, i + PER_HITUNG)]);
     for (const r of rows) {
       const dasar = (c: string): Sel => letak.has(c) ? r[letak.get(c)!] ?? null : r.isian?.[c] ?? null;
-      hasil.set(r.id, kode.map((c) => hitung(c, dasar)));
+      hasil.set(r.id, kode.map((c) => nilaiRumus(b, c, r.isian, () => hitung(c, dasar))));
     }
   }
   return hasil;
@@ -261,7 +266,7 @@ function pengambil(b: Bahan) {
       const isi = r.isian ?? {};
       const dasar = (kode: string): Sel => letak.has(kode) ? r[letak.get(kode)!] ?? null : isi[kode] ?? null;
       return {
-        no: r.no, sel: b.kolom.map((k) => k.asal === "rumus" ? hitung(k.kode, dasar) : dasar(k.kode)),
+        no: r.no, sel: b.kolom.map((k) => k.asal === "rumus" ? nilaiRumus(b, k.kode, isi, () => hitung(k.kode, dasar)) : dasar(k.kode)),
         oleh: r.oleh, pada: r.diubah_pada ? new Date(r.diubah_pada).toISOString() : null,
         status: statusIsian(wajibUntuk(b.wajib, b.rpk.filter((_, n) => r["g" + n]).map((g) => g.id)), isi),
       };
