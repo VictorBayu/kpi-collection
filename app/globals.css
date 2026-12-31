@@ -6503,7 +6503,8 @@ body:has(.rpk-halaman) .remah-in{max-width:none}
 .rpk-sambung code{overflow-wrap:anywhere;font-size:12.5px}
 /* Label pada daftar pilihan */
 .rpk-daftar.berlabel [role=listbox]{max-height:320px}
-.rpk-grup{position:sticky;top:0;z-index:1;padding:8px 10px 4px;background:#fff;font-size:12px;line-height:16px;font-weight:600;color:var(--ink-soft)}
+.rpk-grup{position:sticky;top:0;z-index:1;padding:8px 10px 4px;background:#fff;font-size:13px;line-height:18px;font-weight:700;color:var(--ink)}
+.rpk-massal .pilih-grup{font-size:13px;line-height:18px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink)}
 .rpk-daftar.berlabel [role=option]{padding:5px 10px 5px 18px;line-height:18px}
 .rpk-dialog.gulir .rpk-form{overflow-y:auto}
 .rpk-cek{display:inline-flex;align-items:center;gap:8px;min-height:28px;font-size:13.5px;cursor:pointer}
