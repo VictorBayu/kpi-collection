@@ -39,6 +39,9 @@ export function potensiBawaan(kolom: KolomPotensi[]): PotensiRpk {
   };
 }
 
+/** Satu aturan untuk semua RPK. Disalin ke tiap baris RPK; RPK yang baru dibuat ikut memakainya. */
+export const potensiBersama = (kelompok: KelompokRpk[], kolom: KolomPotensi[]) => kelompok.find((k) => k.potensi)?.potensi ?? potensiBawaan(kolom);
+
 /** Nama kolomnya selalu dari katalog, jadi aman disisipkan. */
 function ekspresi(k: KolomPotensi): string {
   if (k.asal === "loc") return `d."${k.kolom}"`;
@@ -55,7 +58,7 @@ function bahan(k: KelompokRpk, p: PotensiRpk, kolom: KolomPotensi[]) {
   const peta = new Map(kolom.map((x) => [x.kolom, x]));
   const ambil = (kode: string) => {
     const x = peta.get(kode);
-    if (!x) throw new HttpError(409, `Kolom ${kode || "tanggal"} di aturan potensi ${k.nama} sudah tidak ada. Perbaiki di CRUD Kolom RPK.`);
+    if (!x) throw new HttpError(409, `Kolom ${kode || "tanggal"} di aturan potensi sudah tidak ada. Perbaiki di CRUD Kolom RPK.`);
     return x;
   };
   p.aturan.syarat.forEach((s) => ambil(s.kolom));
@@ -79,8 +82,7 @@ export async function ujiPotensi(k: KelompokRpk, p: PotensiRpk, kolom: KolomPote
   return r;
 }
 
-async function rekap(k: KelompokRpk, kolom: KolomPotensi[]): Promise<HasilPotensi> {
-  const p = k.potensi ?? potensiBawaan(kolom);
+async function rekap(k: KelompokRpk, p: PotensiRpk, kolom: KolomPotensi[]): Promise<HasilPotensi> {
   const b = bahan(k, p, kolom);
   const kel = p.kelompok.map(b.ambil), nilai = p.nilai.map(b.ambil);
   const rows = await q<any>(
@@ -101,7 +103,8 @@ export type SetPotensi = { posisi: string | null; periode: string; pada: string;
 /** Rekap dari data saat ini. */
 export async function potensiKini(): Promise<SetPotensi> {
   const [kelompok, kolom] = await Promise.all([daftarKelompok(), katalogPotensi()]);
-  return { posisi: null, periode: periodeRpk(), pada: new Date().toISOString(), hasil: await Promise.all(kelompok.map((k) => rekap(k, kolom))) };
+  const p = potensiBersama(kelompok, kolom);
+  return { posisi: null, periode: periodeRpk(), pada: new Date().toISOString(), hasil: await Promise.all(kelompok.map((k) => rekap(k, p, kolom))) };
 }
 
 const belumMigrasi = (e: any) => e?.code === "42P01" || e?.code === "42703";

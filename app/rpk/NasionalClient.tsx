@@ -184,7 +184,7 @@ export default function NasionalClient({ labelCabang, kelompok }: { labelCabang:
         {galat && bagian !== "potensi" && <div className="alert-box bad" role="alert"><span className="alert-ikon">!</span><span>{galat}</span><button className="btn ghost sm" onClick={() => setUlang((n) => n + 1)}>Coba lagi</button></div>}
       </div>
 
-      {bagian === "potensi" ? <PotensiNasional segmen={segmen} rpk={rpk} /> : bagian === "cabang" ? (
+      {bagian === "potensi" ? <PotensiNasional segmen={segmen} /> : bagian === "cabang" ? (
         <div className="rpk-lembar rpk-ringkas" ref={wadah} key="cabang">
           <table>
             <thead><tr><th>Cabang</th><th>Area</th><th className="r">Kontrak</th><th className="r">Sudah diisi</th><th className="r">Lengkap</th><th>Progres lengkap</th><th>Isian terakhir</th></tr></thead>

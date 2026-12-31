@@ -5,7 +5,7 @@ import Ikon from "@/components/Ikon";
 import KotakCari from "@/components/KotakCari";
 import Pilih from "@/components/Pilih";
 import { waktu } from "@/lib/format";
-import { hariIniJakarta, pivotPotensi, tampilTanggal, type HasilPotensi } from "@/lib/rpk";
+import { gabungPotensi, hariIniJakarta, pivotPotensi, tampilTanggal, type HasilPotensi } from "@/lib/rpk";
 import { alirkanExcel, namaBerkas, TIPE_XLSX, type KolomExcel } from "@/lib/excel-rpk";
 import Unduh from "./Unduh";
 
@@ -13,8 +13,8 @@ type Data = { posisi: string | null; periode: string; pada: string; hasil: Hasil
 const nf = (n: number) => Math.round(n).toLocaleString("id-ID");
 
 /** Potensi per cabang dengan tanggal ke samping. Aturannya diatur di CRUD Kolom RPK. */
-export default function PotensiNasional({ segmen, rpk }: { segmen: ReactNode; rpk: string }) {
-  const [pilih, setPilih] = useState(rpk);
+export default function PotensiNasional({ segmen }: { segmen: ReactNode }) {
+  const [pilih, setPilih] = useState("semua");
   const [posisi, setPosisi] = useState("");
   const [ukuran, setUkuran] = useState("");
   const [cari, setCari] = useState("");
@@ -42,7 +42,8 @@ export default function PotensiNasional({ segmen, rpk }: { segmen: ReactNode; rp
     return () => { o.disconnect(); window.removeEventListener("resize", ukur); };
   }, []);
 
-  const h = data?.hasil.find((x) => String(x.rpk.id) === pilih) ?? data?.hasil[0];
+  const gabung = useMemo(() => data ? gabungPotensi(data.hasil) : null, [data]);
+  const h = (pilih === "semua" ? gabung : data?.hasil.find((x) => String(x.rpk.id) === pilih)) ?? data?.hasil[0];
   // Nilai diingat menurut kodenya: tiap RPK bisa punya daftar nilai yang berbeda.
   const n = h ? h.nilai.findIndex((x) => x.kode === ukuran) + 1 : 0;
   const tabel = useMemo(() => {
@@ -69,6 +70,7 @@ export default function PotensiNasional({ segmen, rpk }: { segmen: ReactNode; rp
           {segmen}
           {data && data.hasil.length > 1 && (
             <div className="rpk-segmen" role="group" aria-label="RPK">
+              {gabung && <button aria-pressed={h === gabung} onClick={() => setPilih("semua")}>Semua</button>}
               {data.hasil.map((x) => <button key={x.rpk.id} aria-pressed={x === h} onClick={() => setPilih(String(x.rpk.id))}>{x.rpk.nama}</button>)}
             </div>
           )}

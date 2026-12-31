@@ -259,6 +259,17 @@ export function statusIsian(wajib: KolomRpk[], isi: Record<string, Sel> | undefi
 }
 
 /** Rekap potensi dengan tanggal sebagai kolom. `ukuran` 0 = jumlah kontrak, 1 dst. = nilai ke-n. */
+/** Semua RPK dalam satu tabel dengan kolom RPK. Null bila susunan kolomnya berbeda (simpanan lama). */
+export function gabungPotensi(semua: HasilPotensi[]): HasilPotensi | null {
+  const susunan = (h: HasilPotensi) => JSON.stringify([h.kelompok, h.nilai].map((d) => d.map((x) => x.kode)));
+  if (semua.length < 2 || semua.some((h) => susunan(h) !== susunan(semua[0]))) return null;
+  return {
+    rpk: { id: 0, nama: "Semua" }, kelompok: [{ kode: "rpk", label: "RPK" }, ...semua[0].kelompok], nilai: semua[0].nilai,
+    baris: semua.flatMap((h) => h.baris.map((b) => [b[0], b[1], h.rpk.nama, ...b.slice(2)] as Sel[]))
+      .sort((a, b) => String(a[1]).localeCompare(String(b[1]), "id")),
+  };
+}
+
 export function pivotPotensi(h: HasilPotensi, periode: string, ukuran: number) {
   const g = 2 + h.kelompok.length;
   const tanggal = [...new Set([...daftarTanggal({}, periode), ...h.baris.map((b) => String(b[0]))])].sort();
