@@ -1,12 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Ikon from "@/components/Ikon";
 import Pilih from "@/components/Pilih";
 import { tampilTanggal, type KolomLoc, type KolomRpk, type SetelanRiwayat } from "@/lib/rpk";
 import { NilaiBanyak } from "./Syarat";
 
 type Data = { riwayat: SetelanRiwayat; ukuran: { baris: number; awal: string | null; ukuran: number } };
 const LAMA = [3, 6, 12, 24];
+/** Selalu ada di tiap catatan, jadi ditampilkan tetapi tidak bisa dilepas. */
+const TETAP = ["Cabang", "RPK", "Tanggal", "Diubah oleh", "Diubah pada", "Jumlah Update"];
+const Terkunci = ({ nama }: { nama: string }) => <span className="rpk-tetap" title="Selalu disimpan"><Ikon nama="lock" ukuran={13} />{nama}</span>;
 const mb = (n: number) => (n / 1048576).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + " MB";
 const sidik = (s: SetelanRiwayat) => JSON.stringify([[...s.tanpa].sort(), s.loc, s.bulan]);
 
@@ -59,8 +63,11 @@ export default function Riwayat({ kolom, loc }: { kolom: KolomRpk[]; loc: KolomL
       </ul>
       <h2>Kolom LOC yang ikut disimpan</h2>
       <div className="rpk-s-nilai">
+        <Terkunci nama={label("agreement_no")} />
         <NilaiBanyak nilai={s.loc} pilihan={loc.filter((k) => k.kolom !== "agreement_no").map((k) => k.kolom)} label={label} maks={20} kosong="Tambah kolom" onUbah={(x) => ubah({ loc: x })} />
       </div>
+      <h2>Selalu disimpan</h2>
+      <div className="rpk-s-nilai">{TETAP.map((n) => <Terkunci key={n} nama={n} />)}</div>
       <h2>Lama disimpan</h2>
       <div className="rpk-lama"><Pilih cari={false} nilai={String(s.bulan)} opsi={LAMA.map((n) => ({ nilai: String(n), label: `${n} bulan` }))} onPilih={(v) => ubah({ bulan: Number(v) })} /></div>
       {s.bulan < data.riwayat.bulan && <div className="alert-box warn" role="status"><span className="alert-ikon">!</span><span>Catatan yang lebih lama dari {s.bulan} bulan akan dihapus permanen pada perawatan harian berikutnya.</span></div>}
