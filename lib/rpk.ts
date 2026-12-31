@@ -21,9 +21,15 @@ export type AturanRpk = { gabung: "dan" | "atau"; syarat: SyaratRpk[] };
  * Satu RPK (mis. Front atau End): siapa yang mengerjakannya dan kontrak mana
  * yang masuk. Satu jabatan boleh ada di beberapa RPK dan melihat gabungannya.
  */
-export type KelompokRpk = { id: number; nama: string; jabatan: string[]; aturan: AturanRpk; tata: TataKolom | null };
+export type KelompokRpk = { id: number; nama: string; jabatan: string[]; aturan: AturanRpk; tata: TataKolom | null; potensi?: PotensiRpk | null };
+/** Aturan potensi satu RPK: kolom tanggalnya, kontrak yang dihitung, pengelompokan, dan kolom angka yang dijumlahkan. */
+export type PotensiRpk = { tanggal: string; aturan: AturanRpk; kelompok: string[]; nilai: string[] };
 /** Satu kolom yang tersedia di data LOC hasil tarikan. */
 export type KolomLoc = { kolom: string; label: string; jenis: "teks" | "angka" | "tanggal" };
+/** Kolom untuk aturan potensi; `kelompok` = boleh dipakai mengelompokkan. */
+export type KolomPotensi = KolomLoc & { asal: "loc" | "isian" | "cabang"; kelompok: boolean; daftar?: string[] };
+/** Isi baris: tanggal, cabang, kelompok…, jumlah kontrak, nilai…. */
+export type HasilPotensi = { rpk: { id: number; nama: string }; kelompok: { kode: string; label: string }[]; nilai: { kode: string; label: string }[]; baris: Sel[][] };
 
 export const KUNCI_RPK = "agreement_no";
 export const MAKS_TEKS = 1000;
@@ -250,6 +256,21 @@ export const wajibUntuk = (wajib: KolomRpk[], rpk: number[]) => wajib.filter((k)
 export function statusIsian(wajib: KolomRpk[], isi: Record<string, Sel> | undefined): "kosong" | "sebagian" | "lengkap" {
   const n = wajib.filter((k) => (isi?.[k.kode] ?? "") !== "").length;
   return n === wajib.length && n > 0 ? "lengkap" : n ? "sebagian" : "kosong";
+}
+
+/** Rekap potensi dengan tanggal sebagai kolom. `ukuran` 0 = jumlah kontrak, 1 dst. = nilai ke-n. */
+export function pivotPotensi(h: HasilPotensi, periode: string, ukuran: number) {
+  const g = 2 + h.kelompok.length;
+  const tanggal = [...new Set([...daftarTanggal({}, periode), ...h.baris.map((b) => String(b[0]))])].sort();
+  const letak = new Map(tanggal.map((t, i) => [t, i]));
+  const peta = new Map<string, { kunci: Sel[]; isi: number[]; total: number }>();
+  for (const b of h.baris) {
+    const kunci = b.slice(1, g), id = JSON.stringify(kunci), v = Number(b[g + ukuran]) || 0;
+    if (!peta.has(id)) peta.set(id, { kunci, isi: Array(tanggal.length).fill(0), total: 0 });
+    const x = peta.get(id)!;
+    x.isi[letak.get(String(b[0]))!] += v; x.total += v;
+  }
+  return { tanggal, baris: [...peta.values()] };
 }
 
 /** Tabel hasil salin dari Google Sheets/Excel, termasuk sel berkutip multi-baris. */

@@ -6512,3 +6512,25 @@ body:has(.rpk-halaman) .remah-in{max-width:none}
 .rpk-letak .rpk-centang{align-items:center;padding:8px 14px}
 .rpk-letak .rpk-centang+.rpk-centang{border-top:1px solid var(--line)}
 .rpk-letak b{flex:0 1 160px;font-size:13.5px;font-weight:600}
+.rpk-ukuran{width:170px}
+.rpk-potensi table{width:max-content;min-width:100%}
+.rpk-potensi th,.rpk-potensi td{padding:8px 10px;white-space:nowrap}
+.rpk-potensi thead th{z-index:2}
+.rpk-potensi thead th.kini{color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
+.rpk-potensi tbody th{top:auto;background:#fff;border-bottom-color:var(--line);font-size:13px}
+.rpk-potensi tr>th:first-child{left:0;border-right:1px solid var(--line-strong)}
+.rpk-potensi thead th:first-child{z-index:4}
+.rpk-potensi .total{position:sticky;right:0;background:#F8FAFC;border-left:1px solid var(--line-strong);font-weight:600}
+.rpk-potensi thead .total{z-index:3;background:#F1F5F9}
+.rpk-potensi tfoot th,.rpk-potensi tfoot td{position:sticky;top:auto;bottom:0;z-index:2;background:#F1F5F9;border-top:1px solid var(--line-strong);border-bottom:0;font-weight:600}
+.rpk-potensi tfoot th,.rpk-potensi tfoot .total{z-index:3}
+.rpk-susun{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px 16px;align-items:center;margin:18px 0;padding-top:18px;border-top:1px solid var(--line)}
+.rpk-susun>span{font-size:13px;color:var(--ink-soft)}
+.rpk-tetap{display:inline-flex;align-items:center;height:30px;padding:0 12px;border-radius:99px;background:#E9EEF5;color:#334155;font-size:12.5px;font-weight:500}
+.rpk-sambung{margin-top:16px;padding:18px 20px}
+.rpk-sambung h2{margin:0 0 10px;font-size:15px}
+.rpk-sambung dl{display:grid;grid-template-columns:130px minmax(0,1fr);gap:4px 16px;margin:0;font-size:13px;align-items:center}
+.rpk-sambung dt{color:var(--ink-soft)}
+.rpk-sambung dd{display:flex;align-items:center;gap:6px;min-height:28px;margin:0;min-width:0}
+.rpk-sambung code{overflow-wrap:anywhere;font-size:12.5px}
+@media (max-width:640px){.rpk-ukuran{flex:1 1 150px}.rpk-potensi .total{position:static}.rpk-potensi tfoot .total{right:auto}.rpk-susun,.rpk-sambung dl{grid-template-columns:1fr;gap:6px}}

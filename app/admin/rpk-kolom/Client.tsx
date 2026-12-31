@@ -8,6 +8,7 @@ import FormKolom, { type Contoh, type Draf } from "./FormKolom";
 import AksesNasional, { type PenggunaNasional } from "./AksesNasional";
 import Pilih from "@/components/Pilih";
 import type { Hitung } from "./AturanKontrak";
+import Potensi from "./Potensi";
 import DaftarRpk, { type KelompokHitung } from "./DaftarRpk";
 
 type Data = { kolom: KolomRpk[]; kelompok: KelompokHitung[]; jabatan: string[]; nasional: PenggunaNasional[]; loc: KolomLoc[]; contoh: Contoh[]; terisi: Record<string, number>; hitung: Hitung };
@@ -28,7 +29,7 @@ const BARU: Record<KolomRpk["asal"], Omit<Draf, "rpk">> = {
 
 export default function Client() {
   const [data, setData] = useState<Data | null>(null);
-  const [tab, setTab] = useState<"kolom" | "kontrak" | "nasional">("kolom");
+  const [tab, setTab] = useState<"kolom" | "kontrak" | "potensi" | "nasional">("kolom");
   const [rpkPilih, setRpkPilih] = useState<number | null>(null);
   const [draf, setDraf] = useState<Draf | null>(null);
   const [pesan, setPesan] = useState<{ teks: string; buruk?: boolean } | null>(null);
@@ -111,12 +112,15 @@ export default function Client() {
       <div className="rpk-segmen rk-tab" role="group" aria-label="Bagian pengaturan">
         <button aria-pressed={tab === "kolom"} onClick={() => setTab("kolom")}>Kolom {data && <span className="num">{data.kolom.length}</span>}</button>
         <button aria-pressed={tab === "kontrak"} onClick={() => setTab("kontrak")}>Kontrak yang muncul {data && <span className="num">{data.hitung.kontrak.toLocaleString("id-ID")}</span>}</button>
+        <button aria-pressed={tab === "potensi"} onClick={() => setTab("potensi")}>Potensi</button>
         <button aria-pressed={tab === "nasional"} onClick={() => setTab("nasional")}>Akses nasional {data && <span className="num">{data.nasional.length}</span>}</button>
       </div>
 
       {!data ? (!pesan && <div className="card empty">Memuat…</div>) : tab === "kontrak" ? (
         <DaftarRpk kelompok={data.kelompok} jabatan={data.jabatan} loc={data.loc} onUbah={muat}
           onHapus={async (id) => { const g = await kirim("DELETE", undefined, `?kelompok=${id}`); if (!g) await muat(); return g; }} />
+      ) : tab === "potensi" ? (
+        <Potensi />
       ) : tab === "nasional" ? (
         <AksesNasional daftar={data.nasional} onUbah={async (nik, hapus) => { const g = await kirim("PUT", { nasional: { nik, hapus } }); if (!g) await muat(); return g; }} />
       ) : (

@@ -82,7 +82,7 @@ export async function settingRpk(): Promise<{ aturan: AturanRpk; beku: number }>
 /** Semua RPK. Sebelum migrasi v58, satu aturan lama berlaku untuk semua BCH. */
 export async function daftarKelompok(): Promise<KelompokRpk[]> {
   try {
-    return await q<KelompokRpk>(`SELECT k.id, k.nama, k.jabatan, k.aturan, to_jsonb(k)->'tata' AS tata FROM rpk_kelompok k ORDER BY k.id`);
+    return await q<KelompokRpk>(`SELECT k.id, k.nama, k.jabatan, k.aturan, to_jsonb(k)->'tata' AS tata, to_jsonb(k)->'potensi' AS potensi FROM rpk_kelompok k ORDER BY k.id`);
   } catch (e: any) {
     if (e?.code !== "42P01") throw e;
     return [{ id: 0, nama: "Semua", jabatan: [], aturan: (await settingRpk()).aturan, tata: null }];
@@ -106,7 +106,7 @@ export function periksaAturan(a: any, loc: KolomLoc[]): AturanRpk {
   if (!Array.isArray(a?.syarat) || a.syarat.length > 20) throw new HttpError(400, "Aturan tidak sah.");
   const syarat = a.syarat.map((s: any) => {
     const k = peta.get(String(s?.kolom ?? ""));
-    if (!k) throw new HttpError(400, "Pilih kolom LOC di setiap syarat.");
+    if (!k) throw new HttpError(400, "Pilih kolom di setiap syarat.");
     const op = OPERATOR_RPK.find((o) => o.nilai === s.operator && o.jenis.includes(k.jenis));
     if (!op) throw new HttpError(400, `Pilih pembanding untuk ${k.label}.`);
     const nilai = (Array.isArray(s.nilai) ? s.nilai : []).map((v: any) => String(v).trim()).filter(Boolean).slice(0, 200);
@@ -120,16 +120,16 @@ export function periksaAturan(a: any, loc: KolomLoc[]): AturanRpk {
 }
 
 /** Potongan WHERE aturan kontrak. Nilai lewat parameter, kolom lewat katalog. */
-export function sqlAturan(a: AturanRpk, loc: KolomLoc[], params: any[]): string {
+export function sqlAturan(a: AturanRpk, loc: KolomLoc[], params: any[], ekspresi = (kolom: string) => `d."${kolom}"`): string {
   const peta = new Map(loc.map((k) => [k.kolom, k]));
   const bagian = a.syarat.filter((s) => peta.has(s.kolom)).map((s) => {
     const angka = peta.get(s.kolom)!.jenis === "angka";
     // "sama" dibandingkan sebagai teks di potonganSyarat; 5 dan 5.00 harus dianggap sama.
     if (angka && (s.operator === "sama" || s.operator === "tidak_sama")) {
       params.push(s.nilai[0]);
-      return `d."${s.kolom}" ${s.operator === "sama" ? "=" : "IS DISTINCT FROM"} $${params.length}::numeric`;
+      return `${ekspresi(s.kolom)} ${s.operator === "sama" ? "=" : "IS DISTINCT FROM"} $${params.length}::numeric`;
     }
-    return potonganSyarat(s, `d."${s.kolom}"`, params);
+    return potonganSyarat(s, ekspresi(s.kolom), params);
   });
   return bagian.length ? `(${bagian.join(a.gabung === "atau" ? " OR " : " AND ")})` : "TRUE";
 }

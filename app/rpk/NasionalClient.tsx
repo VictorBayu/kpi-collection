@@ -11,6 +11,7 @@ import type { BarisNasional, SaringNasional, StatusNasional } from "@/lib/rpk-na
 import { alirkanExcel, namaBerkas, TIPE_XLSX, type KolomExcel } from "@/lib/excel-rpk";
 import AlihTampilan from "./AlihTampilan";
 import PilihRpk, { type RpkRingkas } from "./PilihRpk";
+import PotensiNasional from "./PotensiNasional";
 import Unduh from "./Unduh";
 import SaringKolom, { type Saring } from "./SaringKolom";
 
@@ -36,7 +37,7 @@ async function minta(badan: unknown, signal?: AbortSignal) {
 
 /** Gabungan rencana semua cabang untuk Head Office. Hanya baca. */
 export default function NasionalClient({ labelCabang, kelompok }: { labelCabang: string; kelompok: RpkRingkas[] }) {
-  const [bagian, setBagian] = useState<"kontrak" | "cabang">("kontrak");
+  const [bagian, setBagian] = useState<"kontrak" | "cabang" | "potensi">("kontrak");
   const [rpk, setRpk] = useState("");
   const [status, setStatus] = useState<StatusNasional>("terisi");
   const [ketik, setKetik] = useState("");
@@ -131,6 +132,14 @@ export default function NasionalClient({ labelCabang, kelompok }: { labelCabang:
   const total = jml((c) => c.kontrak), lengkap = jml((c) => c.lengkap), terisi = jml((c) => c.terisi);
   const aktif = (cabang ?? []).filter((c) => c.terisi).length;
 
+  const segmen = (
+    <div className="rpk-segmen" role="group" aria-label="Bagian">
+      <button aria-pressed={bagian === "kontrak"} onClick={() => setBagian("kontrak")}>Kontrak</button>
+      <button aria-pressed={bagian === "cabang"} onClick={() => { setBagian("cabang"); setPanel(null); }}>Progres cabang</button>
+      <button aria-pressed={bagian === "potensi"} onClick={() => { setBagian("potensi"); setPanel(null); }}>Potensi</button>
+    </div>
+  );
+
   return (
     <>
       <div className="rpk-atas">
@@ -140,7 +149,7 @@ export default function NasionalClient({ labelCabang, kelompok }: { labelCabang:
             <p>{data ? namaPeriode(data.periode) : "…"} · Nasional{cabang && <> · {aktif} dari {cabang.length} cabang sudah mengisi</>}</p>
           </div>
           <AlihTampilan kini="nasional" labelCabang={labelCabang} />
-          <PilihRpk kelompok={kelompok} nilai={rpk} onPilih={(v) => ganti(() => setRpk(v))} />
+          {bagian !== "potensi" && <PilihRpk kelompok={kelompok} nilai={rpk} onPilih={(v) => ganti(() => setRpk(v))} />}
           {cabang && (
             <div className="rpk-progres" role="img" aria-label={`${lengkap} dari ${total} kontrak lengkap`}>
               <span><b className="num">{nf(lengkap)}</b> dari <span className="num">{nf(total)}</span> lengkap</span>
@@ -148,11 +157,8 @@ export default function NasionalClient({ labelCabang, kelompok }: { labelCabang:
             </div>
           )}
         </div>
-        <div className="rpk-alat">
-          <div className="rpk-segmen" role="group" aria-label="Bagian">
-            <button aria-pressed={bagian === "kontrak"} onClick={() => setBagian("kontrak")}>Kontrak</button>
-            <button aria-pressed={bagian === "cabang"} onClick={() => { setBagian("cabang"); setPanel(null); }}>Progres cabang</button>
-          </div>
+        {bagian !== "potensi" && <div className="rpk-alat">
+          {segmen}
           {bagian === "kontrak" && (
             <>
               <div className="rpk-segmen" role="group" aria-label="Status pengisian">
@@ -174,11 +180,11 @@ export default function NasionalClient({ labelCabang, kelompok }: { labelCabang:
           {bagian === "kontrak"
             ? <Unduh jumlah={muat ? 0 : data?.total ?? 0} nama={namaBerkas("RPK Nasional", namaRpk, bulan)} buat={excelKontrak} onGalat={setGalat} />
             : <Unduh jumlah={cabang?.length ?? 0} satuan="cabang" nama={namaBerkas("Progres RPK", namaRpk, bulan)} buat={excelProgres} onGalat={setGalat} />}
-        </div>
-        {galat && <div className="alert-box bad" role="alert"><span className="alert-ikon">!</span><span>{galat}</span><button className="btn ghost sm" onClick={() => setUlang((n) => n + 1)}>Coba lagi</button></div>}
+        </div>}
+        {galat && bagian !== "potensi" && <div className="alert-box bad" role="alert"><span className="alert-ikon">!</span><span>{galat}</span><button className="btn ghost sm" onClick={() => setUlang((n) => n + 1)}>Coba lagi</button></div>}
       </div>
 
-      {bagian === "cabang" ? (
+      {bagian === "potensi" ? <PotensiNasional segmen={segmen} rpk={rpk} /> : bagian === "cabang" ? (
         <div className="rpk-lembar rpk-ringkas" ref={wadah} key="cabang">
           <table>
             <thead><tr><th>Cabang</th><th>Area</th><th className="r">Kontrak</th><th className="r">Sudah diisi</th><th className="r">Lengkap</th><th>Progres lengkap</th><th>Isian terakhir</th></tr></thead>

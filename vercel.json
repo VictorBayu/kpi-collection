@@ -1,5 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["sin1"],
-  "framework": "nextjs"
+  "framework": "nextjs",
+  "schedules": {
+    "rpk-potensi": {
+      "schedule": "0 18 * * *",
+      "timezone": "Asia/Jakarta",
+      "path": "/api/cron/rpk-potensi",
+      "requestMethod": "GET"
+    }
+  }
 }

@@ -60,6 +60,15 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
   - Bawaan migrasi v58: Front (BCH F, BCH FE) memakai aturan yang berlaku saat itu. End (BCH ME, BCH FE) memuat bucket selain Current, 1-30, dan 31-60, tanpa OD Movement Bukan SA. Jabatan MIX mengikuti pasangannya.
   - Menghapus atau mengubah RPK tidak menghapus isian cabang.
   - Tersimpan di `rpk_kelompok`. Sebelum migrasi v58 dijalankan, aturan lama di `rpk_setting` berlaku untuk semua BCH.
+- **Tab Potensi:** aturan rekap potensi tiap RPK, dari kolom LOC maupun isian cabang (kolom rumus tidak bisa). Yang dihitung hanya kontrak di RPK itu yang lolos syarat dan tanggalnya terisi.
+  - Selalu dikelompokkan per cabang dan RPK; bisa ditambah kolom lain, maksimal 5. Kolom LOC dengan lebih dari 50 isi berbeda (mis. nama nasabah) ditolak supaya rekapnya tidak kembali menjadi daftar kontrak.
+  - Nilai: jumlah kontrak selalu ada; kolom angka lain dijumlahkan. Bawaan sebelum diatur: tanpa syarat, kelompok Product, nilai OSP Harian (`saldo_pokok_harian`).
+  - Kontrak yang masuk dua RPK dihitung di keduanya. Kolom isian yang dipakai aturan potensi tidak bisa dihapus.
+  - Tersimpan di `rpk_kelompok.potensi` (migrasi v60).
+- **API potensi untuk sistem luar:** `GET /api/eksternal/potensi` dengan header `Authorization: Bearer <POTENSI_API_KEY>`. Satu baris per tanggal, cabang, RPK, dan kelompoknya, tanpa nomor kontrak. Mengubah pengelompokan atau nilai di tab Potensi mengubah nama medannya.
+  - Parameter (semua opsional): `rpk`, `cabang`, `dari`, `sampai` (YYYY-MM-DD), `posisi` (tanggal simpanan, atau `terakhir`). Tanpa `posisi`, dihitung dari data saat itu. Tiap pemanggilan tercatat di audit log (`rpk_potensi.api`).
+- **Simpanan harian potensi:** jadwal Vercel `rpk-potensi` di `vercel.json`, tiap hari 18.00 WIB, memanggil `/api/cron/rpk-potensi` dengan `CRON_SECRET`. Disimpan di `rpk_potensi` selama 180 hari; dijalankan ulang di hari yang sama menggantikan yang lama.
+  - Bila `POTENSI_KIRIM_URL` (https) diisi, rekapnya sekaligus dikirim lewat POST, dengan `POTENSI_KIRIM_KEY` sebagai Bearer bila diisi. Bila kiriman gagal, simpanannya tetap ada dan jadwalnya tercatat gagal; tidak dikirim ulang otomatis.
 - **Tab Akses nasional:** daftar NIK yang boleh melihat RPK semua cabang, apa pun peran dan jabatannya. Menunya muncul setelah NIK itu login ulang; pencabutan langsung berlaku.
 
 ## Create Indicator
@@ -332,6 +341,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 - Isian tersimpan otomatis per sel. Bila koneksi putus, isiannya ditahan di layar dan dikirim ulang.
 - **Pengisian bersamaan:** tiap kontrak punya baris sendiri, jadi antar cabang tidak bisa saling menimpa. Dua BCH di cabang yang sama boleh mengisi kontrak yang sama di kolom berbeda; bila selnya persis sama, yang terakhir disimpan yang berlaku. Selama tarikan LOC mengganti data, simpanan menunggu sebentar lalu tetap masuk.
 - **Nasional:** gabungan rencana semua cabang untuk admin dan NIK di Akses nasional. Bagian Kontrak memuat isian per kontrak, 100 baris per halaman, dengan filter dan urutan per kolom dari database. Bagian Progres cabang memuat jumlah kontrak, yang sudah diisi, dan yang lengkap; klik nama cabang untuk melihat isinya. Kolom rumus tampil tetapi tidak bisa difilter di sini. Data dimuat ulang lewat tombol panah melingkar.
+- **Potensi (Nasional › Potensi):** rekap isian per cabang dengan tanggal ke samping, menurut aturan potensi tiap RPK. Mengikuti data LOC saat dibuka, jadi kontrak yang sudah keluar dari RPK (mis. Lunas) tidak lagi dihitung. Pilih Posisi untuk melihat simpanan harian. Cabang tanpa potensi tidak muncul.
 - **Unduh Excel:** berisi baris yang sedang tampil sesuai filter, pencarian, urutan, dan RPK yang dipilih, ditambah status pengisian, pengubah terakhir, dan waktunya (jam Jakarta). Di Nasional, semua halaman ikut terunduh, bukan hanya halaman yang terlihat, dan unduhannya tercatat di audit log (`rpk_nasional.unduh`). Di Progres cabang, yang diunduh tabel progresnya. Bila tarikan LOC mengganti data saat berkas nasional disusun, unduhan dihentikan dan perlu diulang.
 - Nomor baris hijau = semua kolom wajib terisi; kuning = baru sebagian, dan sel yang kurang ikut kuning.
 - **Filter:** tombol di kepala kolom untuk mengurutkan, memilih nilai, dan rentang angka/tanggal. Filter beberapa kolom digabung. Baris yang sedang diisi tidak ikut tersaring sampai filternya diubah.

@@ -220,6 +220,8 @@ export const DELETE = handler(async (req) => {
     try { return kolomDipakai(urai(x.rumus ?? "")).has(kode); } catch { return false; }
   });
   if (pemakai.length) throw new HttpError(400, `Dipakai rumus ${pemakai.map((x) => x.label).join(", ")}. Ubah rumusnya dulu.`);
+  const potensi = k.asal !== "isian" ? [] : (await daftarKelompok()).filter((g) => g.potensi && (g.potensi.tanggal === kode || g.potensi.kelompok.includes(kode) || g.potensi.nilai.includes(kode) || g.potensi.aturan.syarat.some((s) => s.kolom === kode)));
+  if (potensi.length) throw new HttpError(400, `Dipakai aturan potensi ${potensi.map((g) => g.nama).join(", ")}. Ubah aturannya dulu.`);
   await q(`DELETE FROM rpk_kolom WHERE kode = $1`, [kode]);
   await auditLog(admin.sub, "rpk_kolom.hapus", kode, k);
   return Response.json({ ok: true });
