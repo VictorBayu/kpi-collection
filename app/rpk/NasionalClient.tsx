@@ -215,11 +215,9 @@ export default function NasionalClient({ labelCabang, kelompok }: { labelCabang:
                   <div key={k.kode} role="columnheader" className={"rpk-kol " + k.asal + kelas(c)} style={c < beku ? { left: kiri[c] } : undefined}
                        aria-sort={urut?.kode === k.kode ? (urut.turun ? "descending" : "ascending") : undefined}>
                     <span title={k.label}>{k.label}</span>
-                    {k.asal !== "rumus" && (
-                      <button className={saring[k.kode] || urut?.kode === k.kode ? "on" : ""} aria-label={`Filter dan urutkan ${k.label}`} aria-haspopup="dialog" onClick={(e) => buka(k, e.currentTarget)}>
-                        {urut?.kode === k.kode && !saring[k.kode] ? (urut.turun ? "↓" : "↑") : <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><path d="M2 4h10M4 7h6M6 10h2" /></svg>}
-                      </button>
-                    )}
+                    <button className={saring[k.kode] || urut?.kode === k.kode ? "on" : ""} aria-label={`Filter dan urutkan ${k.label}`} aria-haspopup="dialog" onClick={(e) => buka(k, e.currentTarget)}>
+                      {urut?.kode === k.kode && !saring[k.kode] ? (urut.turun ? "↓" : "↑") : <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><path d="M2 4h10M4 7h6M6 10h2" /></svg>}
+                    </button>
                   </div>
                 ))}
               </div>

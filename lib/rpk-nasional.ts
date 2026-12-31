@@ -9,11 +9,12 @@ import { KOLOM_JEJAK, NAMA_STATUS, type KolomExcel } from "./excel-rpk";
  *
  * Jumlahnya bisa puluhan ribu kontrak, jadi berbeda dari lembar cabang,
  * filter, urutan, dan halamannya dikerjakan database; browser hanya menerima
- * satu halaman. Karena itu kolom rumus (dihitung di aplikasi) tampil di sini
- * tetapi tidak bisa difilter atau diurutkan.
+ * satu halaman. Kolom rumus dihitung di aplikasi, jadi begitu difilter atau
+ * diurutkan, nilainya dihitung dulu untuk semua kontrak yang lolos filter lain.
  */
 export const PER_HAL = 100;
 const MAKS_NILAI = 300;
+const PER_HITUNG = 10000;
 export type StatusNasional = "terisi" | "lengkap" | "belum" | "semua";
 export type SaringNasional = { pilih?: Sel[]; min?: string; maks?: string; teks?: string };
 export type MintaNasional = { kelompok?: string; hal?: number; cari?: string; status?: StatusNasional; saring?: Record<string, SaringNasional>; urut?: { kode: string; turun: boolean } | null };
@@ -108,6 +109,76 @@ function urutan(b: Bahan, m: MintaNasional): string {
     + "norm_wilayah(c.cabang), d.agreement_no";
 }
 
+/** Lolos filter kolom rumus: aturannya sama dengan filter di lembar cabang. */
+function lolosRumus(s: SaringNasional, pilih: Set<string> | null, v: Sel): boolean {
+  const teks = v === null ? "" : String(v);
+  if (pilih && !pilih.has(teks)) return false;
+  if (s.teks && !teks.toLowerCase().includes(String(s.teks).toLowerCase())) return false;
+  if (!s.min && !s.maks) return true;
+  if (teks === "") return false;
+  const tgl = /^\d{4}-/.test(String(s.min || s.maks));
+  const x = tgl ? teks : Number(v);
+  if (typeof x === "number" && Number.isNaN(x)) return false;
+  return (!s.min || x >= (tgl ? s.min : Number(s.min))) && (!s.maks || x <= (tgl ? s.maks : Number(s.maks)));
+}
+
+/**
+ * Nilai kolom rumus untuk kontrak yang id-nya diberikan, sepotong-sepotong
+ * supaya jawaban database tidak kebesaran. Hanya kolom bahan yang diambil.
+ */
+async function hitungRumus(b: Bahan, id: string[], kode: string[]): Promise<Map<string, Sel[]>> {
+  const perlu = kebutuhan(b.semua.map((k) => ({ ...k, tampil: kode.includes(k.kode) })));
+  const loc = [...b.loc.values()].filter((k) => perlu.has(k.kolom));
+  const pilih = loc.map((k, n) => `, d."${k.kolom}"${k.jenis === "tanggal" ? "::text" : k.jenis === "angka" ? "::float8" : ""} AS m${n}`).join("");
+  const letak = new Map(loc.map((k, n) => [k.kolom, "m" + n]));
+  const hitung = penghitung(b.semua, Object.fromEntries([...b.loc.values()].map((k) => [k.kolom, k.jenis])), hariIniJakarta());
+  const hasil = new Map<string, Sel[]>();
+  for (let i = 0; i < id.length; i += PER_HITUNG) {
+    const rows = await q<any>(
+      `SELECT d.id::text AS id, i.nilai AS isian${pilih} FROM data_mentah d
+         LEFT JOIN rpk_isian i ON i.periode = $1::date AND i.agreement_no = d.agreement_no
+        WHERE d.id = ANY($2::bigint[])`, [b.params[0], id.slice(i, i + PER_HITUNG)]);
+    for (const r of rows) {
+      const dasar = (c: string): Sel => letak.has(c) ? r[letak.get(c)!] ?? null : r.isian?.[c] ?? null;
+      hasil.set(r.id, kode.map((c) => hitung(c, dasar)));
+    }
+  }
+  return hasil;
+}
+
+/**
+ * WHERE dan urutan untuk satu permintaan. Filter dan urutan kolom rumus tidak
+ * bisa ditulis sebagai SQL: id kontrak yang lolos dihitung di sini, lalu ikut
+ * menjadi syarat. `terurut` terisi bila urutannya juga menurut kolom rumus.
+ */
+async function penyaring(b: Bahan, m: MintaNasional, kecuali?: string): Promise<{ w: string; terurut: string[] | null }> {
+  const w = syarat(b, m, kecuali);
+  const rumus = b.kolom.filter((k) => k.asal === "rumus");
+  const disaring = rumus.filter((k) => k.kode !== kecuali && m.saring?.[k.kode]);
+  const diurut = rumus.find((k) => k.kode === m.urut?.kode);
+  if (!disaring.length && !diurut) return { w, terurut: null };
+  const calon = await q<{ id: string }>(`SELECT d.id::text AS id ${b.dari}${w} ORDER BY ${urutan(b, m)}`, b.params);
+  const kode = [...new Set([...disaring, ...(diurut ? [diurut] : [])].map((k) => k.kode))];
+  const nilai = await hitungRumus(b, calon.map((x) => x.id), kode);
+  const aturan = disaring.map((k) => {
+    const s = m.saring![k.kode];
+    return { s, n: kode.indexOf(k.kode), pilih: Array.isArray(s.pilih) ? new Set(s.pilih.map((v) => v === null ? "" : String(v))) : null };
+  });
+  let id = calon.map((x) => x.id).filter((x) => aturan.every((a) => lolosRumus(a.s, a.pilih, nilai.get(x)?.[a.n] ?? null)));
+  if (diurut) {
+    const n = kode.indexOf(diurut.kode), arah = m.urut!.turun ? -1 : 1, angka = berangka(diurut.tipe);
+    const kunci = (x: string) => nilai.get(x)?.[n] ?? "";
+    // Sort bersifat stabil: nilai yang sama tetap berurutan cabang lalu nomor kontrak. Kosong di bawah.
+    id = id.sort((x, y) => {
+      const a = kunci(x), c = kunci(y);
+      if (a === "" || c === "") return a === c ? 0 : a === "" ? 1 : -1;
+      if (angka) { const p = Number(a), r = Number(c); if (!Number.isNaN(p) && !Number.isNaN(r)) return (p - r) * arah; }
+      return String(a).localeCompare(String(c), "id") * arah;
+    });
+  }
+  return { w: `${w} AND d.id = ANY($${b.params.push(id)}::bigint[])`, terurut: diurut ? id : null };
+}
+
 /** Mengambil baris menurut id, sesuai urutan id-nya, lalu menghitung kolom rumusnya. */
 function pengambil(b: Bahan) {
   const perlu = kebutuhan(b.semua);
@@ -144,11 +215,12 @@ function pengambil(b: Bahan) {
 
 export async function halamanNasional(m: MintaNasional) {
   const b = await siapkan(m.kelompok);
-  const w = syarat(b, m);
+  const { w, terurut } = await penyaring(b, m);
   const hal = Math.max(0, Math.min(1e5, Math.trunc(Number(m.hal) || 0)));
   const [[{ n }], id] = await Promise.all([
     q<any>(`SELECT count(*)::int AS n ${b.dari}${w}`, b.params),
-    q<any>(`SELECT d.id ${b.dari}${w} ORDER BY ${urutan(b, m)} LIMIT ${PER_HAL} OFFSET ${hal * PER_HAL}`, b.params),
+    terurut ? terurut.slice(hal * PER_HAL, (hal + 1) * PER_HAL).map((x) => ({ id: x }))
+      : q<any>(`SELECT d.id ${b.dari}${w} ORDER BY ${urutan(b, m)} LIMIT ${PER_HAL} OFFSET ${hal * PER_HAL}`, b.params),
   ]);
   const baris: BarisNasional[] = (await pengambil(b)(id.map((x) => String(x.id)))).map(({ no: _, ...x }) => x);
   return { kolom: b.kolom, beku: b.beku, periode: periodeRpk(), hal, total: n as number, baris };
@@ -163,8 +235,12 @@ const PER_AMBIL = 4000;
  */
 export async function unduhanNasional(m: MintaNasional) {
   const b = await siapkan(m.kelompok);
-  const w = syarat(b, m);
-  const daftar = await q<{ id: string; no: string }>(`SELECT d.id::text AS id, d.agreement_no AS no ${b.dari}${w} ORDER BY ${urutan(b, m)}`, b.params);
+  const { w, terurut } = await penyaring(b, m);
+  let daftar = await q<{ id: string; no: string }>(`SELECT d.id::text AS id, d.agreement_no AS no ${b.dari}${w} ORDER BY ${urutan(b, m)}`, b.params);
+  if (terurut) {
+    const peta = new Map(daftar.map((x) => [x.id, x]));
+    daftar = terurut.flatMap((x) => peta.get(x) ?? []);
+  }
   const ambil = pengambil(b);
   async function* isi() {
     for (let i = 0; i < daftar.length; i += PER_AMBIL) {
@@ -185,11 +261,23 @@ export async function nilaiNasional(m: MintaNasional, kode: string) {
   const b = await siapkan(m.kelompok);
   const k = b.kolom.find((x) => x.kode === kode);
   const e = k && ekspresi(b, k);
-  if (!e) throw new HttpError(400, "Kolom ini tidak bisa difilter.");
-  const rows = await q<any>(
-    `SELECT v, count(*)::int AS n FROM (SELECT ${e.jenis === "angka" ? e.nilai : `NULLIF(${e.nilai}, '')`} AS v ${b.dari}${syarat(b, m, kode)}) x GROUP BY 1 LIMIT ${MAKS_NILAI + 1}`, b.params);
+  if (!k || (!e && k.asal !== "rumus")) throw new HttpError(400, "Kolom ini tidak bisa difilter.");
+  const { w } = await penyaring(b, m, kode);
+  let rows: { v: Sel; n: number }[];
+  if (e) {
+    rows = await q<any>(
+      `SELECT v, count(*)::int AS n FROM (SELECT ${e.jenis === "angka" ? e.nilai : `NULLIF(${e.nilai}, '')`} AS v ${b.dari}${w}) x GROUP BY 1 LIMIT ${MAKS_NILAI + 1}`, b.params);
+  } else {
+    const id = await q<{ id: string }>(`SELECT d.id::text AS id ${b.dari}${w}`, b.params);
+    const jumlah = new Map<Sel, number>();
+    for (const [v] of (await hitungRumus(b, id.map((x) => x.id), [kode])).values()) {
+      const x = v === "" ? null : v;
+      jumlah.set(x, (jumlah.get(x) ?? 0) + 1);
+    }
+    rows = [...jumlah].map(([v, n]) => ({ v, n }));
+  }
   // Terlalu banyak nilai berbeda (nomor kontrak, nama): dicari dengan teks, bukan dicentang.
-  return rows.length > MAKS_NILAI ? { isi: [], bebas: true } : { isi: rows as { v: Sel; n: number }[], bebas: false };
+  return rows.length > MAKS_NILAI ? { isi: [], bebas: true } : { isi: rows, bebas: false };
 }
 
 /** Progres pengisian tiap cabang. */
