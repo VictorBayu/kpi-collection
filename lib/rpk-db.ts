@@ -58,14 +58,16 @@ const SINGKATAN = /\b(id|nik|ro|sp|wo|ovd|ptp|bch|spv|pic|kd|sa|tt|ral)\b/gi;
 /**
  * Seluruh kolom hasil tarikan LOC. Dibaca dari susunan tabelnya, bukan hanya
  * dari CRUD Kolom API, karena sebagian kolom inti (mis. Model) tidak
- * terdaftar di sana. Labelnya mengikuti CRUD Kolom API bila ada.
+ * terdaftar di sana. Labelnya mengikuti CRUD Kolom API bila ada. Kolom Turunan
+ * (hasil olahan untuk insentif) tersimpan di tabel yang sama, tetapi bukan dari
+ * API, jadi tidak ditawarkan.
  */
 export async function katalogLoc(): Promise<KolomLoc[]> {
   const rows = await q<any>(
     `SELECT c.column_name AS kolom, c.data_type AS tipe, m.label
        FROM information_schema.columns c
        LEFT JOIN mentah_kolom m ON m.kolom = c.column_name AND COALESCE(m.sumber, 'api') = 'api'
-      WHERE c.table_schema = 'public' AND c.table_name = 'data_mentah' ORDER BY COALESCE(m.label, c.column_name)`);
+      WHERE c.table_schema = 'public' AND c.table_name = 'data_mentah' AND NOT COALESCE(m.turunan, false) ORDER BY COALESCE(m.label, c.column_name)`);
   return rows.filter((r) => !TERSEMBUNYI.includes(r.kolom) && /^[a-z][a-z0-9_]{0,60}$/.test(r.kolom)).map((r) => ({
     kolom: r.kolom,
     label: r.label ?? r.kolom.replace(/_/g, " ").replace(/\b\w/g, (h: string) => h.toUpperCase()).replace(SINGKATAN, (h: string) => h.toUpperCase()),

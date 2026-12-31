@@ -45,7 +45,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 
 - **Fungsi menu:** Mengatur kolom di lembar Rencana Penanganan Kontrak, isi pilihannya, dan kontrak mana yang muncul. Letaknya di menu Setting. Perubahan berlaku saat cabang memuat ulang halaman.
 - **Tab Kolom** memuat tiga asal kolom:
-  - **LOC:** semua kolom hasil tarikan LOC terjadwal, tidak ada tarikan tambahan. Termasuk kolom inti yang tidak terdaftar di CRUD Kolom API, mis. Model.
+  - **LOC:** semua kolom hasil tarikan LOC terjadwal, tidak ada tarikan tambahan. Termasuk kolom inti yang tidak terdaftar di CRUD Kolom API, mis. Model. Kolom Turunan (mis. reward insentif) tidak ditawarkan di mana pun di RPK karena bukan dari API.
   - **Isian cabang:** tipe Daftar tanggal otomatis, Daftar pilihan, Teks, Angka, Rupiah, atau Tanggal, dan bisa ditandai wajib. Daftar tanggal berganti sendiri tiap bulan; mulainya tanggal 1 atau hari ini, sampai akhir bulan berjalan atau akhir bulan depan.
   - **Rumus:** ditulis seperti di Google Sheets, mis. `IF([ovd_days] > 30; "Prioritas"; "Pantau")`. Kode kolom di dalam kurung siku, teks di dalam tanda petik, pemisah titik koma atau koma, desimal memakai titik. Boleh menyebut kolom LOC yang tidak ditampilkan, isian cabang, dan rumus lain. Bila bahannya kosong, hasilnya kosong; bila gagal dihitung tampil #GALAT.
 - Fungsi rumus: IF, IFS, IFERROR, AND, OR, NOT, ISBLANK, SUM, AVERAGE, MIN, MAX, ROUND, ABS, TODAY, DATE, DAY, MONTH, YEAR, EOMONTH, CONCAT, LEFT, RIGHT, UPPER, LEN.
