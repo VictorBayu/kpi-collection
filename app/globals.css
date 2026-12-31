@@ -180,22 +180,9 @@ code,.num{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
 .select{border:1px solid var(--line);border-radius:9px;padding:6px 11px;
   font-size:12.5px;font-weight:600;font-family:inherit;background:#fff}
 
-/* ================= login ================= */
-.loginwrap{min-height:100vh;display:grid;grid-template-columns:1fr 1fr}
-.loginside{background:var(--ink);color:#fff;padding:56px 52px;display:flex;
-  flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
-.loginside .glow{position:absolute;width:520px;height:520px;border-radius:50%;
-  background:radial-gradient(circle,rgba(79,70,229,.42),transparent 62%);right:-160px;bottom:-190px}
-.loginside .z{position:relative;z-index:1}
-.loginside h1{font-size:33px;line-height:1.15;margin-top:26px;max-width:9em}
-.loginside p{color:#94A3B8;max-width:26em;margin-top:14px;font-size:14.5px}
 .statline{display:flex;gap:30px;position:relative;z-index:1;flex-wrap:wrap}
 .statline b{display:block;font-family:var(--font-mono);font-size:22px;font-weight:600}
 .statline span{font-size:11.5px;color:#94A3B8}
-.loginform{background:#fff;padding:56px 52px;display:flex;align-items:center}
-.loginform .inner{width:100%;max-width:370px;margin:0 auto}
-.loginform h2{font-size:24px}
-.loginform hr{border:0;border-top:1px solid var(--line-soft);margin:22px 0 14px}
 .inputgroup{display:flex;gap:0}
 .inputgroup input{flex:1;border-radius:10px 0 0 10px;border-right:0}
 .inputgroup button{border:1px solid var(--line);border-left:0;border-radius:0 10px 10px 0;
@@ -367,8 +354,7 @@ tfoot td{font-weight:700;border-top:1px solid var(--line);background:#F8FAFC}
   font-weight:600;cursor:pointer;padding:10px 0 0}
 
 @media (max-width:900px){
-  .hero,.grid2,.split,.loginwrap{grid-template-columns:1fr}
-  .loginside{padding:36px 26px}.loginform{padding:36px 26px}
+  .hero,.grid2,.split{grid-template-columns:1fr}
   .score{font-size:46px}
   .mainnav{order:3;width:100%;overflow-x:auto}
   .who .txt{display:none}
@@ -2555,84 +2541,66 @@ tfoot td{background:var(--page);border-top:1px solid var(--line)}
 /* ============================================================
    LOGIN
    ============================================================ */
-.loginpage{min-height:100vh;background:var(--page);display:grid;place-items:center;padding:32px}
-.loginwrap{min-height:0;width:100%;max-width:1180px;display:grid;grid-template-columns:1.12fr 1fr;
-  background:#fff;border-radius:28px;overflow:hidden;box-shadow:0 30px 60px -24px rgba(15,23,42,.25)}
-.loginside{background:linear-gradient(145deg,#1E293B 0%,#1E1B4B 60%,#1E1478 100%);padding:44px 48px;gap:32px}
-.loginside .glow{background:radial-gradient(circle,rgba(99,102,241,.35),transparent 62%);right:-200px;top:-160px;bottom:auto}
-.login-atas{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-.login-brand{display:flex;align-items:center;gap:14px}
-.login-brand b{display:block;font-family:var(--font-head);font-size:17px;letter-spacing:-.02em}
-.login-brand small{display:block;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#C7D2FE}
-.mark.big{width:48px;height:48px;border-radius:12px;font-size:16px;background:var(--accent)}
-.login-aman{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;
-  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);font-size:11px;font-weight:600;
-  letter-spacing:.1em;text-transform:uppercase;color:#E2E8F0}
-.login-pita{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:6px;
-  background:rgba(99,102,241,.25);color:#E0E7FF;font-size:13px;font-weight:500}
-.login-pita i{width:7px;height:7px;border-radius:50%;background:#A5B4FC}
-.loginside h1{font-size:40px;line-height:1.12;font-weight:800;letter-spacing:-.035em;margin-top:22px;max-width:14em;color:#fff}
-.loginside p{color:#CBD5E1;font-size:15px;line-height:1.65;max-width:34em;margin-top:16px}
-.login-pratinjau{margin-top:28px;max-width:500px;padding:20px;border-radius:18px;
-  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1)}
-.lp-atas{display:flex;align-items:center;gap:12px}
-.lp-ikon{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.12);display:grid;place-items:center;color:#E2E8F0;flex:none}
-.lp-judul{flex:1;min-width:0}
-.lp-judul small{display:block;font-size:12.5px;color:#CBD5E1}
-.lp-judul b{display:block;font-size:22px;font-weight:600;color:#fff;letter-spacing:-.02em}
-.lp-tier{align-self:flex-start;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
-  padding:3px 9px;border-radius:6px;background:rgba(255,255,255,.14);color:#E0E7FF}
-.lp-baris{display:flex;justify-content:space-between;margin:16px 0 8px;font-size:12.5px;color:#E2E8F0}
-.lp-track{height:10px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}
-.lp-track i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#C7D2FE,#6366F1,#93C5FD)}
-.lp-stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px;padding:12px 14px;
-  border-radius:10px;background:rgba(255,255,255,.06)}
-.lp-stat small{display:block;font-size:11.5px;color:#94A3B8}
-.lp-stat b{display:block;font-size:15px;color:#fff}
-.login-kaki{display:flex;gap:28px;flex-wrap:wrap;font-size:13px;color:#CBD5E1}
-.login-kaki span{display:inline-flex;align-items:center;gap:8px}
-.loginform{padding:48px 56px;background:#fff}
-.loginform .inner{max-width:420px}
-.login-portal{display:inline-flex;align-items:center;gap:8px;padding:4px 10px;border-radius:6px;
-  background:var(--accent-soft);color:var(--accent-ink);font-family:var(--font-head);font-size:11px;
-  font-weight:700;letter-spacing:.08em;text-transform:uppercase}
-.loginform h2{font-size:30px;line-height:38px;font-weight:700;letter-spacing:-.03em;margin-top:14px}
-.loginform .muted{font-size:14.5px;line-height:1.6;margin:6px 0 26px}
-.login-form{display:flex;flex-direction:column;gap:18px}
-.field-atas{display:flex;justify-content:space-between;align-items:baseline;gap:10px;text-transform:none;letter-spacing:0}
-.field-atas span{font-family:var(--font-head);font-size:10.5px;font-weight:700;letter-spacing:.08em;
-  text-transform:uppercase;color:var(--ink-soft)}
-.field-atas em{text-transform:none;letter-spacing:0;font-style:normal;font-size:12px;color:var(--accent);font-weight:500}
-.login-input{position:relative;display:flex;align-items:center;text-transform:none;letter-spacing:0;font-size:inherit;font-weight:400}
-.login-input-ikon{position:absolute;left:14px;color:var(--ink-faint);pointer-events:none}
-.login-input input{width:100%;min-height:50px;padding:12px 14px 12px 46px;border-radius:10px;
-  background:#EFF4FF;border:1px solid transparent;font-size:15px}
-.login-input input:hover{border-color:var(--accent-line)}
-.login-input input:focus{background:#fff;border-color:var(--accent);box-shadow:var(--ring)}
-.login-input input[type=password],.login-input input[autocomplete=current-password]{padding-right:120px}
-.login-lihat{text-transform:none;letter-spacing:0;position:absolute;right:10px;display:inline-flex;align-items:center;gap:6px;border:0;
-  background:transparent;color:var(--accent);font-family:inherit;font-size:13px;font-weight:500;
-  padding:6px 8px;border-radius:6px;cursor:pointer}
-.login-lihat:hover{background:var(--accent-soft)}
-.btn.login-masuk{min-height:52px;border-radius:10px;font-size:15px;margin-top:6px;
-  background:#3525CD;box-shadow:0 10px 20px -8px rgba(79,70,229,.55)}
-.btn.login-masuk:hover{background:var(--accent-hover)}
-.login-bantuan{margin-top:28px;padding:16px;border-radius:10px;background:var(--accent-soft);
-  text-align:center;font-size:13.5px;color:var(--ink)}
-.login-bantuan b{display:block;color:var(--accent-ink);font-weight:500;margin-top:2px}
-.login-catatan{margin:26px 0 0;text-align:center;border-top:1px solid var(--line-soft);padding-top:20px}
-.login-catatan span{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-soft)}
-.login-catatan small{display:block;margin-top:6px;font-size:10.5px;font-weight:600;letter-spacing:.06em;
-  text-transform:uppercase;color:var(--ink-faint);line-height:1.5}
-@media (max-width:960px){
-  .loginpage{padding:0;place-items:stretch}
-  .loginwrap{grid-template-columns:1fr;border-radius:0;box-shadow:none}
-  .loginside{padding:32px 24px}
-  .loginside h1{font-size:30px}
-  .login-pratinjau,.login-kaki{display:none}
-  .loginside{gap:20px}
-  .loginside h1{margin-top:16px}
-  .loginform{padding:36px 24px}
+.msk{min-height:100vh;display:flex;background:#fff;color:var(--ink)}
+.msk-merek{display:flex;align-items:center;gap:12px}
+.msk-merek .mark{width:40px;height:40px;border-radius:11px;font-size:15px;box-shadow:none}
+.msk-merek b{font-family:var(--font-head);font-weight:700;font-size:16px}
+.msk-panel{flex:1.15 1 0;min-width:0;display:flex;flex-direction:column;gap:clamp(20px,3.5vh,32px);
+  padding:clamp(28px,5.3vh,48px) clamp(32px,3.9vw,56px);background:#0B1330;color:#fff}
+.msk-tab{display:flex;align-self:flex-start;gap:4px;padding:4px;border-radius:16px;background:#18224A}
+.msk-tab button{height:44px;padding:0 20px;border:0;border-radius:12px;background:transparent;color:#D5DBF0;
+  font-family:inherit;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap}
+.msk-tab button:hover{color:#fff}
+.msk-tab button[aria-pressed=true]{background:#fff;color:var(--ink)}
+.msk-tab button:focus-visible{outline:3px solid #A5B4FC;outline-offset:2px}
+.msk-layar{flex:1;display:grid}
+.msk-layar section{grid-area:1/1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:clamp(18px,3vh,28px);visibility:hidden}
+.msk-layar section.kini{visibility:visible}
+.msk-layar h2{margin:0;font-family:var(--font-head);font-weight:700;font-size:clamp(28px,2.65vw,38px);line-height:1.26;letter-spacing:-.025em;color:#fff;text-wrap:balance}
+.msk-layar section p{margin:10px 0 0;font-size:16px;line-height:25px;color:#C3CCE3}
+.msk-gambar{display:flex;justify-content:center}
+.msk-gambar svg{display:block;width:auto;max-width:100%;height:clamp(180px,calc(100vh - 430px),300px)}
+.msk-kalender{width:100%;max-width:560px}
+.msk-kalender>div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(6px,1.1vh,10px)}
+.msk-kalender>div span{height:clamp(30px,calc((100vh - 520px)/6),52px);border-radius:12px;display:grid;place-items:center;
+  background:#18224A;color:#A9B4D6;font-size:16px;font-weight:600}
+.msk-kalender .janji{background:#8286F2!important;color:#0B1330!important}
+.msk-kalender .kini{background:#FDBA74!important;color:#0B1330!important}
+.msk-layar section .msk-kalender p{display:flex;gap:24px;margin-top:14px;font-size:14px;line-height:20px;color:#D5DBF0}
+.msk-kalender p span{display:flex;align-items:center;gap:8px}
+.msk-kalender p i{width:14px;height:14px;border-radius:5px}
+.msk-layar dl{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;padding-top:clamp(16px,2.6vh,24px);border-top:1px solid #2A3768}
+.msk-layar dt{font-size:15px;line-height:22px;font-weight:600}
+.msk-layar dd{margin:4px 0 0;font-size:14px;line-height:21px;color:#C3CCE3}
+.msk-isi{flex:1 1 0;min-width:0;display:flex;align-items:center;padding:40px 24px}
+.msk-kotak{width:100%;max-width:400px;margin:0 auto;display:flex;flex-direction:column;gap:32px}
+.msk-kotak>.msk-merek{display:none}
+.msk-judul h1{margin:0;font-family:var(--font-head);font-weight:700;font-size:32px;line-height:40px;letter-spacing:-.02em}
+.msk-judul p{margin:8px 0 0;font-size:16px;line-height:24px;color:var(--ink-soft)}
+.msk-form{display:flex;flex-direction:column;gap:20px}
+.msk-form .inline-error{margin:0;font-size:14px}
+.msk-kolom{display:flex;flex-direction:column;gap:8px}
+.msk-kolom label{font-size:14px;line-height:20px;font-weight:500}
+.msk-input{display:flex;align-items:center;height:50px;padding-right:4px;border:1px solid #7C8BA1;border-radius:12px;background:#fff;overflow:hidden}
+.msk-input:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-line)}
+.msk-input input{flex:1;min-width:0;height:100%;padding:0 16px;border:0;background:transparent;color:var(--ink);font-family:inherit;font-size:16px;outline:none;box-shadow:none}
+.msk-input input::placeholder{color:var(--ink-faint);opacity:1}
+.msk-input button{height:42px;padding:0 12px;flex:none;border:0;border-radius:9px;background:transparent;color:var(--accent-hover);
+  font-family:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.msk-input button:hover{background:var(--accent-soft)}
+.msk-input button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.msk-kirim{height:52px;margin-top:4px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-family:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.msk-kirim:hover{background:var(--accent-hover)}
+.msk-kirim:focus-visible{outline:3px solid #A5B4FC;outline-offset:2px}
+.msk-kirim:disabled{opacity:.7;cursor:default}
+.msk-bantu{padding-top:24px;border-top:1px solid var(--line);font-size:14px;line-height:22px;color:var(--ink-soft)}
+.msk-bantu p{margin:0}
+.msk-bantu p+p{margin-top:12px}
+.msk-bantu b{font-weight:600;color:var(--ink)}
+/* Di HP dan tablet tegak formnya langsung terlihat, tanpa panel. */
+@media (max-width:900px){
+  .msk-panel{display:none}
+  .msk-kotak>.msk-merek{display:flex}
 }
 
 @media print{

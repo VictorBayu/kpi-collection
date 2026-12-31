@@ -234,6 +234,7 @@ Yang tetap tampil di layar: pesan error, peringatan data (syarat gagal, kolom be
 
 - Data KPI diterbitkan tim data setiap awal bulan. Pantau progres harian, lihat perhitungan insentif secara transparan, dan ajukan koreksi langsung dari aplikasi.
 - Gunakan Nomor Induk Karyawan (NIK) dan password kepegawaian Anda.
+- Panel kiri punya tombol KPI, Insentif, dan Rencana kontrak. Gambar dan tanggalnya ilustrasi tetap, bukan data; halaman ini tidak membaca database. Di layar selebar 900px ke bawah panelnya disembunyikan.
 
 ## Master Cabang API
 
