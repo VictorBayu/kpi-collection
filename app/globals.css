@@ -6575,7 +6575,7 @@ body:has(.rpk-halaman) .remah-in{max-width:none}
 .rpk-jejak dd{margin:0;overflow-wrap:anywhere}
 .rpk-jejak dd b{font-weight:600}
 .rpk-jejak s{color:var(--ink-soft)}
-/* Kolom yang tampil dan isi massal */
+/* Kolom yang tampil dan isi sekaligus */
 .rpk-unduh.aktif{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-ink)}
 .rpk-tampil{width:300px}
 .rpk-tampil .rpk-segmen{display:flex}

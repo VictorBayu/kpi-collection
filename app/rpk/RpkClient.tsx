@@ -520,7 +520,7 @@ export default function RpkClient({ awal, saya, bolehIsi, pilihan, nasional, kel
           ))}
           {adaSaring && <button className="rpk-bersih" onClick={bersihkan}>Hapus filter</button>}
           <span className="rpk-jumlah num" role="status">{daftar.length.toLocaleString("id-ID")} kontrak</span>
-          {bolehIsi && <button type="button" className="rpk-unduh" disabled={!daftar.length || !semuaKolom.some((k) => k.asal === "isian")} onClick={() => setMassal(true)}><Ikon nama="pencil" ukuran={16} /> Isi massal</button>}
+          {bolehIsi && <button type="button" className="rpk-unduh" disabled={!daftar.length || !semuaKolom.some((k) => k.asal === "isian")} onClick={() => setMassal(true)}><Ikon nama="pencil" ukuran={16} /> Penginputan Cepat</button>}
           <AturTampil kolom={semuaKolom} sembunyi={sembunyi} onUbah={aturTampil} />
           <Unduh jumlah={daftar.length} nama={namaBerkas("RPK", awal.cabang, kelompok.find((k) => k.id === rpk)?.nama, awal.periode.slice(0, 7))} buat={buatExcel} onGalat={(teks) => setPesan({ teks, buruk: true })} />
         </div>

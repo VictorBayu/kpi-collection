@@ -117,7 +117,7 @@ export default function Client() {
         <button aria-pressed={tab === "kontrak"} onClick={() => setTab("kontrak")}>Kontrak yang muncul {data && <span className="num">{data.hitung.kontrak.toLocaleString("id-ID")}</span>}</button>
         <button aria-pressed={tab === "potensi"} onClick={() => setTab("potensi")}>Potensi</button>
         <button aria-pressed={tab === "riwayat"} onClick={() => setTab("riwayat")}>Riwayat</button>
-        <button aria-pressed={tab === "tampilan"} onClick={() => setTab("tampilan")}>Tampilan &amp; penanda</button>
+        <button aria-pressed={tab === "tampilan"} onClick={() => setTab("tampilan")}>Flagging &amp; View</button>
         <button aria-pressed={tab === "nasional"} onClick={() => setTab("nasional")}>Akses nasional {data && <span className="num">{data.nasional.length}</span>}</button>
       </div>
 
