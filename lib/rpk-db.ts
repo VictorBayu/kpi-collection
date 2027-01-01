@@ -3,6 +3,7 @@ import { HttpError, readSession } from "./auth";
 import { petaSusunan } from "./menu-susunan";
 import { muatSusunan } from "./menu-db";
 import { potonganSyarat } from "./rumus";
+import { AMBANG_PD, kebutuhanPenanda, TAMPILAN_BAWAAN, warnaSah, type SetelanTampilan } from "./rpk-penanda";
 import { hariIniJakarta, gabungTata, kebutuhan, KUNCI_RPK, OPERATOR_RPK, type AturanRpk, type KelompokRpk, type KolomLoc, type KolomRpk, type Sel, type SetelanRiwayat, type TipeRpk } from "./rpk";
 
 /** RPK diisi Atasan berjabatan BCH (BCH F, BCH FE, BCH ME, termasuk MIX). */
@@ -76,11 +77,22 @@ export async function katalogLoc(): Promise<KolomLoc[]> {
 }
 
 /** Aturan lama (sebelum v58) dan jumlah kolom yang dibekukan (bawaan 1, juga sebelum migrasi v57). */
-export async function settingRpk(): Promise<{ aturan: AturanRpk; beku: number; riwayat: SetelanRiwayat | null }> {
+export async function settingRpk(): Promise<{ aturan: AturanRpk; beku: number; riwayat: SetelanRiwayat | null; tampilan: SetelanTampilan; adaTampilan: boolean }> {
   const [r] = await q<any>(`SELECT to_jsonb(s) AS s FROM rpk_setting s WHERE id = 1`);
   return { aturan: r?.s?.aturan ?? { gabung: "dan", syarat: [] }, beku: r?.s?.beku ?? 1,
     // Kolomnya belum ada = migrasi v61 belum dijalankan; ada tetapi NULL = belum diatur, semua isian disimpan.
-    riwayat: r?.s && "riwayat" in r.s ? { tanpa: [], loc: [], bulan: 12, ...r.s.riwayat } : null };
+    riwayat: r?.s && "riwayat" in r.s ? { tanpa: [], loc: [], bulan: 12, ...r.s.riwayat } : null,
+    // Sebelum migrasi v62 dijalankan, lembarnya tetap jalan dengan bawaan.
+    tampilan: { ...TAMPILAN_BAWAAN, ...r?.s?.tampilan }, adaTampilan: !!r?.s && "tampilan" in r.s };
+}
+
+/** Memeriksa setelan tampilan dari layar. */
+export function periksaTampilan(t: any): SetelanTampilan {
+  if (!warnaSah(t?.warnaRumus)) throw new HttpError(400, "Warna tidak sah.");
+  if (!AMBANG_PD.includes(t.pd)) throw new HttpError(400, "Batas Probability Default tidak sah.");
+  const odm1 = [...new Set<string>((Array.isArray(t.odm1) ? t.odm1 : []).map((x: unknown) => String(x).trim().slice(0, 40)).filter(Boolean))];
+  if (!odm1.length || odm1.length > 10) throw new HttpError(400, "Pilih 1 sampai 10 nilai ODM1.");
+  return { warnaRumus: t.warnaRumus.toUpperCase(), pd: t.pd, odm1 };
 }
 
 /** Semua RPK. Sebelum migrasi v58, satu aturan lama berlaku untuk semua BCH. */
@@ -149,7 +161,7 @@ export const SQL_CABANG = (n: number) => `d.branch_id IN (SELECT branch_id FROM 
 export const periodeRpk = () => hariIniJakarta().slice(0, 8) + "01";
 
 export type LembarRpk = {
-  cabang: string; periode: string; hariIni: string; beku: number; kolom: KolomRpk[]; medan: string[]; jenisLoc: Record<string, TipeRpk>;
+  cabang: string; periode: string; hariIni: string; beku: number; tampilan: SetelanTampilan; kolom: KolomRpk[]; medan: string[]; jenisLoc: Record<string, TipeRpk>;
   /** RPK yang dibuka, dan nomor urut RPK tiap baris dalam bentuk bit. */
   rpk: { id: number; nama: string }[]; rpkBaris: number[];
   baris: Sel[][]; isian: Record<string, IsianRpk>; ditarikPada: string | null; waktu: string;
@@ -160,7 +172,7 @@ export type IsianRpk = { nilai: Record<string, Sel>; oleh: string; pada: string 
 export async function muatLembar(cabang: string, kelompok: KelompokRpk[]): Promise<LembarRpk> {
   const [master, loc, setting] = await Promise.all([daftarKolomRpk(), katalogLoc(), settingRpk()]);
   const { kolom, beku } = gabungTata(master, kelompok, setting.beku);
-  const perlu = kebutuhan(kolom);
+  const perlu = new Set([...kebutuhan(kolom), ...kebutuhanPenanda(kolom)]);
   const ambil = loc.filter((k) => k.kolom !== KUNCI_RPK && perlu.has(k.kolom));
   const params: any[] = [cabang];
   const anggota = sqlAnggota(kelompok, loc, params);
@@ -179,7 +191,7 @@ export async function muatLembar(cabang: string, kelompok: KelompokRpk[]): Promi
   const satu = rows.filter((r) => !ada.has(r[KUNCI_RPK]) && ada.add(r[KUNCI_RPK]));
   const baris = satu.map((r) => medan.map((m) => r[m] ?? null));
   return {
-    cabang, periode, hariIni: hariIniJakarta(), beku, kolom, medan, baris, isian,
+    cabang, periode, hariIni: hariIniJakarta(), beku, tampilan: setting.tampilan, kolom, medan, baris, isian,
     rpk: kelompok.map(({ id, nama }) => ({ id, nama })), rpkBaris: satu.map((r) => kelompok.reduce((a, _, n) => r["_g" + n] ? a | (1 << n) : a, 0)),
     jenisLoc: Object.fromEntries(ambil.map((k) => [k.kolom, k.jenis])),
     ditarikPada: t?.pada ? new Date(t.pada).toISOString() : null, waktu: new Date(t.kini).toISOString(),

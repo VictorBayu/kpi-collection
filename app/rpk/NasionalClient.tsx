@@ -9,6 +9,7 @@ import { namaPeriode, waktu } from "@/lib/format";
 import { berangka, hariIniJakarta, kolomBeku, tampilSel, tampilTanggal, type KolomRpk, type Sel } from "@/lib/rpk";
 import type { BarisNasional, SaringNasional, StatusNasional } from "@/lib/rpk-nasional";
 import { alirkanExcel, namaBerkas, TIPE_XLSX, type KolomExcel } from "@/lib/excel-rpk";
+import { gayaRumus } from "@/lib/rpk-penanda";
 import AlihTampilan from "./AlihTampilan";
 import RiwayatKontrak from "./RiwayatKontrak";
 import PilihRpk, { type RpkRingkas } from "./PilihRpk";
@@ -37,7 +38,7 @@ async function minta(badan: unknown, signal?: AbortSignal) {
 }
 
 /** Gabungan rencana semua cabang untuk Head Office. Hanya baca. */
-export default function NasionalClient({ labelCabang, kelompok }: { labelCabang: string; kelompok: RpkRingkas[] }) {
+export default function NasionalClient({ labelCabang, kelompok, warnaRumus }: { labelCabang: string; warnaRumus: string; kelompok: RpkRingkas[] }) {
   const [bagian, setBagian] = useState<"kontrak" | "cabang" | "potensi">("kontrak");
   const [rpk, setRpk] = useState("");
   const [status, setStatus] = useState<StatusNasional>("terisi");
@@ -221,7 +222,7 @@ export default function NasionalClient({ labelCabang, kelompok }: { labelCabang:
           <div className={"rpk-lembar baca" + (muat && data ? " muat" : "")} ref={wadah} key="kontrak" tabIndex={0} role="grid" aria-label="Rencana penanganan kontrak nasional" aria-busy={muat}
                aria-readonly aria-rowcount={(data?.total ?? 0) + 1} aria-colcount={kolom.length + 1} onScroll={() => setPanel(null)}>
             {kolom.length > 0 && (
-              <div className="rpk-baris kepala" role="row" aria-rowindex={1} style={{ gridTemplateColumns: templat, width: lebarTotal, height: 48 }}>
+              <div className="rpk-baris kepala" role="row" aria-rowindex={1} style={{ ...gayaRumus(warnaRumus), gridTemplateColumns: templat, width: lebarTotal, height: 48 }}>
                 <div className="rpk-no" role="columnheader" aria-label="Nomor" />
                 {kolom.map((k, c) => (
                   <div key={k.kode} role="columnheader" className={"rpk-kol " + k.asal + kelas(c)} style={c < beku ? { left: kiri[c] } : undefined}

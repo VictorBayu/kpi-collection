@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import Ikon from "@/components/Ikon";
 import { HttpError } from "@/lib/auth";
-import { aksesRpk, daftarKelompok, kelompokAkses, muatLembar, pilihKelompok } from "@/lib/rpk-db";
+import { aksesRpk, daftarKelompok, kelompokAkses, muatLembar, pilihKelompok, settingRpk } from "@/lib/rpk-db";
 import RpkClient from "./RpkClient";
 import NasionalClient from "./NasionalClient";
 
@@ -20,7 +20,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const ringkas = (k: typeof semua) => k.map(({ id, nama }) => ({ id: String(id), nama }));
   // BCH mendarat di lembarnya sendiri, pemantau di gabungan nasional.
   if (a.nasional && (tampil === "nasional" || (!a.bolehIsi && !minta && tampil !== "cabang"))) {
-    return <AppShell><main className="rpk-halaman"><NasionalClient kelompok={ringkas(semua)} labelCabang={a.bolehIsi ? a.cabang ?? "Cabang saya" : "Per cabang"} /></main></AppShell>;
+    return <AppShell><main className="rpk-halaman"><NasionalClient warnaRumus={(await settingRpk()).tampilan.warnaRumus} kelompok={ringkas(semua)} labelCabang={a.bolehIsi ? a.cabang ?? "Cabang saya" : "Per cabang"} /></main></AppShell>;
   }
   const cabang = a.bolehIsi ? a.cabang : a.pilihan.find((c) => c === minta) ?? a.pilihan[0];
   if (!cabang) return <Pesan judul="Cabang akun Anda belum diatur" isi="Hubungi admin untuk mengisinya di Pengguna & Akses." />;

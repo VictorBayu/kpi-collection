@@ -1,6 +1,6 @@
 import { requireMenu, handler, HttpError } from "@/lib/auth";
 import { q, auditLog } from "@/lib/db";
-import { daftarKelompok, daftarKolomRpk, jabatanRpk, katalogLoc, periksaAturan, periodeRpk, rapiJabatan, settingRpk, sqlKelompok } from "@/lib/rpk-db";
+import { daftarKelompok, daftarKolomRpk, jabatanRpk, katalogLoc, periksaAturan, periodeRpk, rapiJabatan, periksaTampilan, settingRpk, sqlKelompok } from "@/lib/rpk-db";
 import { KUNCI_RPK, periksaRumus, terapkanTata, TIPE_UNTUK, type KelompokRpk, type KolomRpk, type TataKolom } from "@/lib/rpk";
 import { periksaRiwayat, PERLU_V61, ukuranRiwayat } from "@/lib/rpk-riwayat";
 import { kolomDipakai, urai } from "@/lib/rpk-rumus";
@@ -48,7 +48,7 @@ export const GET = handler(async (req) => {
         WHERE aktif AND bisa_login AND (nik ILIKE $1 OR nama ILIKE $1) ORDER BY nama LIMIT 20`, [`%${cari.replace(/[\\%_]/g, "\\$&")}%`]) });
   }
 
-  const [kolom, { beku }, terisi, contoh, nasional, kelompok, jabatan] = await Promise.all([
+  const [kolom, { beku, tampilan }, terisi, contoh, nasional, kelompok, jabatan] = await Promise.all([
     daftarKolomRpk(), settingRpk(),
     q<any>(`SELECT e.key AS kode, count(*)::int AS n FROM rpk_isian i, jsonb_each_text(i.nilai) e
              WHERE i.periode = $1::date AND e.value IS NOT NULL GROUP BY 1`, [periodeRpk()]),
@@ -62,7 +62,7 @@ export const GET = handler(async (req) => {
   ]);
   const [hitung, ...perKelompok] = await Promise.all([hitungKontrak(kelompok, loc), ...kelompok.map((k) => hitungKontrak([k], loc))]);
   return Response.json({
-    kolom, nasional, loc, contoh, hitung, kelompok: kelompok.map((k, i) => ({ ...k, tata: { beku: k.tata?.beku ?? beku, kolom: terapkanTata(kolom, k.tata).map((x) => ({ kode: x.kode, tampil: x.tampil, wajib: x.wajib })) }, hitung: perKelompok[i] })),
+    kolom, nasional, loc, contoh, hitung, tampilan, kelompok: kelompok.map((k, i) => ({ ...k, tata: { beku: k.tata?.beku ?? beku, kolom: terapkanTata(kolom, k.tata).map((x) => ({ kode: x.kode, tampil: x.tampil, wajib: x.wajib })) }, hitung: perKelompok[i] })),
     jabatan: [...new Set(jabatan.filter((j) => jabatanRpk(j.jabatan)).map((j) => rapiJabatan(j.jabatan)))],
     terisi: Object.fromEntries(terisi.map((r) => [r.kode, r.n])),
   });
@@ -183,6 +183,13 @@ export const PUT = handler(async (req) => {
     await q(`UPDATE rpk_setting SET riwayat = $1::jsonb, diubah_oleh = $2, diubah_pada = now() WHERE id = 1`, [JSON.stringify(riwayat), admin.nik]);
     await auditLog(admin.sub, "rpk_riwayat.atur", undefined, riwayat);
     return Response.json({ riwayat });
+  }
+  if (b.tampilan) {
+    if (!(await settingRpk()).adaTampilan) throw new HttpError(409, "Jalankan dulu db/schema-rpk-tampilan-v62.sql di Neon.");
+    const tampilan = periksaTampilan(b.tampilan);
+    await q(`UPDATE rpk_setting SET tampilan = $1::jsonb, diubah_oleh = $2, diubah_pada = now() WHERE id = 1`, [JSON.stringify(tampilan), admin.nik]);
+    await auditLog(admin.sub, "rpk_tampilan.atur", undefined, tampilan);
+    return Response.json({ tampilan });
   }
   if (b.nasional) {
     const nik = String(b.nasional.nik ?? "");

@@ -6268,6 +6268,8 @@ body:has(.rpk-halaman) .remah-in{max-width:none}
 .rpk-chip>:first-child{padding:0 2px 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rpk-chip button{border:0;background:transparent;color:inherit;font:inherit;height:100%;cursor:pointer}
 .rpk-chip button:last-child{flex:none;width:28px;border-radius:50%;font-size:16px;line-height:1}
+.rpk-chip.tanda{background:var(--warn-soft);color:var(--warn-ink);box-shadow:inset 0 0 0 1px var(--warn-line)}
+.rpk-chip.tanda button:last-child:hover{background:var(--warn-line)}
 .rpk-chip button:last-child:hover{background:var(--accent-line)}
 .rpk-bersih{min-height:30px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--accent);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .rpk-bersih:hover{background:var(--accent-soft)}
@@ -6284,16 +6286,22 @@ body:has(.rpk-halaman) .remah-in{max-width:none}
 .kepala .rpk-no{z-index:3;background:#F1F5F9;border-bottom-color:var(--line-strong)}
 .rpk-kol{display:flex;align-items:center;gap:4px;min-width:0;padding:0 6px 0 10px;border-right:1px solid var(--line);border-bottom:1px solid var(--line-strong);background:#F1F5F9;font-weight:600;font-size:12.5px;line-height:16px;color:var(--ink)}
 .rpk-kol.isian{background:var(--accent-soft);color:var(--accent-ink)}
+.rpk-kol.rumus{background:var(--rumus,#F1F5F9);color:var(--rumus-tulisan,var(--ink))}
 .rpk-kol>span{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .rpk-kol em{font-style:normal;color:var(--bad)}
 .rpk-kol button{flex:none;width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--ink-faint);font:inherit;font-size:14px;cursor:pointer}
 .rpk-kol button:hover{background:rgba(15,23,42,.08);color:var(--ink)}
+.rpk-kol.rumus button:not(.on){color:inherit;opacity:.75}
+.rpk-kol.rumus button:hover{opacity:1}
+.rpk-kol .rpk-tanda{width:auto;display:inline-flex;align-items:center;gap:3px;padding:0 6px;background:var(--warn-soft);color:var(--warn-ink);font-size:12px;font-weight:600;box-shadow:inset 0 0 0 1px var(--warn-line)}
+.rpk-kol .rpk-tanda:hover,.rpk-kol .rpk-tanda[aria-expanded=true]{background:var(--warn-line);color:var(--warn-ink)}
 .rpk-kol button.on{background:var(--accent);color:#fff}
 .rpk-sel{position:relative;display:flex;align-items:center;gap:4px;min-width:0;padding:0 10px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:#fff;color:var(--ink);cursor:cell}
 .rpk-sel.loc,.rpk-sel.rumus{background:#FBFCFE;color:#334155}
 .rpk-sel>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rpk-sel.kanan{justify-content:flex-end;font-variant-numeric:tabular-nums}
 .rpk-sel.kurang{background:var(--warn-soft)}
+.rpk-sel.cek::before{content:"";position:absolute;top:0;right:0;border:4px solid;border-color:var(--warn-fill) var(--warn-fill) transparent transparent}
 .rpk-sel.galat{color:var(--bad)}
 .beku{position:sticky;z-index:2}
 .beku.batas{box-shadow:2px 0 0 var(--line-strong)}
@@ -6328,6 +6336,21 @@ body:has(.rpk-halaman) .remah-in{max-width:none}
 .rpk-daftar>button{width:100%;min-height:32px;margin-top:6px;border:0;border-top:1px solid var(--line);background:transparent;font:inherit;font-weight:500;color:var(--ink-soft);cursor:pointer}
 .rpk-daftar>button:hover{color:var(--bad)}
 .rpk-saring{width:280px;padding:10px;display:flex;flex-direction:column;gap:10px}
+.rpk-pop{gap:4px}
+.rpk-pop-kepala{display:flex;flex-direction:column;padding:4px 6px 6px}
+.rpk-pop-kepala b{font-size:14px;line-height:20px}
+.rpk-pop-kepala>span{font-size:12.5px;color:var(--ink-soft)}
+.rpk-pop>button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 8px;border:0;border-radius:8px;background:transparent;font:inherit;line-height:18px;text-align:left;color:var(--ink);cursor:pointer}
+.rpk-pop>button>span{flex:1;min-width:0}
+.rpk-pop>button svg{flex:none;color:var(--ink-faint)}
+.rpk-pop>button.gawat svg{color:var(--bad)}
+.rpk-pop>button>b{flex:none;min-width:30px;padding:2px 8px;border-radius:99px;background:var(--warn-soft);color:var(--warn-ink);text-align:center;font-size:13px}
+.rpk-pop>button.gawat>b{background:var(--bad-soft);color:var(--bad-ink)}
+.rpk-pop>button:hover:not(:disabled){background:var(--line-soft)}
+.rpk-pop>button[aria-pressed=true]{background:var(--accent-soft)}
+.rpk-pop>button:disabled{color:var(--ink-faint);cursor:default}
+.rpk-pop>button:disabled>b{background:transparent;color:var(--ink-faint)}
+.rpk-pop>button:disabled svg{color:var(--ink-hint)}
 .rpk-s-urut{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .rpk-s-urut button{min-height:32px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit;font-weight:500;color:var(--ink);cursor:pointer}
 .rpk-s-urut button:hover{background:var(--line-soft)}
@@ -6524,6 +6547,16 @@ body:has(.rpk-halaman) .remah-in{max-width:none}
 .rpk-riwayat li{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;padding:0 14px;font-size:13.5px}
 .rpk-riwayat li+li{border-top:1px solid var(--line-soft)}
 .rpk-lama{width:170px}
+.rpk-riwayat h2:first-child{margin-top:0}
+.rpk-warna{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.rpk-warna button{width:36px;height:36px;display:grid;place-items:center;padding:0;border:1px solid rgba(15,23,42,.18);border-radius:10px;color:var(--rumus-tulisan);cursor:pointer}
+.rpk-warna button[aria-checked=true],.rpk-warna label.aktif{outline:2px solid var(--accent);outline-offset:2px}
+.rpk-warna label{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 12px 0 6px;border:1px solid var(--line-strong);border-radius:10px;font-size:13px;font-weight:500;cursor:pointer}
+.rpk-warna input{width:26px;height:26px;padding:0;border:0;background:none;cursor:pointer}
+.rpk-contoh{display:grid;grid-template-columns:repeat(3,minmax(0,150px));height:44px;margin-top:12px;width:max-content;max-width:100%;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden}
+.rpk-contoh .rpk-kol{border-bottom:0}.rpk-contoh .rpk-kol:last-child{border-right:0}
+.rpk-batas{display:grid;grid-template-columns:200px minmax(0,1fr);align-items:center;gap:10px 16px;font-size:13.5px}
+@media (max-width:640px){.rpk-batas{grid-template-columns:1fr;gap:6px}.rpk-warna button{width:44px;height:44px}.rpk-contoh{width:100%;grid-template-columns:repeat(3,1fr)}}
 .rpk-riwayat .alert-box{margin-top:14px}
 .rpk-riwayat .rpk-aksi{margin-top:20px}
 .rpk-posisi{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-soft)}

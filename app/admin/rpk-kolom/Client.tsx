@@ -10,9 +10,11 @@ import Pilih from "@/components/Pilih";
 import type { Hitung } from "./AturanKontrak";
 import Potensi from "./Potensi";
 import Riwayat from "./Riwayat";
+import Tampilan from "./Tampilan";
+import type { SetelanTampilan } from "@/lib/rpk-penanda";
 import DaftarRpk, { type KelompokHitung } from "./DaftarRpk";
 
-type Data = { kolom: KolomRpk[]; kelompok: KelompokHitung[]; jabatan: string[]; nasional: PenggunaNasional[]; loc: KolomLoc[]; contoh: Contoh[]; terisi: Record<string, number>; hitung: Hitung };
+type Data = { kolom: KolomRpk[]; kelompok: KelompokHitung[]; jabatan: string[]; nasional: PenggunaNasional[]; loc: KolomLoc[]; contoh: Contoh[]; terisi: Record<string, number>; hitung: Hitung; tampilan: SetelanTampilan };
 
 /** Ringkasan isi kolom untuk tabel. */
 function ringkas(k: KolomRpk) {
@@ -30,7 +32,7 @@ const BARU: Record<KolomRpk["asal"], Omit<Draf, "rpk">> = {
 
 export default function Client() {
   const [data, setData] = useState<Data | null>(null);
-  const [tab, setTab] = useState<"kolom" | "kontrak" | "potensi" | "riwayat" | "nasional">("kolom");
+  const [tab, setTab] = useState<"kolom" | "kontrak" | "potensi" | "riwayat" | "tampilan" | "nasional">("kolom");
   const [rpkPilih, setRpkPilih] = useState<number | null>(null);
   const [draf, setDraf] = useState<Draf | null>(null);
   const [pesan, setPesan] = useState<{ teks: string; buruk?: boolean } | null>(null);
@@ -115,6 +117,7 @@ export default function Client() {
         <button aria-pressed={tab === "kontrak"} onClick={() => setTab("kontrak")}>Kontrak yang muncul {data && <span className="num">{data.hitung.kontrak.toLocaleString("id-ID")}</span>}</button>
         <button aria-pressed={tab === "potensi"} onClick={() => setTab("potensi")}>Potensi</button>
         <button aria-pressed={tab === "riwayat"} onClick={() => setTab("riwayat")}>Riwayat</button>
+        <button aria-pressed={tab === "tampilan"} onClick={() => setTab("tampilan")}>Tampilan &amp; penanda</button>
         <button aria-pressed={tab === "nasional"} onClick={() => setTab("nasional")}>Akses nasional {data && <span className="num">{data.nasional.length}</span>}</button>
       </div>
 
@@ -125,6 +128,8 @@ export default function Client() {
         <Potensi />
       ) : tab === "riwayat" ? (
         <Riwayat kolom={data.kolom} loc={data.loc} />
+      ) : tab === "tampilan" ? (
+        <Tampilan awal={data.tampilan} onSimpan={async (t) => { const g = await kirim("PUT", { tampilan: t }); if (!g) setData((d) => d && { ...d, tampilan: { ...t, warnaRumus: t.warnaRumus.toUpperCase() } }); return g; }} />
       ) : tab === "nasional" ? (
         <AksesNasional daftar={data.nasional} onUbah={async (nik, hapus) => { const g = await kirim("PUT", { nasional: { nik, hapus } }); if (!g) await muat(); return g; }} />
       ) : (
